@@ -1,0 +1,317 @@
+//! The deck on record against the deck that is played.
+use super::*;
+use uma_core::{ScenarioKind, SourceEpoch};
+use uma_vision::{CardSignature, CardSignatureIndex, ObservedDeckSlot, ObservedPartner, ObservedTileDetail, VisionTurnObservation};
+
+/// Friend, stamina, two speed, power and wit cards.
+const DECK: [u32; 6] = [30188, 30110, 30178, 30154, 30183, 30179];
+const EPOCH: SourceEpoch = SourceEpoch(1);
+
+fn cards(ids: [Option<u32>; 6]) -> ObservedControls {
+    ObservedControls {
+        deck_slots: Some(std::array::from_fn(|slot| ObservedDeckSlot {
+            slot, card_id: ids[slot], limit_break: Some(4), live_vector: Some(axis(ids[slot].map_or(0, |id| id as usize % 700))),
+        })),
+        ..Default::default()
+    }
+}
+
+fn formation(ids: [u32; 6]) -> ObservedControls {
+    ObservedControls { formation_summary: true, observed_uma_id: Some(101601), ..cards(ids.map(Some)) }
+}
+
+fn lobby(turn: u16) -> ObservedControls {
+    ObservedControls {
+        hud_turn: Some(VisionTurnObservation { turn: Some(turn), vital_pct: Some(80.0), ..Default::default() }),
+        ..Default::default()
+    }
+}
+
+fn axis(i: usize) -> Vec<f32> {
+    let mut v = vec![0.0; 768];
+    v[i] = 1.0;
+    v
+}
+
+/// One picture of its own for every card of `DECK`, the two staff and an outsider.
+const OUTSIDER: u32 = 30028;
+fn runtime() -> RuntimeController {
+    let mut rt = RuntimeController::from_config(&AppConfig::default());
+    rt.card_db = Some(crate::runtime_tests::data_with_effectless_card().cards);
+    let entries = DECK.into_iter().chain([102, 103, OUTSIDER]).enumerate()
+        .map(|(i, id)| CardSignature { id, vector: axis(i) }).collect();
+    rt.partner_index = Some(Arc::new(CardSignatureIndex { version: 1, side: 16, white_mask: false, entries }));
+    rt.follow = Some(Default::default());
+    rt
+}
+
+fn show(rt: &mut RuntimeController, scene: SceneId, controls: &ObservedControls) -> String {
+    rt.check_career_scope(scene, controls);
+    let turn = controls.hud_turn.as_ref().and_then(|h| h.turn);
+    let run = rt.vision_tracker.resolve_run_id(EPOCH, ScenarioKind::Uaf, scene, turn);
+    rt.vision_tracker.observe_frame("test", EPOCH, &run, ScenarioKind::Uaf, scene, controls);
+    collect_training(rt, scene, controls);
+    run
+}
+
+fn ids(rt: &RuntimeController) -> [Option<u32>; 6] {
+    rt.vision_tracker.deck_slots.each_ref().map(|s| s.as_ref()?.card_id)
+}
+
+fn training(turn: u16, slot: usize, people: &[(usize, Option<u8>, u8)]) -> ObservedControls {
+    ObservedControls {
+        selected_training: Some(slot as i32),
+        restriction: Some(uma_brain::TrainingRestriction::Unrestricted),
+        selected_tile_detail: Some(ObservedTileDetail {
+            slot, stat_gains: [Some(4); 5], skill_pt_gain: Some(3), fail_rate: Some(0), vital_delta_pct: Some(-10.0),
+            partners: people.iter().map(|&(picture, card_type, bond)| ObservedPartner {
+                occupied: true, card_type, bond_pct: Some(bond), portrait_vector: Some(axis(picture)), ..Default::default()
+            }).collect(),
+            ..Default::default()
+        }),
+        ..lobby(turn)
+    }
+}
+
+fn wants_the_deck(rt: &RuntimeController) -> bool {
+    let mut needs = crate::vision_uaf_reading::ReadingNeeds::default();
+    needs.formation(&rt.vision_tracker, rt.card_db.as_ref());
+    needs.items.iter().any(|m| matches!(m.code.as_str(), "deck_overview" | "career_changed") && m.blocking)
+}
+
+/// 26 December, 01:31:12: the deck page showed through the closing confirm page, too pale to
+/// name the fourth card, and the career began without it.
+#[test]
+fn a_card_that_fades_with_the_page_is_not_forgotten() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::PrepConfirm, &cards(DECK.map(Some)));
+    let mut pale = cards(DECK.map(Some));
+    let slot = &mut pale.deck_slots.as_mut().unwrap()[3];
+    slot.card_id = None;
+    slot.live_vector.as_mut().unwrap()[701] = 1.1;
+    show(&mut rt, SceneId::PrepDeck, &pale);
+    assert_eq!(ids(&rt), DECK.map(Some));
+}
+
+#[test]
+fn a_card_swapped_on_the_deck_page_is_not_passed_off_as_the_one_before() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::PrepDeck, &cards(DECK.map(Some)));
+    assert_eq!(ids(&rt), DECK.map(Some));
+    // The new cards are in place, and one of them cannot be named.
+    let mut swapped = DECK.map(Some);
+    (swapped[1], swapped[5]) = (Some(OUTSIDER), None);
+    show(&mut rt, SceneId::PrepDeck, &cards(swapped));
+    assert_eq!(ids(&rt), swapped);
+    // The last page before the start can add to it, and an unread row there takes nothing away.
+    show(&mut rt, SceneId::PrepConfirm, &cards([None, None, None, None, None, Some(30137)]));
+    swapped[5] = Some(30137);
+    show(&mut rt, SceneId::PrepConfirm, &cards([None; 6]));
+    assert_eq!(ids(&rt), swapped);
+}
+
+#[test]
+fn a_formation_page_with_another_deck_ends_the_career_on_record() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    let run = show(&mut rt, SceneId::CultivationLobby, &lobby(20));
+    rt.vision_tracker.zhong_ma_blue = Some([9; 5]);
+    rt.vision_tracker.card_bonds = [Some(80); 8];
+    assert_eq!(show(&mut rt, SceneId::SystemModal, &formation(DECK)), run);
+    assert_eq!(rt.vision_tracker.zhong_ma_blue, Some([9; 5]));
+    let mut other = DECK;
+    other[2] = OUTSIDER;
+    assert_ne!(show(&mut rt, SceneId::SystemModal, &formation(other)), run);
+    assert_eq!(ids(&rt), other.map(Some));
+    assert_eq!((rt.vision_tracker.zhong_ma_blue, rt.vision_tracker.card_bonds), (None, [None; 8]));
+}
+
+#[test]
+fn a_stranger_on_a_training_or_in_an_event_asks_for_the_formation_page() {
+    let known = || {
+        let mut rt = runtime();
+        show(&mut rt, SceneId::SystemModal, &formation(DECK));
+        show(&mut rt, SceneId::CultivationLobby, &lobby(20));
+        // As after a restart, or when following is switched on again.
+        rt.vision_tracker.uaf.deck_seen = false;
+        rt
+    };
+    let look = |rt: &mut RuntimeController, person| for _ in 0..2 {
+        show(rt, SceneId::Training, &training(20, 0, &[(0, Some(5), 30), person]));
+    };
+    // The reporter wears no badge, but her background can look like one.
+    for person in [(2, Some(0), 40), (7, Some(2), 40)] {
+        let mut rt = known();
+        look(&mut rt, person);
+        assert!(!wants_the_deck(&rt), "{person:?}");
+    }
+    // The portrait of the friend card with the badge of a guts card: another card of hers.
+    let mut rt = known();
+    look(&mut rt, (0, Some(3), 40));
+    assert!(wants_the_deck(&rt));
+    let mut rt = known();
+    look(&mut rt, (8, Some(0), 40));
+    assert!(wants_the_deck(&rt));
+    // Nothing that was judged by the deck on record is reported.
+    rt.vision_tracker.uaf.history.consultations_remaining = Some(2);
+    let status = status(&mut rt, SceneId::Training, &training(20, 0, &[(0, Some(5), 30)]));
+    assert_eq!(status.missing.iter().map(|m| m.code.as_str()).collect::<Vec<_>>(), ["career_changed"]);
+    assert_eq!((status.advice, status.next.map(|step| step.code)), (None, Some("back_to_lobby".into())));
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    assert!(!wants_the_deck(&rt));
+    look(&mut rt, (8, Some(0), 40));
+    assert!(!wants_the_deck(&rt), "the page itself has shown the deck");
+    // A card that the page cannot name is the open question then, not the one on record.
+    let mut rt = known();
+    look(&mut rt, (8, Some(0), 40));
+    let mut page = formation(DECK);
+    let other = &mut page.deck_slots.as_mut().unwrap()[4];
+    (other.card_id, other.live_vector) = (None, Some(axis(702)));
+    show(&mut rt, SceneId::SystemModal, &page);
+    assert_eq!((wants_the_deck(&rt), ids(&rt)[3], ids(&rt)[4]), (false, Some(DECK[3]), None));
+
+    for (trainee, doubted) in [(None, false), (Some(101601), false), (Some(100101), true)] {
+        let mut rt = known();
+        show(&mut rt, SceneId::EventChoice, &ObservedControls { event_trainee: trainee, ..Default::default() });
+        assert_eq!(wants_the_deck(&rt), doubted, "{trainee:?}");
+        // The page shows the same cards and does not tell the trainee.
+        rt.vision_tracker.zhong_ma_blue = Some([9; 5]);
+        show(&mut rt, SceneId::SystemModal, &ObservedControls { observed_uma_id: None, ..formation(DECK) });
+        assert!(!wants_the_deck(&rt));
+        assert_eq!(rt.vision_tracker.uma_id, (!doubted).then_some(101601));
+        assert_eq!(rt.vision_tracker.zhong_ma_blue.is_some(), !doubted, "what was read of the career before is gone");
+    }
+}
+
+#[test]
+fn trainings_seen_before_the_formation_page_do_not_have_to_be_opened_again() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::CultivationLobby, &lobby(20));
+    show(&mut rt, SceneId::Training, &training(20, 0, &[(2, Some(0), 40), (3, Some(0), 60), (6, None, 20)]));
+    let people = |rt: &RuntimeController| rt.vision_tracker.bundle.as_ref().unwrap().tiles[0].as_ref().unwrap()
+        .partners.iter().map(|p| (p.deck_slot, p.npc_slot)).collect::<Vec<_>>();
+    assert_eq!(people(&rt), [(None, None), (None, None), (None, Some(0))]);
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    assert_eq!(people(&rt), [(Some(2), None), (Some(3), None), (None, Some(0))]);
+    assert_eq!(rt.vision_tracker.card_bonds, [None, None, Some(40), Some(60), None, None, Some(20), None]);
+}
+
+fn status(rt: &mut RuntimeController, scene: SceneId, controls: &ObservedControls) -> FollowStatus {
+    let run = show(rt, scene, controls);
+    let mut p = crate::runtime_tests::proposal(&run);
+    (p.scenario, p.max_turn, p.turn, p.source_epoch) = (ScenarioKind::Uaf, 78, 20, EPOCH);
+    let game = crate::StateCommitter::new("test", uma_core::StateSource::Vision).commit(p).unwrap();
+    let mut follow = rt.follow.take().unwrap();
+    let reading = follow.observe(rt, &game, scene, controls, &AppConfig::default(), None);
+    rt.follow = Some(follow);
+    reading.status
+}
+
+fn asks_for_her_stage(status: &FollowStatus) -> bool {
+    status.missing.iter().any(|m| m.code == "friend_stage" && m.blocking)
+}
+
+fn badged_lobby(badge: bool) -> ObservedControls {
+    let mut controls = lobby(20);
+    controls.uaf.lobby = Some(uma_vision::UafLobbyObservation { friend_badge: Some(badge), ..Default::default() });
+    controls
+}
+
+/// Joined at turn 20. Her bond is only seen while she stands on a training, and settles her stage.
+#[test]
+fn the_stage_of_the_scenario_friend_read_once_counts_on_the_next_turn() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    assert!(asks_for_her_stage(&status(&mut rt, SceneId::CultivationLobby, &badged_lobby(false))));
+    status(&mut rt, SceneId::Training, &training(20, 0, &[(0, Some(5), 30)]));
+    assert!(!asks_for_her_stage(&status(&mut rt, SceneId::CultivationLobby, &badged_lobby(false))));
+    assert!(rt.vision_tracker.uaf.history.friend_stage.is_some());
+}
+
+/// Joined after her outings began. The panel sends the player to the list, so the list has to answer.
+#[test]
+fn the_outing_list_the_player_opens_settles_how_far_the_friend_is() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    assert!(asks_for_her_stage(&status(&mut rt, SceneId::CultivationLobby, &badged_lobby(true))));
+    let list = ObservedControls {
+        outing: uma_vision::ObservedOutingModal { friend_done: Some(2), ..Default::default() }, ..Default::default()
+    };
+    show(&mut rt, SceneId::Outing, &list);
+    assert!(!asks_for_her_stage(&status(&mut rt, SceneId::CultivationLobby, &badged_lobby(true))));
+    assert_eq!(rt.vision_tracker.uaf.history.friend_outings_used, Some(2));
+}
+
+/// The group can go out and she cannot yet, so the badge alone says nothing about her.
+#[test]
+fn a_badge_shared_with_a_group_is_looked_up_once_a_turn() {
+    let mut rt = runtime();
+    let mut deck = DECK;
+    deck[1] = 30137;
+    show(&mut rt, SceneId::SystemModal, &formation(deck));
+    show(&mut rt, SceneId::CultivationLobby, &badged_lobby(true));
+    let history = &mut rt.vision_tracker.uaf.history;
+    (history.friend_stage, history.friend_outings_used) = (Some(1), Some(0));
+    assert!(asks_for_her_stage(&status(&mut rt, SceneId::CultivationLobby, &badged_lobby(true))));
+    let peek = |rt: &mut RuntimeController| {
+        let mut lobby = badged_lobby(true);
+        lobby.turn_options = vec![crate::flow::TurnOption { train: 8, target: (5, 6), visual_score: None, consumes: None }];
+        rt.vision_tracker.drive_outing_peek(SceneId::CultivationLobby, &lobby, rt.card_db.as_ref()).is_some()
+    };
+    assert!(peek(&mut rt));
+    let list = ObservedControls {
+        outing: uma_vision::ObservedOutingModal { buttons: vec![(0, (1, 2)), (1, (3, 4))], friend_listed: Some(false), ..Default::default() }, ..Default::default()
+    };
+    show(&mut rt, SceneId::Outing, &list);
+    assert!(!asks_for_her_stage(&status(&mut rt, SceneId::CultivationLobby, &badged_lobby(true))) && !peek(&mut rt));
+    // She may have joined by the next turn.
+    let mut next = badged_lobby(true);
+    next.hud_turn = lobby(21).hud_turn;
+    show(&mut rt, SceneId::CultivationLobby, &next);
+    assert!(!rt.vision_tracker.uaf.history.friend_unlisted && peek(&mut rt));
+}
+
+/// The list is there, but a name on it was not read. It may be hers.
+#[test]
+fn an_outing_list_with_an_unread_name_does_not_say_that_she_stays_home() {
+    let mut rt = runtime();
+    let mut deck = DECK;
+    deck[1] = 30137;
+    show(&mut rt, SceneId::SystemModal, &formation(deck));
+    show(&mut rt, SceneId::CultivationLobby, &badged_lobby(true));
+    let history = &mut rt.vision_tracker.uaf.history;
+    (history.friend_stage, history.friend_outings_used) = (Some(1), Some(0));
+    let list = |listed| ObservedControls {
+        outing: uma_vision::ObservedOutingModal { buttons: vec![(0, (1, 2)), (1, (3, 4))], friend_listed: listed, ..Default::default() },
+        ..Default::default()
+    };
+    // What another picture of the same list has shown stays known.
+    for (listed, asks) in [(None, true), (Some(false), false), (None, false)] {
+        show(&mut rt, SceneId::Outing, &list(listed));
+        assert_eq!(asks_for_her_stage(&status(&mut rt, SceneId::CultivationLobby, &badged_lobby(true))), asks, "{listed:?}");
+    }
+}
+
+/// Two pictures in a row can catch the jumping mark over the same bond, or the pulse of the bar.
+#[test]
+fn a_value_hidden_twice_is_still_read_while_the_training_stays_selected() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    show(&mut rt, SceneId::CultivationLobby, &lobby(20));
+    let open = training(20, 0, &[(1, Some(1), 40), (2, Some(0), 60)]);
+    let mut hidden = open.clone();
+    let page = hidden.selected_tile_detail.as_mut().unwrap();
+    (page.partners[0].bond_pct, page.vital_delta_pct) = (None, None);
+    let read = |rt: &RuntimeController| {
+        let tile = rt.vision_tracker.bundle.as_ref().unwrap().tiles[0].as_ref().unwrap();
+        (tile.vital_delta_pct, tile.partners.iter().map(|p| p.bond_pct).collect::<Vec<_>>())
+    };
+    for _ in 0..3 {
+        show(&mut rt, SceneId::Training, &hidden);
+    }
+    assert_eq!(read(&rt), (None, vec![None, Some(60)]));
+    show(&mut rt, SceneId::Training, &open);
+    assert_eq!(read(&rt), (Some(-10.0), vec![Some(40), Some(60)]));
+    show(&mut rt, SceneId::Training, &hidden);
+    assert_eq!(read(&rt), (Some(-10.0), vec![Some(40), Some(60)]));
+}

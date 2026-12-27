@@ -1,0 +1,245 @@
+//! Identify training partners from deck and portrait observations.
+
+use uma_vision::{ObservedDeckSlot, ObservedPartner, ObservedTileDetail};
+
+/// Lookup sources shared by the sweep and offline frame replay.
+#[derive(Default, Clone, Copy)]
+pub struct PartnerReferences<'a> {
+    pub cards: Option<&'a uma_brain::CardDatabase>,
+    pub portraits: Option<&'a uma_vision::CardSignatureIndex>,
+    /// The game itself has shown this deck, so everybody with a badge is in it.
+    pub deck_seen: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PartnerId {
+    Deck(usize),
+    Npc(usize),
+}
+
+impl PartnerReferences<'_> {
+    pub(crate) fn card_type(&self, id: u32) -> Option<u8> {
+        let ty = u8::try_from(self.cards?.card_type(i32::try_from(id).ok()?)?).ok()?;
+        // The badge palette combines Friend (5) and Group (6).
+        Some(if ty == 6 { 5 } else { ty })
+    }
+
+    /// The portrait of a group card is there before its ring has faded in. Until then the page
+    /// does not tell what the training is worth.
+    pub(crate) fn ring_unsettled(&self, deck: &[Option<ObservedDeckSlot>; 6], tile: &ObservedTileDetail) -> bool {
+        self.groups(deck).contains(&Some(true))
+            && tile.partners.iter().any(|p| p.card_type == Some(5) && p.ring.is_none())
+    }
+
+    /// Which cards of the deck are group cards.
+    pub(crate) fn groups(&self, deck: &[Option<ObservedDeckSlot>; 6]) -> [Option<bool>; 6] {
+        deck.each_ref().map(|slot| Some(self.cards?.card_type(i32::try_from(slot.as_ref()?.card_id?).ok()?)? == 6))
+    }
+}
+
+/// How much each person looks like the portrait, at the alignment that suits them best.
+struct Scores {
+    /// The staff were stored from the page itself, so only the exact place counts.
+    npcs: [Option<f32>; 2],
+    live: [Option<f32>; 6],
+    indexed: [Option<f32>; 6],
+    /// `indexed` at the exact place only.
+    exact: [Option<f32>; 6],
+}
+
+struct TileEvalCtx<'a> {
+    refs: PartnerReferences<'a>,
+    ids: [Option<u32>; 6],
+    types: [Option<u8>; 6],
+    cached: &'a [Option<Vec<f32>>; 6],
+}
+
+const LIVE_MATCH: f32 = 0.84;
+/// Staff look at least 0.97 like themselves. Cards reach 0.70 of the reporter.
+const STAFF_MATCH: f32 = 0.85;
+/// By this much a portrait has to look more like somebody outside the deck.
+const STRANGER_MARGIN: f32 = 0.12;
+
+fn clear(best: f32, second: f32) -> bool {
+    (best >= 0.62 && best - second >= 0.14) || (best >= 0.78 && best - second >= 0.08)
+}
+
+fn best<const N: usize>(scores: &[Option<f32>; N]) -> Option<(usize, f32)> {
+    scores.iter().enumerate().filter_map(|(i, &s)| Some((i, s?))).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// Only deck cards carry a type badge, so it settles the card without the
+/// portrait unless the deck holds several cards of that type.
+fn by_badge(types: &[Option<u8>; 6], badge: Option<u8>) -> Option<Vec<usize>> {
+    let badge = badge?;
+    if types.contains(&None) {
+        return None;
+    }
+    let slots: Vec<usize> = (0..6).filter(|&i| types[i] == Some(badge)).collect();
+    (!slots.is_empty()).then_some(slots)
+}
+
+fn alignments(part: &ObservedPartner) -> impl Iterator<Item = &[f32]> {
+    part.portrait_vector.iter().chain(&part.portrait_shifted_vectors).map(Vec::as_slice)
+}
+
+fn likeness<'a>(portraits: impl Iterator<Item = &'a [f32]>, reference: &[f32]) -> Option<f32> {
+    portraits.filter(|v| v.len() == reference.len() && !v.is_empty())
+        .map(|v| uma_vision::card_matcher::cosine_similarity(v, reference))
+        .filter(|s| s.is_finite()).reduce(f32::max)
+}
+
+impl TileEvalCtx<'_> {
+    fn scores(&self, part: &ObservedPartner) -> Scores {
+        let entries = |id| self.refs.portraits.into_iter().flat_map(move |index| index.entry_vectors(id));
+        Scores {
+            npcs: [102, 103].map(|id| entries(id)
+                .filter_map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v)).reduce(f32::max)),
+            live: self.cached.each_ref().map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v.as_deref()?)),
+            indexed: self.ids.map(|id| entries(id?).filter_map(|v| likeness(alignments(part), v)).reduce(f32::max)),
+            exact: self.ids.map(|id| entries(id?)
+                .filter_map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v)).reduce(f32::max)),
+        }
+    }
+
+    /// Whom the portrait shows without the help of the badge.
+    fn by_portrait(&self, scores: &Scores) -> Option<PartnerId> {
+        let deck = scores.strongest();
+        let top = best(&deck);
+        if let Some((slot, score)) = best(&scores.npcs) {
+            let second = scores.npcs[1 - slot].into_iter().chain(top.map(|(_, s)| s)).fold(0.0, f32::max);
+            if score >= STAFF_MATCH && score - second >= 0.12 {
+                return Some(PartnerId::Npc(slot));
+            }
+        }
+        let (slot, _) = top?;
+        let others = || (0..6).filter(|&i| i != slot);
+        let next_live = others().filter_map(|i| scores.live[i]).fold(0.0, f32::max);
+        let next_index = others().filter_map(|i| scores.indexed[i])
+            .chain(scores.npcs.into_iter().flatten()).fold(0.0, f32::max);
+        let complete = others().all(|i| {
+            self.ids[i].is_none() || self.types[i] != self.types[slot] || deck[i].is_some()
+        });
+        // Preserve the independent margins for cached and indexed references.
+        let from_live = scores.live[slot]
+            .is_some_and(|v| v >= LIVE_MATCH && v - next_live.max(next_index) >= 0.08);
+        let from_index = complete && scores.indexed[slot]
+            .is_some_and(|v| v - next_live >= 0.08 && (v >= 0.78 && v - next_index >= 0.12
+                // Without a badge to help, only the exact place gets by with less.
+                || scores.exact[slot].is_some_and(|v| clear(v, next_index))));
+        (from_live || from_index).then_some(PartnerId::Deck(slot))
+    }
+}
+
+impl Scores {
+    fn strongest(&self) -> [Option<f32>; 6] {
+        std::array::from_fn(|i| self.live[i].into_iter().chain(self.indexed[i]).reduce(f32::max))
+    }
+
+    // Only the nominal crop is saved. A shifted match may identify the card even
+    // when the nominal crop is tied with another card or the reporter.
+    fn can_learn(&self, slot: usize) -> bool {
+        let others = self.strongest().into_iter().enumerate()
+            .filter_map(|(i, score)| (i != slot).then_some(score).flatten())
+            .chain(self.npcs.into_iter().flatten());
+        self.exact[slot].is_some_and(|s| s >= LIVE_MATCH && clear(s, others.fold(0.0, f32::max)))
+    }
+
+    /// The clear best match among cards that share a type badge.
+    fn within(&self, slots: &[usize]) -> Option<PartnerId> {
+        let deck = self.strongest();
+        let mut ranked = slots.iter().map(|&s| Some((deck[s]?, s))).collect::<Option<Vec<_>>>()?;
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let (score, slot) = *ranked.first()?;
+        clear(score, ranked.get(1)?.0).then_some(PartnerId::Deck(slot))
+    }
+}
+
+impl PartnerReferences<'_> {
+    /// The badge narrows the candidates, then the portrait decides. The stored portraits are
+    /// framed a little differently from the page, each in its own way, so everybody is compared
+    /// at their own best alignment. A tie names nobody.
+    pub fn resolve_tile_partners(
+        &self,
+        deck: &[Option<ObservedDeckSlot>; 6],
+        cached: &mut [Option<Vec<f32>>; 6],
+        tile: &mut ObservedTileDetail,
+    ) {
+        let ids = deck.each_ref().map(|slot| slot.as_ref()?.card_id);
+        let types = ids.map(|id| self.card_type(id?));
+        let group = self.groups(deck);
+        for part in tile.partners.iter_mut().filter(|p| p.occupied) {
+            let ctx = TileEvalCtx { refs: *self, ids, types, cached };
+            let scores = ctx.scores(part);
+            let portrait = ctx.by_portrait(&scores);
+            // A badge cannot break a close contest with staff: they have no badge.
+            let staff = best(&scores.npcs);
+            let settled = self.deck_seen && portrait.is_some() || matches!(portrait, Some(PartnerId::Npc(_)));
+            let named = match by_badge(&types, part.card_type).filter(|_| !settled).as_deref() {
+                _ if portrait.is_none() && staff.is_some_and(|(_, s)| s >= STAFF_MATCH) => None,
+                // A portrait that clearly shows another card means one of the two is misread.
+                Some(&[only]) => Some(PartnerId::Deck(only)).filter(|own| portrait.is_none_or(|p| p == *own)),
+                Some(slots) => scores.within(slots),
+                // Without any reference the crop of the deck page is all there is.
+                None if best(&scores.strongest()).is_none() && staff.is_none() => part.deck_slot
+                    .filter(|&s| s < 6).map(PartnerId::Deck).or_else(|| part.npc_slot.map(PartnerId::Npc)),
+                // A card of another type than the badge is somebody else.
+                None => portrait.filter(|p| match *p {
+                    PartnerId::Deck(s) => settled || part.card_type.is_none() || types[s].is_none() || types[s] == part.card_type,
+                    PartnerId::Npc(_) => true,
+                }),
+            };
+            (part.deck_slot, part.npc_slot) = (None, None);
+            match named {
+                Some(PartnerId::Npc(s)) => part.npc_slot = Some(s),
+                Some(PartnerId::Deck(s)) => {
+                    part.deck_slot = Some(s);
+                    part.card_type = types[s].or(part.card_type);
+                    if portrait == named
+                        && cached[s].is_none()
+                        && part.has_hint == Some(false)
+                        && part.ring == Some(false)
+                        && scores.can_learn(s)
+                        && let Some(v) = &part.portrait_vector
+                    {
+                        cached[s] = Some(v.clone());
+                    }
+                }
+                None => {}
+            }
+            // Type and bond tell it for every other card. Without a group in the deck the ring
+            // says nothing new, and it must not make two readings differ.
+            part.ring = part.ring.filter(|_| group.iter().any(|g| *g != Some(false)));
+            if part.deck_slot.is_some_and(|s| group[s] == Some(true)) {
+                part.is_rainbow = part.ring;
+            }
+        }
+    }
+
+    /// Somebody with a type badge is on the training who is not in this deck. Cards of one
+    /// character share the portrait, so another card of a character in the deck is only noticed
+    /// when the deck has no card of its type.
+    pub(crate) fn sees_stranger(&self, deck: &[Option<ObservedDeckSlot>; 6], tile: &ObservedTileDetail) -> bool {
+        let Some(index) = self.portraits else { return false };
+        let ids = deck.each_ref().map(|slot| slot.as_ref()?.card_id);
+        if ids.contains(&None) {
+            return false;
+        }
+        let types = ids.map(|id| self.card_type(id?));
+        tile.partners.iter().filter(|p| p.occupied && p.card_type.is_some() && p.npc_slot.is_none()).any(|part| {
+            if !types.contains(&None) && !types.contains(&part.card_type) {
+                return true;
+            }
+            let score = |id| index.entry_vectors(id).filter_map(|v| likeness(alignments(part), v)).reduce(f32::max);
+            let own = ids.into_iter().flatten().filter_map(score).fold(0.0, f32::max);
+            index.entries.iter().filter(|e| !matches!(e.id, 102 | 103))
+                .filter_map(|e| likeness(alignments(part), &e.vector))
+                .any(|v| v >= 0.78 && v - own >= STRANGER_MARGIN)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod ring_tests;

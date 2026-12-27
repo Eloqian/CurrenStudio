@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "breeder_priors_v1",
+      "kind": "skill_model",
+      "scenario": null,
+      "relative_path": "breeder_priors_v1.json",
+      "sha256": "3d7b4853b46de63d303ea665ba1ee8772a1d398e34989b6c1a739374c4bb1b53",
+      "source": "社区养成因子估计值及 uma-skill-tools 模拟数值",
+      "license": "GPL-3.0-only"
+    }
+  ]
+}

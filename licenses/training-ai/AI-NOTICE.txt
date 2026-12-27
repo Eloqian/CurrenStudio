@@ -1,0 +1,26 @@
+养成 AI Curren-R9 的来源和许可 / Origin and licences of Curren-R9
+
+本文件和 licenses 文件夹随预编译程序、网络、数据库一起分发。
+
+1. 网络 uaf_shared_r9.onnx 和 rollout.weights
+   个人自训的 UAF 权重，以 UmaAi 的网络为起点继续训练而成：
+   https://github.com/hzyhhzy/UmaAi ，分支 UAF，提交 5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d，
+   文件 db/model.onnx，SHA-256 b26e41d6cae2a350ffd9be0d97f9c1a7617769f81b5b3abad1d9407bc780c7f3。
+   UmaAi 按 MIT 许可发布，原文见 licenses/UmaAi.txt。它没有填写年份和版权人，这里原样保留。
+   作者为 hzyhhzy 和其他贡献者。继续训练得到的权重同样按 MIT 许可发布。
+
+2. 预编译推演程序 uaf-search.exe
+   作为 Curren Studio 附带的独立预编译子进程组件分发，不包含源码；Curren Studio 源码按 GPL-3.0 第 7 条附加许可允许与本组件配合运行及分发。
+   内置第三方开源代码及其许可如下：
+   - UmaAi 的 U.A.F. / grandMasters / LArc 模拟器部分代码（MIT，同上，已修改），原文见 licenses/UmaAi.txt。
+   - JSON for Modern C++ 3.11.2，Copyright (c) 2013-2022 Niels Lohmann，MIT，见 licenses/nlohmann-json.txt；
+     其中含有 Bjoern Hoehrmann (c) 2008-2009、Florian Loitsch (c) 2009 的 MIT 代码，
+     Evan Nemerson (c) 2016-2021 的 Hedley，
+     以及 The Abseil Authors (c) 2018 的代码（Apache License 2.0，见 licenses/Apache-2.0.txt）。
+   程序需要微软的 Visual C++ 运行库（含 vcomp140.dll），请从微软下载，这里不附带。
+
+3. 数据库 db/umaDB.json 和 db/cardDB.json
+   数值取自 UmaAi（同上）整理的游戏数据，提示等级取自国服客户端，没有译名和说明文字。
+   《赛马娘 Pretty Derby》的数据、角色和名称的权利归游戏公司，不在上述许可范围内。
+
+本项目是非官方同人项目，与以上项目的作者和游戏公司没有关系，也没有得到他们的认可。

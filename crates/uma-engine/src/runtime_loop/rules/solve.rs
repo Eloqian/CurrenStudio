@@ -1,0 +1,47 @@
+use super::*;
+use crate::vision_uaf_reading::{Decided, ReadingNeeds};
+
+/// The turn is fully read and the search program is still working on it.
+pub(super) const UAF_SEARCHING: &str = "uaf_searching";
+
+/// Asks once everything has been read. The answer is kept as the choice for this board.
+pub(super) fn materialize_vision_solve(
+    solver: Option<&uma_brain::UafSolver>,
+    rt: &mut crate::runtime_parity::state::RuntimeController,
+    game: &CommittedSnapshot,
+    cfg: &uma_core::AppConfig,
+) -> Option<(crate::VisionParityStatus, ReadingNeeds)> {
+    let tracker = &mut rt.vision_tracker;
+    tracker.read_previous_turn(rt.card_db.as_ref());
+    let profile = crate::vision_career_uaf::UafProfile { trainee_id: cfg.prep.trainee_id, goal: Some(&cfg.skill_prefs) };
+    let (input, mut needs) = tracker.assemble_uaf_input(&cfg.races, rt.catalog.as_deref(), rt.card_db.as_ref(), profile)?;
+    tracker.uaf.history.keep_friend_stage(&input.friend);
+    let solver = solver.filter(|s| s.has_model());
+    if solver.is_none() {
+        needs.model_failure("uaf_solver_model_unattached");
+    }
+    let mut searching = false;
+    if needs.complete() && let Some(solver) = solver {
+        match solver.solve_nn(&input, &uma_brain::compile_objective(&cfg.training)) {
+            Ok(decision) => {
+                let input_rev = tracker.bundle.as_ref()?.input_rev;
+                tracker.uaf.reading.decided = Some(Decided { identity: game.identity.clone(), input_rev, decision });
+            }
+            Err(reason) if reason == uma_brain::UAF_SEARCH_PENDING => searching = true,
+            Err(reason) => {
+                tracing::warn!("UAF decision failed: {reason}");
+                needs.model_failure(&reason);
+            }
+        }
+    }
+    let (tier, reason, missing) = if searching { (UAF_SEARCHING, None, Vec::new()) }
+        else if needs.complete() { ("uaf_nn", None, Vec::new()) }
+        else { ("uaf_stopped", Some("uaf_input_incomplete"), needs.raw.clone()) };
+    let mut status = tracker.observation_status(tier, reason, missing);
+    status.missing_cards = input.missing_cards;
+    Some((status, needs))
+}
+
+#[cfg(test)]
+#[path = "uaf_install_tests.rs"]
+mod uaf_install_tests;

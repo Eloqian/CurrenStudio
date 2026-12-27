@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "scenario": "uaf",
+  "locale": "zh-CN",
+  "verified_on_live_cn": false,
+  "scenario_banner_titles": ["U.A.F. Ready GO！"],
+  "colors": {
+    "blue": {
+      "labels": ["球类"],
+      "short": ["蓝"]
+    },
+    "red": {
+      "labels": ["格斗"],
+      "short": ["红"]
+    },
+    "yellow": {
+      "labels": ["自由"],
+      "short": ["黄"]
+    }
+  },
+  "lobby": {
+    "sport_overview_button": [],
+    "consultation_button": [],
+    "tournament_open_button": [],
+    "qualifying_level_prefix": [],
+    "remaining_consult_suffix": ["次"]
+  },
+  "training": {
+    "title": ["训练"],
+    "consultation_button": [],
+    "level_prefix": ["Lv", "LV"],
+    "level_gain_prefix": ["+"],
+    "heat_active_labels": ["HEAT"],
+    "heat_remaining_suffix": ["次", "回合"]
+  },
+  "consultation_modal": {
+    "title": ["当前的竞技训练"],
+    "confirm_title": ["商量竞技训练吗"],
+    "execute_button": [],
+    "confirm_button": ["确定", "决定"],
+    "cancel_button": ["取消", "关闭"],
+    "remaining_label": ["可商量次数"],
+    "no_selection": ["请通过下方按钮选择更换内容"]
+  },
+  "sport_overview": {
+    "title": ["竞技项目详情"],
+    "total_label": [],
+    "target_level_label": [],
+    "close_button": ["关闭", "返回"]
+  },
+  "tournament": {
+    "opening_title": ["大赛期待值"],
+    "result_title": ["大赛成绩"],
+    "win_badge_text": ["WIN", "获胜"],
+    "lose_badge_text": ["LOSE", "入围"],
+    "total_win_label": [],
+    "overall_victory_labels": [],
+    "all_win_labels": [],
+    "advance_button": ["继续"],
+    "summary_title": ["结果详情"]
+  },
+  "concert_prompt": {
+    "title": ["确定要前往演出吗"],
+    "skip_button": [],
+    "confirm_button": ["确定"]
+  },
+  "calendar_finals": {
+    "qualifiers": [],
+    "semifinals": [],
+    "finals": [],
+    "race_day": ["比赛日"]
+  },
+  "sports_names": {
+    "blue": ["机枪接球", "魔鬼水球", "泰山扣篮", "无限颠球", "狙击掷球"],
+    "red": ["神速空手道", "猛推巨石", "推掌击桩", "巨力投掷", "音速击剑"],
+    "yellow": ["究极跳远", "悬垂攀岩", "动感链球", "潜艇闭气", "特技弓箭"]
+  }
+}

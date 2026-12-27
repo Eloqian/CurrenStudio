@@ -1,0 +1,35 @@
+[package]
+name = "uma-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+uma-core.workspace = true
+uma-engine.workspace = true
+uma-server.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axum.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tauri = { version = "2" }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
+[dev-dependencies]
+tower.workspace = true
+http-body-util.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2" }

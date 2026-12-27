@@ -1,0 +1,21 @@
+name: 补充或纠正数据
+description: 协助卡、角色、比赛、技能的数值不对或没有收录
+labels: [data]
+body:
+  - type: input
+    id: item
+    attributes:
+      label: 哪张卡、哪个角色或哪场比赛
+    validations: { required: true }
+  - type: textarea
+    id: values
+    attributes:
+      label: 正确的数值
+      description: 协助卡请写明突破次数
+    validations: { required: true }
+  - type: textarea
+    id: source
+    attributes:
+      label: 来源
+      description: 游戏内页面、官方公告或公开资料页的链接
+    validations: { required: true }

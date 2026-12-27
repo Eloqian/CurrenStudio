@@ -1,0 +1,246 @@
+use super::*;
+use crate::{StateCommitter, flow::TurnOption, runtime_tests::proposal};
+use uma_core::{ScenarioKind, StateSource};
+use uma_vision::{ObservedTileDetail, VisionTurnObservation};
+
+struct Board {
+    game: CommittedSnapshot,
+    tracker: VisionCareerTracker,
+    controls: ObservedControls,
+    sweep: VisionTrainingSweeper,
+}
+
+impl Board {
+    fn new(scenario: ScenarioKind) -> Self {
+        let mut p = proposal("sweep");
+        p.scenario = scenario;
+        p.max_turn = scenario.max_turn();
+        p.turn = 10;
+        let game = StateCommitter::new("test", StateSource::Vision)
+            .commit(p)
+            .unwrap();
+        let controls = ObservedControls {
+            hud_turn: Some(VisionTurnObservation {
+                turn: Some(game.turn),
+                vital_pct: Some(80.0),
+                five_status: [Some(250); 5],
+                mood: Some(4),
+                ..Default::default()
+            }),
+            illness: Some(false),
+            turn_options: (0..5)
+                .map(|train| TurnOption {
+                    train,
+                    target: (10 + train, 3),
+                    visual_score: None,
+                    consumes: None,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let mut tracker = VisionCareerTracker::default();
+        tracker.observe_frame(
+            "test",
+            game.identity.source_epoch,
+            &game.identity.run_id,
+            scenario,
+            SceneId::CultivationLobby,
+            &controls);
+        Self {
+            game,
+            tracker,
+            controls,
+            sweep: VisionTrainingSweeper::default(),
+        }
+    }
+
+    fn select(&mut self, slot: usize, skill: Option<u16>) {
+        self.controls.selected_training = Some(slot as i32);
+        self.controls.selected_tile_detail = Some(ObservedTileDetail {
+            slot,
+            stat_gains: [Some(10); 5],
+            fail_rate: Some(0),
+            skill_pt_gain: skill,
+            ..Default::default()
+        });
+    }
+
+    fn step(&mut self, ms: u64) -> SweepAction {
+        let (act, _) = self.sweep.step(
+            &self.game,
+            SceneId::Training,
+            ms,
+            ms,
+            &self.controls,
+            &mut self.tracker,
+            Default::default(),
+        );
+        if let SweepAction::Tap(intent) = &act {
+            self.sweep.note_dispatched(ms, ms, &self.game, intent);
+        }
+        act
+    }
+
+    fn bundle(&self) -> &VisionTurnBundle {
+        self.tracker.bundle.as_ref().unwrap()
+    }
+}
+
+#[test]
+fn incomplete_lobby_does_not_launch_or_age_the_training_preview() {
+    let mut b = Board::new(ScenarioKind::Uaf);
+    b.controls.training_entry = Some((21, 40));
+    let lobby = |b: &mut Board, ms| {
+        b.sweep.step(&b.game, SceneId::CultivationLobby, ms, ms, &b.controls, &mut b.tracker, Default::default()).0
+    };
+    b.tracker.bundle.as_mut().unwrap().lobby_vital_pct = None;
+    assert!(matches!(lobby(&mut b, 0), SweepAction::Wait(_)));
+    let turn = b.tracker.bundle.as_mut().unwrap();
+    turn.lobby_vital_pct = Some(62.);
+    turn.illness = None;
+    for t in [1_200, 2_400, 3_600, 5_100] {
+        assert!(matches!(lobby(&mut b, t), SweepAction::Wait(_)));
+    }
+    b.tracker.bundle.as_mut().unwrap().illness = Some(false);
+    assert!(matches!(lobby(&mut b, 5_200), SweepAction::Tap(ActionIntent::Tap { x: 21, y: 40, .. })));
+    b.select(1, Some(9));
+    assert!(matches!(b.step(11_000), SweepAction::Tap(ActionIntent::Tap { .. })));
+    assert_eq!(b.bundle().swept_mask, 0b10);
+}
+
+#[test]
+fn unread_skill_gain_keeps_best_tile_revisitable() {
+    let mut b = Board::new(ScenarioKind::Uaf);
+    for i in 0..4 {
+        b.select(i, Some(0));
+        assert!(matches!(
+            b.step(i as u64 + 1),
+            SweepAction::Tap(ActionIntent::Tap { .. })
+        ));
+    }
+    b.select(4, None);
+    assert!(matches!(b.step(4_000), SweepAction::Wait(_)));
+    assert_eq!(b.bundle().swept_mask, 0b1111);
+    assert!(!b.bundle().sweep_complete);
+    assert!(b.bundle().rule_tiles[4].is_none());
+    b.select(4, Some(40));
+    assert!(matches!(b.step(8_000), SweepAction::Done));
+    assert_eq!(b.bundle().swept_mask, 0b11111);
+    let turn = b.tracker.build_rule_turn();
+    assert_eq!([0, 4].map(|slot| turn.trainings[slot].as_ref().unwrap().skill_points), [0, 40]);
+}
+
+#[test]
+fn preview_deadline_without_a_known_selection_taps_nothing_and_keeps_what_was_read() {
+    let mut b = Board::new(ScenarioKind::Uaf);
+    b.select(0, Some(0));
+    assert!(matches!(
+        b.step(1),
+        SweepAction::Tap(ActionIntent::Tap { .. })
+    ));
+    b.select(1, None);
+    b.controls.selected_training = None;
+    assert!(matches!(b.step(1201), SweepAction::Wait(_)));
+    assert!(matches!(b.step(5000), SweepAction::Wait(_)));
+    for time in [1 + NO_PROGRESS_MS, 60_001] {
+        assert!(matches!(b.step(time), SweepAction::Stuck));
+        assert_eq!(b.sweep.pending_target_slot(), None);
+        assert_eq!(b.bundle().swept_mask, 1);
+    }
+}
+
+#[test]
+fn preview_deadline_repeats_a_lost_tap_and_leaves_out_an_unread_training() {
+    // Still on the first card, or on the second one with a value missing.
+    for (selection, next, swept, target) in [(0, 11, 1, 0b1_1111), (1, 12, 1, 0b1_1101)] {
+        let mut b = Board::new(ScenarioKind::Uaf);
+        b.select(0, Some(0));
+        assert!(matches!(b.step(1), SweepAction::Tap(ActionIntent::Tap { x: 11, .. })));
+        b.select(1, None);
+        b.controls.selected_training = Some(selection);
+        assert!(matches!(b.step(1201), SweepAction::Wait(_)));
+        assert!(matches!(b.step(5000), SweepAction::Wait(_)));
+        let expiry = if selection == 1 { 1201 } else { 1 } + NO_PROGRESS_MS;
+        assert!(matches!(b.step(expiry), SweepAction::Tap(ActionIntent::Tap { x, .. }) if x == next));
+        assert_eq!((b.bundle().swept_mask, b.bundle().target_mask), (swept, target));
+    }
+}
+
+#[test]
+fn out_of_range_selection_never_becomes_a_training_tile() {
+    let mut b = Board::new(ScenarioKind::Uaf);
+    b.controls.selected_training = Some(5);
+    b.controls.turn_options.push(TurnOption {
+        train: 5,
+        target: (15, 3),
+        visual_score: None,
+        consumes: None,
+    });
+    assert!(matches!(b.step(1), SweepAction::Wait(_)));
+    b.select(0, Some(1));
+    b.controls.selected_training = Some(5);
+    assert!(matches!(b.step(2), SweepAction::Wait(_)));
+    assert_eq!(b.bundle().swept_mask, 0);
+    assert!(!b.bundle().sweep_complete);
+
+}
+
+#[test]
+fn first_verified_selection_renews_the_deadline_only_once() {
+    let mut b = Board::new(ScenarioKind::Uaf);
+    assert!(matches!(b.step(0), SweepAction::Wait(_)));
+    b.select(0, None);
+    assert!(matches!(b.step(4_000), SweepAction::Wait(_)));
+    b.controls.selected_training = None;
+    assert!(matches!(b.step(6_000), SweepAction::Wait(_)));
+    b.select(0, None);
+    assert!(matches!(b.step(8_999), SweepAction::Wait(_)));
+    assert!(matches!(b.step(9_000), SweepAction::Tap(ActionIntent::Tap { x: 11, .. })));
+    assert_eq!(b.bundle().swept_mask, 0);
+}
+
+#[test]
+fn resumed_sweep_restarts_deadline_and_requires_a_fresh_selection() {
+    for restart in [false, true] {
+        let svc = crate::EngineService::new(Default::default());
+        let mut b = Board::new(ScenarioKind::Uaf);
+        svc.try_set_run_status(crate::SessionRunStatus::Running).unwrap();
+        b.select(0, Some(0));
+        b.step(1);
+        b.controls.selected_training = None;
+        assert!(matches!(b.step(5001), SweepAction::Stuck));
+        svc.runtime.lock().unwrap().vision_sweeper = b.sweep;
+        let stop = if restart {
+            crate::SessionRunStatus::Idle
+        } else {
+            crate::SessionRunStatus::paused("expired")
+        };
+        svc.try_set_run_status(stop).unwrap();
+        svc.try_set_run_status(crate::SessionRunStatus::Running).unwrap();
+        b.sweep = std::mem::take(&mut svc.runtime.lock().unwrap().vision_sweeper);
+        assert!(matches!(b.step(60_000), SweepAction::Wait(_)));
+        b.select(1, Some(5));
+        assert!(matches!(b.step(60_001), SweepAction::Tap(ActionIntent::Tap { x: 12, .. })));
+    }
+}
+
+/// The ring of a group card fades in after the numbers. The same page is looked at until it is there.
+#[test]
+fn a_group_card_whose_ring_is_not_settled_keeps_the_training_open() {
+    let look = |first: u32, ring| {
+        let mut b = Board::new(ScenarioKind::Uaf);
+        b.tracker.deck_slots[0] = Some(uma_vision::ObservedDeckSlot { slot: 0, card_id: Some(first), limit_break: Some(4), live_vector: None });
+        b.select(1, Some(9));
+        b.controls.selected_tile_detail.as_mut().unwrap().partners = vec![uma_vision::ObservedPartner {
+            occupied: true, card_type: Some(5), bond_pct: Some(40), ring, ..Default::default()
+        }];
+        let refs = crate::PartnerReferences { cards: Some(crate::runtime_tests::packaged_cards()), portraits: None, deck_seen: true };
+        let (action, recorded) = b.sweep.step(&b.game, SceneId::Training, 1, 1, &b.controls, &mut b.tracker, refs);
+        (matches!(action, SweepAction::Wait(_)), recorded, b.bundle().swept_mask)
+    };
+    assert_eq!(look(30137, None), (true, false, 0));
+    for ring in [Some(true), Some(false)] {
+        assert_eq!(look(30137, ring), (false, true, 0b10));
+    }
+    assert_eq!(look(30188, None), (false, true, 0b10), "no group in the deck");
+}

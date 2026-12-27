@@ -1,0 +1,3 @@
+resources/**/*.json text eol=lf
+crates/uma-desktop/gen/schemas/*.json text eol=lf
+*.onnx binary

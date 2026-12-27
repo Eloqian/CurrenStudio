@@ -1,0 +1,69 @@
+//! Read how far the outings with the scenario friend are when that is not on record.
+use crate::vision_career::VisionCareerTracker;
+use crate::vision_sweep::SweepAction;
+use uma_core::{ActionIntent, SceneId};
+
+pub(crate) const OPEN: &str = "read friend outings";
+
+/// The turn and tries of the visit. `open` until an outing is really chosen.
+#[derive(Debug, Default)]
+pub(crate) struct OutingPeek {
+    pub turn: u16,
+    pub tries: u8,
+    pub open: bool,
+}
+
+impl VisionCareerTracker {
+    /// The list says how many outings with her are done, whoever opened it.
+    pub(crate) fn observe_outing(&mut self, scene: SceneId, controls: &crate::ObservedControls) {
+        if scene != SceneId::Outing || crate::vision_uaf_state::friend_slot(&self.deck_slots).is_none() {
+            return;
+        }
+        let history = &mut self.uaf.history;
+        if let Some(done) = controls.outing.friend_done {
+            (history.friend_outings_used, history.friend_stage) = (Some(done), Some(2));
+        }
+        if let Some(listed) = controls.outing.friend_listed {
+            history.friend_unlisted = !listed;
+        }
+    }
+
+    pub(crate) fn note_outing_peek(&mut self, turn: u16) {
+        let peek = &mut self.uaf.outing;
+        peek.tries = if peek.turn == turn { peek.tries + 1 } else { 1 };
+        (peek.turn, peek.open) = (turn, true);
+    }
+
+    /// The badge proves that the button opens a list. Without it the same
+    /// button spends the turn, so this never guesses.
+    pub(crate) fn drive_outing_peek(
+        &mut self, scene: SceneId, controls: &crate::ObservedControls, db: Option<&uma_brain::CardDatabase>,
+    ) -> Option<SweepAction> {
+        let history = &self.uaf.history;
+        let turn = self.bundle.as_ref()?.turn;
+        match scene {
+            SceneId::CultivationLobby => {
+                let badge = controls.uaf.lobby.as_ref()?.friend_badge == Some(true);
+                let tried = self.uaf.outing.turn == turn && self.uaf.outing.tries >= 2;
+                let known = history.friend_outings_used.is_some() && !history.badge_unowned(&self.deck_slots, db);
+                if !badge || tried || known
+                    || crate::vision_uaf_state::friend_slot(&self.deck_slots).is_none()
+                {
+                    return None;
+                }
+                let target = controls.turn_options.iter().find(|o| matches!(o.train, 7 | 8))?.target;
+                Some(tap(target, OPEN))
+            }
+            SceneId::Outing if self.uaf.outing.open => {
+                Some(controls.outing.cancel.map_or(
+                    SweepAction::Wait("await outing list"), |p| tap(p, "close friend outings"),
+                ))
+            }
+            _ => None,
+        }
+    }
+}
+
+fn tap((x, y): (i32, i32), reason: &str) -> SweepAction {
+    SweepAction::Tap(ActionIntent::Tap { x, y, reason: reason.into() })
+}

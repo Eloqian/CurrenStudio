@@ -1,0 +1,6557 @@
+{
+  "prep_scenario": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.015,
+          0.125,
+          0.3,
+          0.155
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.3,
+          0.818,
+          0.7,
+          0.873
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          70.0,
+          105.0
+        ],
+        "saturation": [
+          0.6,
+          1.0
+        ],
+        "value": [
+          0.68,
+          1.0
+        ]
+      },
+      "min_coverage": 0.7,
+      "min_contrast": 0.35,
+      "expected_label": "继续"
+    },
+    "dismiss": {
+      "region": {
+        "corners": [
+          0.024,
+          0.822,
+          0.194,
+          0.87
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.65,
+      "min_contrast": 0.4,
+      "expected_label": "返回"
+    }
+  },
+  "prep_trainee": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.015,
+          0.125,
+          0.3,
+          0.155
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.3,
+          0.818,
+          0.7,
+          0.873
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          70.0,
+          105.0
+        ],
+        "saturation": [
+          0.6,
+          1.0
+        ],
+        "value": [
+          0.68,
+          1.0
+        ]
+      },
+      "min_coverage": 0.7,
+      "min_contrast": 0.35,
+      "expected_label": "继续"
+    },
+    "dismiss": {
+      "region": {
+        "corners": [
+          0.024,
+          0.822,
+          0.194,
+          0.87
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.65,
+      "min_contrast": 0.4,
+      "expected_label": "返回"
+    }
+  },
+  "prep_legacy": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.015,
+          0.125,
+          0.3,
+          0.155
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.3,
+          0.818,
+          0.7,
+          0.873
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          70.0,
+          105.0
+        ],
+        "saturation": [
+          0.6,
+          1.0
+        ],
+        "value": [
+          0.68,
+          1.0
+        ]
+      },
+      "min_coverage": 0.7,
+      "min_contrast": 0.35,
+      "expected_label": "继续"
+    },
+    "dismiss": {
+      "region": {
+        "corners": [
+          0.024,
+          0.822,
+          0.194,
+          0.87
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.65,
+      "min_contrast": 0.4,
+      "expected_label": "返回"
+    }
+  },
+  "prep_deck": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.015,
+          0.125,
+          0.3,
+          0.155
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.43,
+          0.818,
+          0.715,
+          0.872
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          68.0,
+          108.0
+        ],
+        "saturation": [
+          0.55,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.55,
+      "min_contrast": 0.35,
+      "expected_label": "开始养成！"
+    },
+    "dismiss": {
+      "region": {
+        "corners": [
+          0.024,
+          0.822,
+          0.194,
+          0.87
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.65,
+      "min_contrast": 0.4,
+      "expected_label": "返回"
+    },
+    "deck_grid": {
+      "slots": [
+        {
+          "art_region": {
+            "corners": [
+              0.1029,
+              0.2349,
+              0.3071,
+              0.35
+            ],
+            "zone": "scale"
+          },
+          "lb_diamonds": [
+            {
+              "corners": [
+                0.0874,
+                0.3866,
+                0.1034,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.1125,
+                0.3866,
+                0.1285,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.1373,
+                0.3866,
+                0.1533,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.1625,
+                0.3866,
+                0.1785,
+                0.3966
+              ],
+              "zone": "scale"
+            }
+          ],
+          "lb_filled": {
+            "hue_deg": [
+              165.0,
+              205.0
+            ],
+            "saturation": [
+              0.38,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          "lb_empty": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              0.15
+            ],
+            "value": [
+              0.45,
+              0.82
+            ]
+          }
+        },
+        {
+          "art_region": {
+            "corners": [
+              0.3979,
+              0.2349,
+              0.6021,
+              0.35
+            ],
+            "zone": "scale"
+          },
+          "lb_diamonds": [
+            {
+              "corners": [
+                0.3794,
+                0.3866,
+                0.3954,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.4045,
+                0.3866,
+                0.4205,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.4293,
+                0.3866,
+                0.4453,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.4545,
+                0.3866,
+                0.4705,
+                0.3966
+              ],
+              "zone": "scale"
+            }
+          ],
+          "lb_filled": {
+            "hue_deg": [
+              165.0,
+              205.0
+            ],
+            "saturation": [
+              0.38,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          "lb_empty": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              0.15
+            ],
+            "value": [
+              0.45,
+              0.82
+            ]
+          }
+        },
+        {
+          "art_region": {
+            "corners": [
+              0.6929,
+              0.2349,
+              0.8971,
+              0.35
+            ],
+            "zone": "scale"
+          },
+          "lb_diamonds": [
+            {
+              "corners": [
+                0.6714,
+                0.3866,
+                0.6874,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.6965,
+                0.3866,
+                0.7125,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.7213,
+                0.3866,
+                0.7373,
+                0.3966
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.7465,
+                0.3866,
+                0.7625,
+                0.3966
+              ],
+              "zone": "scale"
+            }
+          ],
+          "lb_filled": {
+            "hue_deg": [
+              165.0,
+              205.0
+            ],
+            "saturation": [
+              0.38,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          "lb_empty": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              0.15
+            ],
+            "value": [
+              0.45,
+              0.82
+            ]
+          }
+        },
+        {
+          "art_region": {
+            "corners": [
+              0.1049,
+              0.449,
+              0.3102,
+              0.562
+            ],
+            "zone": "scale"
+          },
+          "lb_diamonds": [
+            {
+              "corners": [
+                0.0874,
+                0.5998,
+                0.1034,
+                0.6098
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.1125,
+                0.5998,
+                0.1285,
+                0.6098
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.1373,
+                0.5998,
+                0.1533,
+                0.6098
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.1625,
+                0.5998,
+                0.1785,
+                0.6098
+              ],
+              "zone": "scale"
+            }
+          ],
+          "lb_filled": {
+            "hue_deg": [
+              165.0,
+              205.0
+            ],
+            "saturation": [
+              0.38,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          "lb_empty": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              0.15
+            ],
+            "value": [
+              0.45,
+              0.82
+            ]
+          }
+        },
+        {
+          "art_region": {
+            "corners": [
+              0.3969,
+              0.449,
+              0.6022,
+              0.562
+            ],
+            "zone": "scale"
+          },
+          "lb_diamonds": [
+            {
+              "corners": [
+                0.3794,
+                0.5998,
+                0.3954,
+                0.6098
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.4045,
+                0.5998,
+                0.4205,
+                0.6098
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.4293,
+                0.5998,
+                0.4453,
+                0.6098
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.4545,
+                0.5998,
+                0.4705,
+                0.6098
+              ],
+              "zone": "scale"
+            }
+          ],
+          "lb_filled": {
+            "hue_deg": [
+              165.0,
+              205.0
+            ],
+            "saturation": [
+              0.38,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          "lb_empty": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              0.15
+            ],
+            "value": [
+              0.45,
+              0.82
+            ]
+          }
+        },
+        {
+          "art_region": {
+            "corners": [
+              0.69,
+              0.451,
+              0.9,
+              0.562
+            ],
+            "zone": "scale"
+          },
+          "lb_diamonds": [
+            {
+              "corners": [
+                0.6714,
+                0.5816,
+                0.6874,
+                0.5916
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.6965,
+                0.5816,
+                0.7125,
+                0.5916
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.7213,
+                0.5816,
+                0.7373,
+                0.5916
+              ],
+              "zone": "scale"
+            },
+            {
+              "corners": [
+                0.7465,
+                0.5816,
+                0.7625,
+                0.5916
+              ],
+              "zone": "scale"
+            }
+          ],
+          "lb_filled": {
+            "hue_deg": [
+              165.0,
+              205.0
+            ],
+            "saturation": [
+              0.38,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          "lb_empty": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              0.15
+            ],
+            "value": [
+              0.45,
+              0.82
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "veteran_roster": {
+    "dismiss": {
+      "region": {
+        "corners": [
+          0.024,
+          0.822,
+          0.194,
+          0.87
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.65,
+      "min_contrast": 0.4,
+      "expected_label": "返回"
+    }
+  },
+  "prep_confirm": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.3,
+          0.03,
+          0.7,
+          0.072
+        ],
+        "zone": "top"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.52,
+          0.892,
+          0.92,
+          0.954
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          68.0,
+          108.0
+        ],
+        "saturation": [
+          0.55,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.6,
+      "min_contrast": 0.35,
+      "expected_label": "开始养成！"
+    },
+    "advance_variants": [
+      {
+        "region": {
+          "corners": [
+            0.52,
+            0.892,
+            0.92,
+            0.954
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            68.0,
+            108.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.35,
+        "expected_label": "自主训练养成开始！"
+      }
+    ],
+    "dismiss": {
+      "region": {
+        "corners": [
+          0.08,
+          0.892,
+          0.48,
+          0.954
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.65,
+      "min_contrast": 0.4,
+      "expected_label": "取消"
+    }
+  },
+  "connection_error": {
+    "advance": {
+      "region": {
+        "corners": [
+          0.3,
+          0.62,
+          0.7,
+          0.684
+        ],
+        "zone": "scale"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.65,
+      "min_contrast": 0.4,
+      "expected_label": "返回标题页面"
+    }
+  },
+  "cultivation_lobby": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.22,
+          0.056,
+          0.96,
+          0.104
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.05,
+          0.655,
+          0.95,
+          0.698
+        ],
+        "zone": "scale"
+      }
+    ],
+    "hud": {
+      "numbers": {
+        "turn": {
+          "corners": [
+            0.22,
+            0.03,
+            0.46,
+            0.056
+          ],
+          "zone": "top"
+        },
+        "finals_goal": {"corners": [0.31, 0.055, 0.82, 0.087], "zone": "top"},
+        "turn_debut": {"corners": [0.29, 0.03, 0.4, 0.056], "zone": "top"},
+        "turn_countdown": {
+          "corners": [
+            0.028,
+            0.054,
+            0.132,
+            0.095
+          ],
+          "zone": "top"
+        },
+        "skill_pt": {
+          "corners": [
+            0.84,
+            0.67,
+            0.955,
+            0.706
+          ],
+          "zone": "scale"
+        },
+        "five_status": [
+          {
+            "corners": [
+              0.096,
+              0.667,
+              0.194,
+              0.688
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.253,
+              0.667,
+              0.352,
+              0.688
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.41,
+              0.667,
+              0.51,
+              0.688
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.567,
+              0.667,
+              0.664,
+              0.688
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.722,
+              0.667,
+              0.82,
+              0.688
+            ],
+            "zone": "scale"
+          }
+        ],
+        "five_status_caps": [
+          {
+            "corners": [
+              0.096,
+              0.69,
+              0.188,
+              0.712
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.254,
+              0.69,
+              0.345,
+              0.712
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.411,
+              0.69,
+              0.501,
+              0.712
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.567,
+              0.69,
+              0.658,
+              0.712
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.723,
+              0.69,
+              0.815,
+              0.712
+            ],
+            "zone": "scale"
+          }
+        ],
+        "turn_variants": [
+          {
+            "corners": [
+              0.02,
+              0.005,
+              0.3,
+              0.032
+            ],
+            "zone": "top"
+          }
+        ],
+        "five_status_variants": [
+          {
+            "corners": [
+              0.096,
+              0.714,
+              0.194,
+              0.746
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.253,
+              0.714,
+              0.352,
+              0.746
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.41,
+              0.714,
+              0.51,
+              0.746
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.567,
+              0.714,
+              0.664,
+              0.746
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.722,
+              0.714,
+              0.82,
+              0.746
+            ],
+            "zone": "scale"
+          }
+        ],
+        "skill_pt_variants": [
+          {
+            "corners": [
+              0.84,
+              0.72,
+              0.955,
+              0.756
+            ],
+            "zone": "scale"
+          }
+        ]
+      },
+      "energy_bar": {
+        "region": {
+          "corners": [
+            0.3194,
+            0.1215,
+            0.6995,
+            0.1265
+          ],
+          "zone": "top"
+        },
+        "filled": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.24,
+            1.0
+          ],
+          "value": [
+            0.52,
+            1.0
+          ]
+        },
+        "track": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.22
+          ],
+          "value": [
+            0.15,
+            0.65
+          ]
+        }
+      },
+      "mood_indicator": {
+        "region": {
+          "corners": [
+            0.76,
+            0.135,
+            0.885,
+            0.141
+          ],
+          "zone": "top"
+        },
+        "colors": [
+          {
+            "hue_deg": [
+              265.0,
+              300.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              195.0,
+              235.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              33.0,
+              52.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              15.0,
+              32.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              320.0,
+              355.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    "training_entry": {
+      "region": {
+        "corners": [
+          0.315,
+          0.776,
+          0.685,
+          0.818
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          195.0,
+          230.0
+        ],
+        "saturation": [
+          0.35,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.45,
+      "min_contrast": 0.4,
+      "expected_label": "训练"
+    },
+    "skill_open": {
+      "region": {
+        "corners": [
+          0.715,
+          0.776,
+          0.95,
+          0.818
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          170.0,
+          210.0
+        ],
+        "saturation": [
+          0.35,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.35,
+      "min_contrast": 0.35,
+      "expected_label": "技能"
+    },
+    "skill_open_variants": [{
+      "region": {
+        "corners": [0.125, 0.846, 0.455, 0.888],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          170.0,
+          210.0
+        ],
+        "saturation": [
+          0.35,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.35,
+      "min_contrast": 0.35,
+      "expected_label": "技能"
+    }],
+    "rest_button": {
+      "region": {
+        "corners": [
+          0.048,
+          0.778,
+          0.282,
+          0.818
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          60.0,
+          110.0
+        ],
+        "saturation": [
+          0.3,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.42,
+      "min_contrast": 0.4,
+      "expected_label": "休息"
+    },
+    "outing_button": {
+      "region": {
+        "corners": [
+          0.285,
+          0.882,
+          0.48,
+          0.922
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          20.0,
+          65.0
+        ],
+        "saturation": [
+          0.3,
+          1.0
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.42,
+      "min_contrast": 0.4,
+      "expected_label": "外出"
+    },
+    "healthy_indicator": {
+      "region": {
+        "corners": [
+          0.055,
+          0.882,
+          0.255,
+          0.922
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          220.0,
+          285.0
+        ],
+        "saturation": [
+          0.2,
+          1.0
+        ],
+        "value": [
+          0.35,
+          0.7
+        ]
+      },
+      "min_coverage": 0.38,
+      "min_contrast": 0.35,
+      "expected_label": "医务室"
+    },
+    "illness_indicator": {
+      "region": {
+        "corners": [
+          0.055,
+          0.882,
+          0.255,
+          0.922
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          220.0,
+          285.0
+        ],
+        "saturation": [
+          0.2,
+          1.0
+        ],
+        "value": [
+          0.76,
+          1.0
+        ]
+      },
+      "min_coverage": 0.38,
+      "min_contrast": 0.35,
+      "expected_label": "医务室"
+    },
+    "race_button": {
+      "region": {
+        "corners": [
+          0.74,
+          0.888,
+          0.945,
+          0.924
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          315.0,
+          355.0
+        ],
+        "saturation": [
+          0.25,
+          1.0
+        ],
+        "value": [
+          0.76,
+          1.0
+        ]
+      },
+      "min_coverage": 0.42,
+      "min_contrast": 0.35,
+      "expected_label": "比赛"
+    },
+    "goal_race_indicator": {
+      "region": {
+        "corners": [
+          0.032,
+          0.056,
+          0.196,
+          0.095
+        ],
+        "zone": "top"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.85,
+          1.0
+        ]
+      },
+      "min_coverage": 0.6,
+      "min_contrast": 0.35,
+      "expected_label": "比赛日"
+    },
+    "race_button_variants": [
+      {
+        "region": {
+          "corners": [
+            0.6,
+            0.86,
+            0.8,
+            0.889
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            315.0,
+            355.0
+          ],
+          "saturation": [
+            0.25,
+            1.0
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.42,
+        "min_contrast": 0.35,
+        "expected_label": "赛事"
+      },
+      {
+        "region": {
+          "corners": [
+            0.4,
+            0.85,
+            0.62,
+            0.89
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            315.0,
+            5.0
+          ],
+          "saturation": [
+            0.25,
+            1.0
+          ],
+          "value": [
+            0.75,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.4,
+        "expected_label": "赛事"
+      },
+      {
+        "region": {
+          "corners": [
+            0.65,
+            0.89,
+            0.875,
+            0.925
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            315.0,
+            5.0
+          ],
+          "saturation": [
+            0.25,
+            1.0
+          ],
+          "value": [
+            0.75,
+            1.0
+          ]
+        },
+        "min_coverage": 0.42,
+        "min_contrast": 0.35,
+        "expected_label": "赛事"
+      },
+      {
+        "region": {
+          "corners": [
+            0.65,
+            0.89,
+            0.875,
+            0.925
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            315.0,
+            5.0
+          ],
+          "saturation": [
+            0.25,
+            1.0
+          ],
+          "value": [
+            0.75,
+            1.0
+          ]
+        },
+        "min_coverage": 0.42,
+        "min_contrast": 0.35,
+        "expected_label": "比赛"
+      }
+    ],
+    "rest_button_variants": [
+      {
+        "region": {
+          "corners": [
+            0.06,
+            0.794,
+            0.285,
+            0.824
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            60.0,
+            110.0
+          ],
+          "saturation": [
+            0.3,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.42,
+        "min_contrast": 0.35,
+        "expected_label": "外出"
+      },
+      {
+        "region": {
+          "corners": [
+            0.055,
+            0.772,
+            0.285,
+            0.822
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            60.0,
+            110.0
+          ],
+          "saturation": [
+            0.3,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.42,
+        "min_contrast": 0.35,
+        "expected_label": "休息&外出"
+      }
+    ],
+    "outing_button_variants": [
+      {
+        "region": {
+          "corners": [
+            0.06,
+            0.794,
+            0.285,
+            0.824
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            60.0,
+            110.0
+          ],
+          "saturation": [
+            0.3,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.42,
+        "min_contrast": 0.35,
+        "expected_label": "外出"
+      },
+      {
+        "region": {
+          "corners": [
+            0.055,
+            0.772,
+            0.285,
+            0.822
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            60.0,
+            110.0
+          ],
+          "saturation": [
+            0.3,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.42,
+        "min_contrast": 0.35,
+        "expected_label": "休息&外出"
+      }
+    ],
+    "healthy_indicator_variants": [
+      {
+        "region": {
+          "corners": [
+            0.13,
+            0.882,
+            0.355,
+            0.922
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            220.0,
+            285.0
+          ],
+          "saturation": [
+            0.2,
+            1.0
+          ],
+          "value": [
+            0.35,
+            0.72
+          ]
+        },
+        "min_coverage": 0.38,
+        "min_contrast": 0.35,
+        "expected_label": "医务室"
+      }
+    ],
+    "illness_indicator_variants": [
+      {
+        "region": {
+          "corners": [
+            0.13,
+            0.882,
+            0.355,
+            0.922
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            220.0,
+            285.0
+          ],
+          "saturation": [
+            0.2,
+            1.0
+          ],
+          "value": [
+            0.76,
+            1.0
+          ]
+        },
+        "min_coverage": 0.38,
+        "min_contrast": 0.35,
+        "expected_label": "医务室"
+      }
+    ],
+    "training_entry_variants": [],
+    "goal_race_indicator_variants": []
+  },
+  "training": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.03,
+          0.03,
+          0.96,
+          0.105
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.02,
+          0.168,
+          0.44,
+          0.208
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.05,
+          0.665,
+          0.95,
+          0.708
+        ],
+        "zone": "scale"
+      },
+      {
+        "corners": [
+          0.042,
+          0.935,
+          0.192,
+          0.985
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.83,
+          0.14,
+          0.96,
+          0.43
+        ],
+        "zone": "scale"
+      }
+    ],
+    "hud": {
+      "numbers": {
+        "turn": {
+          "corners": [
+            0.22,
+            0.03,
+            0.46,
+            0.056
+          ],
+          "zone": "top"
+        },
+        "finals_goal": {"corners": [0.31, 0.055, 0.82, 0.087], "zone": "top"},
+        "turn_debut": {"corners": [0.29, 0.03, 0.4, 0.056], "zone": "top"},
+        "turn_countdown": {
+          "corners": [
+            0.028,
+            0.054,
+            0.132,
+            0.095
+          ],
+          "zone": "top"
+        },
+        "skill_pt": {
+          "corners": [
+            0.84,
+            0.67,
+            0.955,
+            0.706
+          ],
+          "zone": "scale"
+        },
+        "five_status": [
+          {
+            "corners": [
+              0.096,
+              0.667,
+              0.194,
+              0.688
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.253,
+              0.667,
+              0.352,
+              0.688
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.41,
+              0.667,
+              0.51,
+              0.688
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.567,
+              0.667,
+              0.664,
+              0.688
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.722,
+              0.667,
+              0.82,
+              0.688
+            ],
+            "zone": "scale"
+          }
+        ],
+        "five_status_caps": [
+          {
+            "corners": [
+              0.096,
+              0.69,
+              0.188,
+              0.712
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.254,
+              0.69,
+              0.345,
+              0.712
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.411,
+              0.69,
+              0.501,
+              0.712
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.567,
+              0.69,
+              0.658,
+              0.712
+            ],
+            "zone": "scale"
+          },
+          {
+            "corners": [
+              0.723,
+              0.69,
+              0.815,
+              0.712
+            ],
+            "zone": "scale"
+          }
+        ]
+      },
+      "mood_indicator": {
+        "region": {
+          "corners": [
+            0.76,
+            0.135,
+            0.885,
+            0.141
+          ],
+          "zone": "top"
+        },
+        "colors": [
+          {
+            "hue_deg": [
+              265.0,
+              300.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              195.0,
+              235.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              33.0,
+              52.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              15.0,
+              32.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              320.0,
+              355.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    "dismiss": {
+      "region": {
+        "corners": [
+          0.03,
+          0.93,
+          0.205,
+          0.988
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.65,
+      "min_contrast": 0.4,
+      "expected_label": "返回"
+    },
+    "rows": [
+      {
+        "region": {
+          "corners": [
+            0.06,
+            0.765,
+            0.23,
+            0.91
+          ],
+          "zone": "bottom"
+        },
+        "selected_label_region": {
+          "corners": [
+            0.06,
+            0.8,
+            0.23,
+            0.835
+          ],
+          "zone": "bottom"
+        },
+        "unselected_label_region": {
+          "corners": [
+            0.06,
+            0.848,
+            0.23,
+            0.874
+          ],
+          "zone": "bottom"
+        }
+      },
+      {
+        "region": {
+          "corners": [
+            0.238,
+            0.765,
+            0.408,
+            0.91
+          ],
+          "zone": "bottom"
+        },
+        "selected_label_region": {
+          "corners": [
+            0.238,
+            0.8,
+            0.408,
+            0.835
+          ],
+          "zone": "bottom"
+        },
+        "unselected_label_region": {
+          "corners": [
+            0.238,
+            0.848,
+            0.408,
+            0.874
+          ],
+          "zone": "bottom"
+        }
+      },
+      {
+        "region": {
+          "corners": [
+            0.417,
+            0.765,
+            0.587,
+            0.91
+          ],
+          "zone": "bottom"
+        },
+        "selected_label_region": {
+          "corners": [
+            0.417,
+            0.8,
+            0.587,
+            0.835
+          ],
+          "zone": "bottom"
+        },
+        "unselected_label_region": {
+          "corners": [
+            0.417,
+            0.848,
+            0.587,
+            0.874
+          ],
+          "zone": "bottom"
+        }
+      },
+      {
+        "region": {
+          "corners": [
+            0.595,
+            0.765,
+            0.765,
+            0.91
+          ],
+          "zone": "bottom"
+        },
+        "selected_label_region": {
+          "corners": [
+            0.595,
+            0.8,
+            0.765,
+            0.835
+          ],
+          "zone": "bottom"
+        },
+        "unselected_label_region": {
+          "corners": [
+            0.595,
+            0.848,
+            0.765,
+            0.874
+          ],
+          "zone": "bottom"
+        }
+      },
+      {
+        "region": {
+          "corners": [
+            0.773,
+            0.765,
+            0.943,
+            0.91
+          ],
+          "zone": "bottom"
+        },
+        "selected_label_region": {
+          "corners": [
+            0.773,
+            0.8,
+            0.943,
+            0.835
+          ],
+          "zone": "bottom"
+        },
+        "unselected_label_region": {
+          "corners": [
+            0.773,
+            0.848,
+            0.943,
+            0.874
+          ],
+          "zone": "bottom"
+        }
+      }
+    ],
+    "selected_tile": {
+      "stat_gains": [
+        {
+          "corners": [
+            0.045,
+            0.574,
+            0.195,
+            0.656
+          ],
+          "zone": "scale"
+        },
+        {
+          "corners": [
+            0.2,
+            0.574,
+            0.352,
+            0.656
+          ],
+          "zone": "scale"
+        },
+        {
+          "corners": [
+            0.358,
+            0.574,
+            0.51,
+            0.656
+          ],
+          "zone": "scale"
+        },
+        {
+          "corners": [
+            0.515,
+            0.574,
+            0.665,
+            0.656
+          ],
+          "zone": "scale"
+        },
+        {
+          "corners": [
+            0.672,
+            0.574,
+            0.822,
+            0.656
+          ],
+          "zone": "scale"
+        }
+      ],
+      "skill_pt_gain": {
+        "corners": [
+          0.835,
+          0.574,
+          0.96,
+          0.656
+        ],
+        "zone": "scale"
+      },
+      "gain_ink": {
+        "hue_deg": [
+          10.0,
+          38.0
+        ],
+        "saturation": [
+          0.65,
+          1.0
+        ],
+        "value": [
+          0.85,
+          1.0
+        ]
+      },
+      "fail_rate": {
+        "corners": [
+          0.03,
+          0.708,
+          0.97,
+          0.756
+        ],
+        "zone": "bottom"
+      },
+      "facility_level": {
+        "corners": [
+          0.08,
+          0.826,
+          0.92,
+          0.854
+        ],
+        "zone": "bottom"
+      },
+      "facility_level_header": {
+        "corners": [
+          0.12,
+          0.152,
+          0.36,
+          0.192
+        ],
+        "zone": "top"
+      },
+      "energy_preview": {
+        "region": {
+          "corners": [
+            0.3194,
+            0.1215,
+            0.6995,
+            0.1265
+          ],
+          "zone": "top"
+        },
+        "remaining": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.6,
+            1.0
+          ],
+          "value": [
+            0.78,
+            1.0
+          ]
+        },
+        "consume_preview": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.45,
+            1.0
+          ],
+          "value": [
+            0.35,
+            0.779
+          ]
+        },
+        "gain_preview": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.599
+          ],
+          "value": [
+            0.62,
+            1.0
+          ]
+        },
+        "track": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.22
+          ],
+          "value": [
+            0.15,
+            0.619
+          ]
+        }
+      },
+      "partners": [
+        {
+          "friendship_ring": {
+            "right": {"region": {"corners": [0.95083, 0.19344, 0.95917, 0.20594], "zone": "scale"}, "color": {"hue_deg": [48.0, 95.0], "saturation": [0.18, 1.0], "value": [0.55, 1.0]}},
+            "left": {"region": {"corners": [0.8175, 0.17156, 0.82722, 0.18875], "zone": "scale"}, "color": {"hue_deg": [245.0, 345.0], "saturation": [0.14, 1.0], "value": [0.55, 1.0]}}
+          },
+          "portrait": {
+            "corners": [
+              0.84,
+              0.1515,
+              0.945,
+              0.2135
+            ],
+            "zone": "scale"
+          },
+          "bond_bar": {
+            "region": {
+              "corners": [
+                0.839,
+                0.2175,
+                0.944,
+                0.2255
+              ],
+              "zone": "scale"
+            },
+            "tier_colors": [
+              {
+                "hue_deg": [
+                  185.0,
+                  225.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  80.0,
+                  150.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  15.0,
+                  42.0
+                ],
+                "saturation": [
+                  0.55,
+                  1.0
+                ],
+                "value": [
+                  0.7,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  34.0,
+                  65.0
+                ],
+                "saturation": [
+                  0.35,
+                  1.0
+                ],
+                "value": [
+                  0.45,
+                  1.0
+                ]
+              }
+            ],
+            "track": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.3
+              ],
+              "value": [
+                0.38,
+                0.56
+              ]
+            }
+          },
+          "type_badge": {
+            "corners": [
+              0.835,
+              0.1465,
+              0.866,
+              0.1705
+            ],
+            "zone": "scale"
+          },
+          "hint_badge": {
+            "region": {
+              "corners": [
+                0.9347,
+                0.1467,
+                0.9486,
+                0.1545
+              ],
+              "zone": "scale"
+            },
+            "present": {
+              "hue_deg": [
+                335.0,
+                14.0
+              ],
+              "saturation": [
+                0.58,
+                1.0
+              ],
+              "value": [
+                0.8,
+                1.0
+              ]
+            },
+            "absent": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.55
+              ],
+              "value": [
+                0.0,
+                1.0
+              ]
+            }
+          }
+        },
+        {
+          "friendship_ring": {
+            "right": {"region": {"corners": [0.95083, 0.28314, 0.95917, 0.29564], "zone": "scale"}, "color": {"hue_deg": [48.0, 95.0], "saturation": [0.18, 1.0], "value": [0.55, 1.0]}},
+            "left": {"region": {"corners": [0.8175, 0.26126, 0.82722, 0.27845], "zone": "scale"}, "color": {"hue_deg": [245.0, 345.0], "saturation": [0.14, 1.0], "value": [0.55, 1.0]}}
+          },
+          "portrait": {
+            "corners": [
+              0.84,
+              0.2412,
+              0.945,
+              0.3032
+            ],
+            "zone": "scale"
+          },
+          "bond_bar": {
+            "region": {
+              "corners": [
+                0.839,
+                0.3072,
+                0.944,
+                0.3152
+              ],
+              "zone": "scale"
+            },
+            "tier_colors": [
+              {
+                "hue_deg": [
+                  185.0,
+                  225.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  80.0,
+                  150.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  15.0,
+                  42.0
+                ],
+                "saturation": [
+                  0.55,
+                  1.0
+                ],
+                "value": [
+                  0.7,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  34.0,
+                  65.0
+                ],
+                "saturation": [
+                  0.35,
+                  1.0
+                ],
+                "value": [
+                  0.45,
+                  1.0
+                ]
+              }
+            ],
+            "track": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.3
+              ],
+              "value": [
+                0.38,
+                0.56
+              ]
+            }
+          },
+          "type_badge": {
+            "corners": [
+              0.835,
+              0.2362,
+              0.866,
+              0.2602
+            ],
+            "zone": "scale"
+          },
+          "hint_badge": {
+            "region": {
+              "corners": [
+                0.9347,
+                0.2364,
+                0.9486,
+                0.2442
+              ],
+              "zone": "scale"
+            },
+            "present": {
+              "hue_deg": [
+                335.0,
+                14.0
+              ],
+              "saturation": [
+                0.58,
+                1.0
+              ],
+              "value": [
+                0.8,
+                1.0
+              ]
+            },
+            "absent": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.55
+              ],
+              "value": [
+                0.0,
+                1.0
+              ]
+            }
+          }
+        },
+        {
+          "friendship_ring": {
+            "right": {"region": {"corners": [0.95083, 0.37244, 0.95917, 0.38494], "zone": "scale"}, "color": {"hue_deg": [48.0, 95.0], "saturation": [0.18, 1.0], "value": [0.55, 1.0]}},
+            "left": {"region": {"corners": [0.8175, 0.35056, 0.82722, 0.36775], "zone": "scale"}, "color": {"hue_deg": [245.0, 345.0], "saturation": [0.14, 1.0], "value": [0.55, 1.0]}}
+          },
+          "portrait": {
+            "corners": [
+              0.84,
+              0.3305,
+              0.945,
+              0.3925
+            ],
+            "zone": "scale"
+          },
+          "bond_bar": {
+            "region": {
+              "corners": [
+                0.839,
+                0.3965,
+                0.944,
+                0.4045
+              ],
+              "zone": "scale"
+            },
+            "tier_colors": [
+              {
+                "hue_deg": [
+                  185.0,
+                  225.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  80.0,
+                  150.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  15.0,
+                  42.0
+                ],
+                "saturation": [
+                  0.55,
+                  1.0
+                ],
+                "value": [
+                  0.7,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  34.0,
+                  65.0
+                ],
+                "saturation": [
+                  0.35,
+                  1.0
+                ],
+                "value": [
+                  0.45,
+                  1.0
+                ]
+              }
+            ],
+            "track": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.3
+              ],
+              "value": [
+                0.38,
+                0.56
+              ]
+            }
+          },
+          "type_badge": {
+            "corners": [
+              0.835,
+              0.3255,
+              0.866,
+              0.3495
+            ],
+            "zone": "scale"
+          },
+          "hint_badge": {
+            "region": {
+              "corners": [
+                0.9347,
+                0.3257,
+                0.9486,
+                0.3335
+              ],
+              "zone": "scale"
+            },
+            "present": {
+              "hue_deg": [
+                335.0,
+                14.0
+              ],
+              "saturation": [
+                0.58,
+                1.0
+              ],
+              "value": [
+                0.8,
+                1.0
+              ]
+            },
+            "absent": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.55
+              ],
+              "value": [
+                0.0,
+                1.0
+              ]
+            }
+          }
+        },
+        {
+          "friendship_ring": {
+            "right": {"region": {"corners": [0.95083, 0.46194, 0.95917, 0.47444], "zone": "scale"}, "color": {"hue_deg": [48.0, 95.0], "saturation": [0.18, 1.0], "value": [0.55, 1.0]}},
+            "left": {"region": {"corners": [0.8175, 0.44006, 0.82722, 0.45725], "zone": "scale"}, "color": {"hue_deg": [245.0, 345.0], "saturation": [0.14, 1.0], "value": [0.55, 1.0]}}
+          },
+          "portrait": {
+            "corners": [
+              0.84,
+              0.42,
+              0.945,
+              0.482
+            ],
+            "zone": "scale"
+          },
+          "bond_bar": {
+            "region": {
+              "corners": [
+                0.839,
+                0.486,
+                0.944,
+                0.494
+              ],
+              "zone": "scale"
+            },
+            "tier_colors": [
+              {
+                "hue_deg": [
+                  185.0,
+                  225.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  80.0,
+                  150.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  15.0,
+                  42.0
+                ],
+                "saturation": [
+                  0.55,
+                  1.0
+                ],
+                "value": [
+                  0.7,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  34.0,
+                  65.0
+                ],
+                "saturation": [
+                  0.35,
+                  1.0
+                ],
+                "value": [
+                  0.45,
+                  1.0
+                ]
+              }
+            ],
+            "track": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.3
+              ],
+              "value": [
+                0.38,
+                0.56
+              ]
+            }
+          },
+          "type_badge": {
+            "corners": [
+              0.835,
+              0.415,
+              0.866,
+              0.439
+            ],
+            "zone": "scale"
+          },
+          "hint_badge": {
+            "region": {
+              "corners": [
+                0.9347,
+                0.4152,
+                0.9486,
+                0.423
+              ],
+              "zone": "scale"
+            },
+            "present": {
+              "hue_deg": [
+                335.0,
+                14.0
+              ],
+              "saturation": [
+                0.58,
+                1.0
+              ],
+              "value": [
+                0.8,
+                1.0
+              ]
+            },
+            "absent": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.55
+              ],
+              "value": [
+                0.0,
+                1.0
+              ]
+            }
+          }
+        },
+        {
+          "friendship_ring": {
+            "right": {"region": {"corners": [0.95083, 0.55144, 0.95917, 0.56394], "zone": "scale"}, "color": {"hue_deg": [48.0, 95.0], "saturation": [0.18, 1.0], "value": [0.55, 1.0]}},
+            "left": {"region": {"corners": [0.8175, 0.52956, 0.82722, 0.54675], "zone": "scale"}, "color": {"hue_deg": [245.0, 345.0], "saturation": [0.14, 1.0], "value": [0.55, 1.0]}}
+          },
+          "portrait": {
+            "corners": [
+              0.84,
+              0.5095,
+              0.945,
+              0.5715
+            ],
+            "zone": "scale"
+          },
+          "bond_bar": {
+            "region": {
+              "corners": [
+                0.839,
+                0.5755,
+                0.944,
+                0.5835
+              ],
+              "zone": "scale"
+            },
+            "tier_colors": [
+              {
+                "hue_deg": [
+                  185.0,
+                  225.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  80.0,
+                  150.0
+                ],
+                "saturation": [
+                  0.45,
+                  1.0
+                ],
+                "value": [
+                  0.65,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  15.0,
+                  42.0
+                ],
+                "saturation": [
+                  0.55,
+                  1.0
+                ],
+                "value": [
+                  0.7,
+                  1.0
+                ]
+              },
+              {
+                "hue_deg": [
+                  34.0,
+                  65.0
+                ],
+                "saturation": [
+                  0.35,
+                  1.0
+                ],
+                "value": [
+                  0.45,
+                  1.0
+                ]
+              }
+            ],
+            "track": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.3
+              ],
+              "value": [
+                0.38,
+                0.56
+              ]
+            }
+          },
+          "type_badge": {
+            "corners": [
+              0.835,
+              0.5045,
+              0.866,
+              0.5285
+            ],
+            "zone": "scale"
+          },
+          "hint_badge": {
+            "region": {
+              "corners": [
+                0.9347,
+                0.5047,
+                0.9486,
+                0.5125
+              ],
+              "zone": "scale"
+            },
+            "present": {
+              "hue_deg": [
+                335.0,
+                14.0
+              ],
+              "saturation": [
+                0.58,
+                1.0
+              ],
+              "value": [
+                0.8,
+                1.0
+              ]
+            },
+            "absent": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.55
+              ],
+              "value": [
+                0.0,
+                1.0
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "event_choice": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.03,
+          0.03,
+          0.96,
+          0.105
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.15,
+          0.16,
+          0.75,
+          0.22
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.04,
+          0.625,
+          0.96,
+          0.675
+        ],
+        "zone": "scale"
+      }
+    ],
+    "hud": {
+      "numbers": {
+        "turn": {
+          "corners": [
+            0.22,
+            0.03,
+            0.46,
+            0.056
+          ],
+          "zone": "top"
+        },
+        "finals_goal": {"corners": [0.31, 0.055, 0.82, 0.087], "zone": "top"},
+        "turn_debut": {"corners": [0.29, 0.03, 0.4, 0.056], "zone": "top"},
+        "turn_countdown": {
+          "corners": [
+            0.028,
+            0.054,
+            0.132,
+            0.095
+          ],
+          "zone": "top"
+        }
+      },
+      "energy_bar": {
+        "region": {
+          "corners": [
+            0.3194,
+            0.1215,
+            0.6995,
+            0.1265
+          ],
+          "zone": "top"
+        },
+        "filled": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.24,
+            1.0
+          ],
+          "value": [
+            0.52,
+            1.0
+          ]
+        },
+        "track": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.22
+          ],
+          "value": [
+            0.15,
+            0.65
+          ]
+        }
+      },
+      "mood_indicator": {
+        "region": {
+          "corners": [
+            0.76,
+            0.135,
+            0.885,
+            0.141
+          ],
+          "zone": "top"
+        },
+        "colors": [
+          {
+            "hue_deg": [
+              265.0,
+              300.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              195.0,
+              235.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              33.0,
+              52.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              15.0,
+              32.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          },
+          {
+            "hue_deg": [
+              320.0,
+              355.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.7,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    "event_title": {
+      "corners": [
+        0.145,
+        0.186,
+        0.78,
+        0.224
+      ],
+      "zone": "top"
+    },
+    "choice_slots": [
+      {
+        "region": {
+          "corners": [
+            0.032,
+            0.268,
+            0.968,
+            0.332
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.16
+          ],
+          "value": [
+            0.88,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.4,
+        "expected_label": null
+      },
+      {
+        "region": {
+          "corners": [
+            0.032,
+            0.355,
+            0.968,
+            0.419
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.16
+          ],
+          "value": [
+            0.88,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.4,
+        "expected_label": null
+      },
+      {
+        "region": {
+          "corners": [
+            0.032,
+            0.443,
+            0.968,
+            0.507
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.16
+          ],
+          "value": [
+            0.88,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.4,
+        "expected_label": null
+      },
+      {
+        "region": {
+          "corners": [
+            0.032,
+            0.53,
+            0.968,
+            0.594
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.16
+          ],
+          "value": [
+            0.88,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.4,
+        "expected_label": null
+      },
+      {
+        "region": {
+          "corners": [
+            0.032,
+            0.618,
+            0.968,
+            0.682
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.16
+          ],
+          "value": [
+            0.88,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.4,
+        "expected_label": null
+      }
+    ]
+  },
+  "race_entry": {
+    "hud": {
+      "numbers": {
+        "turn": {
+          "corners": [
+            0.22,
+            0.03,
+            0.46,
+            0.056
+          ],
+          "zone": "top"
+        },
+        "finals_goal": {"corners": [0.31, 0.055, 0.82, 0.087], "zone": "top"},
+        "turn_debut": {"corners": [0.29, 0.03, 0.4, 0.056], "zone": "top"},
+        "turn_countdown": {
+          "corners": [
+            0.028,
+            0.054,
+            0.132,
+            0.095
+          ],
+          "zone": "top"
+        }
+      }
+    },
+    "stability_regions": [
+      {
+        "corners": [
+          0.03,
+          0.006,
+          0.12,
+          0.029
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.73,
+          0.948,
+          0.805,
+          0.988
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.525,
+          0.686,
+          0.916,
+          0.748
+        ],
+        "zone": "scale"
+      },
+      "background": {
+        "hue_deg": [
+          65.0,
+          110.0
+        ],
+        "saturation": [
+          0.55,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.6,
+      "min_contrast": 0.35,
+      "expected_label": "参赛"
+    },
+    "advance_variants": [
+      {
+        "region": {
+          "corners": [
+            0.22,
+            0.892,
+            0.486,
+            0.946
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.2
+          ],
+          "value": [
+            0.82,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.4,
+        "expected_label": "查看结果"
+      },
+      {
+        "region": {
+          "corners": [
+            0.514,
+            0.892,
+            0.78,
+            0.946
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.4,
+        "expected_label": "前往赛事"
+      },
+      {
+        "region": {
+          "corners": [
+            0.525,
+            0.686,
+            0.916,
+            0.748
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.35,
+        "expected_label": "前往赛事"
+      },
+      {
+        "region": {
+          "corners": [
+            0.305,
+            0.818,
+            0.695,
+            0.875
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.65,
+        "min_contrast": 0.35,
+        "expected_label": "参赛"
+      },
+      {
+        "region": {
+          "corners": [
+            0.525,
+            0.62,
+            0.916,
+            0.684
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.35,
+        "expected_label": "确定"
+      },
+      {
+        "region": {
+          "corners": [
+            0.525,
+            0.892,
+            0.916,
+            0.954
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.35,
+        "expected_label": "参赛"
+      },
+      {
+        "region": {
+          "corners": [
+            0.56,
+            0.842,
+            0.86,
+            0.888
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            315.0,
+            10.0
+          ],
+          "saturation": [
+            0.35,
+            1.0
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.35,
+        "expected_label": null
+      }
+    ],
+    "dismiss": {
+      "region": {
+        "corners": [
+          0.084,
+          0.686,
+          0.475,
+          0.748
+        ],
+        "zone": "scale"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.6,
+      "min_contrast": 0.35,
+      "expected_label": "取消"
+    },
+    "dismiss_variants": [
+      {
+        "region": {
+          "corners": [
+            0.03,
+            0.93,
+            0.205,
+            0.988
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.25
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.65,
+        "min_contrast": 0.4,
+        "expected_label": "返回"
+      },
+      {
+        "region": {
+          "corners": [
+            0.084,
+            0.62,
+            0.475,
+            0.684
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.25
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.35,
+        "expected_label": "取消"
+      },
+      {
+        "region": {
+          "corners": [
+            0.084,
+            0.892,
+            0.475,
+            0.954
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.25
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.35,
+        "expected_label": "取消"
+      }
+    ],
+    "race": {
+      "confirmations": [
+        {
+          "kind": "Registration",
+          "title": {
+            "corners": [
+              0.18,
+              0.34,
+              0.88,
+              0.49
+            ],
+            "zone": "scale"
+          },
+          "proceed": {
+            "region": {
+              "corners": [
+                0.525,
+                0.686,
+                0.916,
+                0.748
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                65.0,
+                110.0
+              ],
+              "saturation": [
+                0.55,
+                1.0
+              ],
+              "value": [
+                0.65,
+                1.0
+              ]
+            },
+            "min_coverage": 0.6,
+            "min_contrast": 0.35,
+            "expected_label": "参赛"
+          },
+          "cancel": {
+            "region": {
+              "corners": [
+                0.084,
+                0.686,
+                0.475,
+                0.748
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.25
+              ],
+              "value": [
+                0.7,
+                1.0
+              ]
+            },
+            "min_coverage": 0.6,
+            "min_contrast": 0.35,
+            "expected_label": "取消"
+          }
+        },
+        {
+          "kind": "Registration",
+          "title": {
+            "corners": [
+              0.22,
+              0.14,
+              0.78,
+              0.285
+            ],
+            "zone": "scale"
+          },
+          "proceed": {
+            "region": {
+              "corners": [
+                0.55,
+                0.895,
+                0.86,
+                0.95
+              ],
+              "zone": "bottom"
+            },
+            "background": {
+              "hue_deg": [
+                65.0,
+                110.0
+              ],
+              "saturation": [
+                0.55,
+                1.0
+              ],
+              "value": [
+                0.65,
+                1.0
+              ]
+            },
+            "min_coverage": 0.6,
+            "min_contrast": 0.35,
+            "expected_label": "参赛"
+          },
+          "cancel": {
+            "region": {
+              "corners": [
+                0.14,
+                0.895,
+                0.45,
+                0.95
+              ],
+              "zone": "bottom"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.25
+              ],
+              "value": [
+                0.7,
+                1.0
+              ]
+            },
+            "min_coverage": 0.6,
+            "min_contrast": 0.35,
+            "expected_label": "取消"
+          }
+        },
+        {
+          "kind": "ConsecutiveWarning",
+          "title": {
+            "corners": [
+              0.16,
+              0.305,
+              0.84,
+              0.4
+            ],
+            "zone": "scale"
+          },
+          "streak": null,
+          "proceed": {
+            "region": {
+              "corners": [
+                0.522,
+                0.621,
+                0.917,
+                0.684
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                65.0,
+                110.0
+              ],
+              "saturation": [
+                0.55,
+                1.0
+              ],
+              "value": [
+                0.65,
+                1.0
+              ]
+            },
+            "min_coverage": 0.55,
+            "min_contrast": 0.3,
+            "expected_label": "确定"
+          },
+          "cancel": {
+            "region": {
+              "corners": [
+                0.083,
+                0.621,
+                0.478,
+                0.684
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.25
+              ],
+              "value": [
+                0.7,
+                1.0
+              ]
+            },
+            "min_coverage": 0.55,
+            "min_contrast": 0.3,
+            "expected_label": "取消"
+          }
+        }
+      ]
+    }
+  },
+  "race_result": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.045,
+          0.018,
+          0.955,
+          0.052
+        ],
+        "zone": "top"
+      }
+    ],
+    "advance_variants": [
+      {"region": {"corners": [0.33, 0.899, 0.67, 0.942], "zone": "bottom"}, "background": {"hue_deg": [65.0, 110.0], "saturation": [0.55, 1.0], "value": [0.65, 1.0]}, "min_coverage": 0.6, "min_contrast": 0.35, "expected_label": "继续"},
+      {
+        "region": {
+          "corners": [
+            0.515,
+            0.892,
+            0.908,
+            0.949
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.65,
+        "min_contrast": 0.35,
+        "expected_label": "下一页"
+      },
+      {
+        "region": {
+          "corners": [
+            0.535,
+            0.935,
+            0.89,
+            0.964
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.4,
+        "expected_label": null
+      },
+      {
+        "region": {
+          "corners": [
+            0.3,
+            0.892,
+            0.7,
+            0.949
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.65,
+        "min_contrast": 0.35,
+        "expected_label": "下一步"
+      },
+      {
+        "region": {
+          "corners": [
+            0.303,
+            0.892,
+            0.697,
+            0.952
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            120.0
+          ],
+          "saturation": [
+            0.5,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.3,
+        "expected_label": "下一页"
+      },
+      {
+        "region": {
+          "corners": [
+            0.315,
+            0.935,
+            0.685,
+            0.964
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.4,
+        "expected_label": null
+      },
+      {
+        "region": {
+          "corners": [
+            0.3,
+            0.835,
+            0.7,
+            0.9
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            110.0
+          ],
+          "saturation": [
+            0.55,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.35,
+        "expected_label": "继续"
+      },
+        {
+          "region": {
+            "corners": [
+              0.535,
+              0.955,
+              0.89,
+              0.978
+            ],
+            "zone": "bottom"
+          },
+          "background": {
+            "hue_deg": [
+              65.0,
+              110.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.65,
+              1.0
+            ]
+          },
+          "min_coverage": 0.55,
+          "min_contrast": 0.4,
+          "expected_label": null
+        },
+        {
+          "region": {
+            "corners": [
+              0.315,
+              0.955,
+              0.685,
+              0.978
+            ],
+            "zone": "bottom"
+          },
+          "background": {
+            "hue_deg": [
+              65.0,
+              110.0
+            ],
+            "saturation": [
+              0.55,
+              1.0
+            ],
+            "value": [
+              0.65,
+              1.0
+            ]
+          },
+          "min_coverage": 0.55,
+          "min_contrast": 0.4,
+          "expected_label": null
+        }
+    ],
+    "rank_overlay_tap": {
+      "corners": [
+        0.44,
+        0.79,
+        0.56,
+        0.85
+      ],
+      "zone": "scale"
+    }
+  },
+  "inheritance": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.72,
+          0.94,
+          0.95,
+          0.99
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.365,
+          0.79,
+          0.635,
+          0.855
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          28.0,
+          56.0
+        ],
+        "saturation": [
+          0.55,
+          1.0
+        ],
+        "value": [
+          0.75,
+          1.0
+        ]
+      },
+      "min_coverage": 0.55,
+      "min_contrast": 0.25,
+      "expected_label": "因子继承！"
+    }
+  },
+  "alarm_prompt": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.275,
+          0.378,
+          0.72,
+          0.41
+        ],
+        "zone": "scale"
+      },
+      {
+        "corners": [
+          0.084,
+          0.686,
+          0.916,
+          0.748
+        ],
+        "zone": "scale"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.084,
+          0.686,
+          0.475,
+          0.748
+        ],
+        "zone": "scale"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.25
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.6,
+      "min_contrast": 0.35,
+      "expected_label": "取消"
+    },
+    "advance_variants": [
+      {
+        "region": {
+          "corners": [
+            0.084,
+            0.686,
+            0.475,
+            0.748
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.25
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.6,
+        "min_contrast": 0.35,
+        "expected_label": "放弃"
+      }
+    ],
+    "alarm_button": {
+      "region": {
+        "corners": [
+          0.525,
+          0.686,
+          0.916,
+          0.748
+        ],
+        "zone": "scale"
+      },
+      "background": {
+        "hue_deg": [
+          65.0,
+          110.0
+        ],
+        "saturation": [
+          0.55,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.6,
+      "min_contrast": 0.35,
+      "expected_label": "重新挑战"
+    },
+    "alarm_remaining": {
+      "corners": [
+        0.3,
+        0.642,
+        0.7,
+        0.68
+      ],
+      "zone": "scale"
+    }
+  },
+  "skill_purchase": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.485,
+          0.222,
+          0.96,
+          0.256
+        ],
+        "zone": "scale"
+      },
+      {
+        "corners": [
+          0.18,
+          0.42,
+          0.86,
+          0.76
+        ],
+        "zone": "scale"
+      }
+    ],
+    "hud": {
+      "numbers": {
+        "skill_pt": {
+          "corners": [
+            0.16,
+            0.835,
+            0.42,
+            0.868
+          ],
+          "zone": "bottom"
+        }
+      }
+    },
+    "skill_open": {
+      "region": {
+        "corners": [
+          0.125,
+          0.806,
+          0.455,
+          0.844
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          170.0,
+          210.0
+        ],
+        "saturation": [
+          0.4,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "min_coverage": 0.32,
+      "min_contrast": 0.35,
+      "expected_label": "技能"
+    },
+    "skill_shop": {
+      "header_region": {
+        "corners": [
+          0.02,
+          0.004,
+          0.22,
+          0.036
+        ],
+        "zone": "top"
+      },
+      "sp_region": {
+        "corners": [
+          0.68,
+          0.308,
+          0.91,
+          0.348
+        ],
+        "zone": "scale"
+      },
+      "list_viewport": {
+        "corners": [
+          0.045,
+          0.365,
+          0.955,
+          0.79
+        ],
+        "zone": "scale"
+      },
+      "scroll_strip": {
+        "corners": [
+          0.18,
+          0.38,
+          0.88,
+          0.775
+        ],
+        "zone": "scale"
+      },
+      "plus_active_hsv": {
+        "hue_deg": [
+          65.0,
+          125.0
+        ],
+        "saturation": [
+          0.5,
+          1.0
+        ],
+        "value": [
+          0.65,
+          1.0
+        ]
+      },
+      "plus_min_coverage": 0.3,
+      "confirm_button": {
+        "region": {
+          "corners": [
+            0.304,
+            0.815,
+            0.696,
+            0.876
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            120.0
+          ],
+          "saturation": [
+            0.45,
+            1.0
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.3,
+        "expected_label": "确定"
+      },
+      "reset_button": {
+        "region": {
+          "corners": [
+            0.745,
+            0.815,
+            0.96,
+            0.876
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.22
+          ],
+          "value": [
+            0.75,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.25,
+        "expected_label": "重置"
+      },
+      "back_button": {
+        "region": {
+          "corners": [
+            0.03,
+            0.892,
+            0.195,
+            0.946
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.22
+          ],
+          "value": [
+            0.75,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.25,
+        "expected_label": "返回"
+      },
+      "back_button_variants": [
+        {
+          "region": {
+            "corners": [
+              0.03,
+              0.93,
+              0.205,
+              0.988
+            ],
+            "zone": "bottom"
+          },
+          "background": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              0.22
+            ],
+            "value": [
+              0.75,
+              1.0
+            ]
+          },
+          "min_coverage": 0.45,
+          "min_contrast": 0.25,
+          "expected_label": "返回"
+        }
+      ]
+    },
+    "advance": {
+      "region": {
+        "corners": [
+          0.602,
+          0.822,
+          0.875,
+          0.868
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          320.0,
+          360.0
+        ],
+        "saturation": [
+          0.35,
+          1.0
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "min_coverage": 0.45,
+      "min_contrast": 0.35
+    },
+    "advance_variants": [
+      {
+        "region": {
+          "corners": [
+            0.52,
+            0.893,
+            0.925,
+            0.953
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            125.0
+          ],
+          "saturation": [
+            0.45,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.3,
+        "expected_label": "技能获取"
+      },
+      {
+        "region": {
+          "corners": [
+            0.52,
+            0.686,
+            0.925,
+            0.748
+          ],
+          "zone": "center"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            125.0
+          ],
+          "saturation": [
+            0.45,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.3,
+        "expected_label": "完成"
+      },
+      {
+        "region": {
+          "corners": [
+            0.52,
+            0.622,
+            0.925,
+            0.684
+          ],
+          "zone": "center"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            125.0
+          ],
+          "saturation": [
+            0.45,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.3,
+        "expected_label": "确定"
+      }
+    ],
+    "dismiss_variants": [
+      {
+        "region": {
+          "corners": [
+            0.075,
+            0.893,
+            0.48,
+            0.953
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.22
+          ],
+          "value": [
+            0.75,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.25,
+        "expected_label": "取消"
+      },
+      {
+        "region": {
+          "corners": [
+            0.075,
+            0.622,
+            0.48,
+            0.684
+          ],
+          "zone": "center"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.22
+          ],
+          "value": [
+            0.75,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.25,
+        "expected_label": "取消"
+      },
+      {
+        "region": {
+          "corners": [
+            0.075,
+            0.686,
+            0.48,
+            0.748
+          ],
+          "zone": "center"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.22
+          ],
+          "value": [
+            0.75,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.25,
+        "expected_label": "取消"
+      }
+    ],
+    "skill_acquired_close": {
+      "region": {
+        "corners": [
+          0.303,
+          0.622,
+          0.697,
+          0.684
+        ],
+        "zone": "center"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          0.22
+        ],
+        "value": [
+          0.75,
+          1.0
+        ]
+      },
+      "min_coverage": 0.45,
+      "min_contrast": 0.25,
+      "expected_label": "关闭"
+    }
+  },
+  "factor_result": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.25,
+          0.012,
+          0.755,
+          0.082
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.045,
+          0.16,
+          0.955,
+          0.62
+        ],
+        "zone": "scale"
+      }
+    ],
+    "factor_result": {
+      "row_x_range": [
+        0.05,
+        0.74
+      ],
+      "row_y_start": 0.135,
+      "row_y_pitch": 0.062,
+      "row_height": 0.049,
+      "max_rows": 9,
+      "star_x_ranges": [
+        [
+          0.763,
+          0.805
+        ],
+        [
+          0.805,
+          0.847
+        ],
+        [
+          0.847,
+          0.889
+        ]
+      ],
+      "star_y_inset": [
+        0.011,
+        0.039
+      ],
+      "star_gold_hsv": {
+        "hue_deg": [
+          28.0,
+          58.0
+        ],
+        "saturation": [
+          0.45,
+          1.0
+        ],
+        "value": [
+          0.7,
+          1.0
+        ]
+      },
+      "star_min_coverage": 0.12,
+      "confirm_button": {
+        "region": {
+          "corners": [
+            0.517,
+            0.89,
+            0.91,
+            0.95
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            125.0
+          ],
+          "saturation": [
+            0.45,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.3,
+        "expected_label": "确定因子"
+      },
+      "reroll_region": {
+        "corners": [
+          0.085,
+          0.87,
+          0.49,
+          0.96
+        ],
+        "zone": "bottom"
+      },
+      "carousel_row_y_start": 0.16,
+      "carousel_row_y_pitch": 0.0628,
+      "carousel_dots_region": {
+        "corners": [
+          0.35,
+          0.136,
+          0.65,
+          0.148
+        ],
+        "zone": "scale"
+      },
+      "carousel_prev_button": {
+        "corners": [
+          0.05,
+          0.092,
+          0.118,
+          0.145
+        ],
+        "zone": "scale"
+      },
+      "carousel_next_button": {
+        "corners": [
+          0.882,
+          0.092,
+          0.95,
+          0.145
+        ],
+        "zone": "scale"
+      },
+      "carousel_confirm_button": {
+        "region": {
+          "corners": [
+            0.28,
+            0.89,
+            0.72,
+            0.95
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            65.0,
+            125.0
+          ],
+          "saturation": [
+            0.45,
+            1.0
+          ],
+          "value": [
+            0.65,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.3,
+        "expected_label": "确定因子"
+      },
+      "mark_button_region": {
+        "corners": [
+          0.84,
+          0.085,
+          0.94,
+          0.14
+        ],
+        "zone": "top"
+      }
+    },
+    "factor_list": {
+      "scrollbar": {
+        "corners": [
+          0.97,
+          0.158,
+          0.986,
+          0.69
+        ],
+        "zone": "scale"
+      },
+      "scroll_strip": {
+        "corners": [
+          0.2,
+          0.22,
+          0.8,
+          0.65
+        ],
+        "zone": "scale"
+      },
+      "swipe_ms": 450
+    }
+  },
+  "home": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.44,
+          0.825,
+          0.88,
+          0.885
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          1.0
+        ],
+        "value": [
+          0.3,
+          1.0
+        ]
+      },
+      "min_coverage": 0.5,
+      "min_contrast": 0.35,
+      "expected_label": "养成"
+    },
+    "advance_variants": [
+      {
+        "region": {
+          "corners": [
+            0.44,
+            0.825,
+            0.88,
+            0.885
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.3,
+            1.0
+          ]
+        },
+        "min_coverage": 0.5,
+        "min_contrast": 0.35,
+        "expected_label": "养成中"
+      }
+    ],
+    "daily": {
+      "rp_region": {
+        "corners": [
+          0.735,
+          0.024,
+          0.8,
+          0.05
+        ],
+        "zone": "top"
+      },
+      "task_entries": [
+        {
+          "task": "club_shoes",
+          "button": {
+            "region": {
+              "corners": [
+                0.04,
+                0.862,
+                0.145,
+                0.896
+              ],
+              "zone": "bottom"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                1.0
+              ],
+              "value": [
+                0.25,
+                1.0
+              ]
+            },
+            "min_coverage": 0.3,
+            "min_contrast": 0.2,
+            "expected_label": "社团"
+          }
+        },
+        {
+          "task": "limited_shop",
+          "button": {
+            "region": {
+              "corners": [
+                0.295,
+                0.862,
+                0.4,
+                0.89
+              ],
+              "zone": "bottom"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                1.0
+              ],
+              "value": [
+                0.25,
+                1.0
+              ]
+            },
+            "min_coverage": 0.3,
+            "min_contrast": 0.2,
+            "expected_label": "特设商店"
+          }
+        },
+        {
+          "task": "presents_and_missions",
+          "button": {
+            "region": {
+              "corners": [
+                0.86,
+                0.684,
+                0.952,
+                0.748
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.28
+              ],
+              "value": [
+                0.7,
+                1.0
+              ]
+            },
+            "min_coverage": 0.25,
+            "min_contrast": 0.25
+          }
+        },
+        {
+          "task": "free_gacha",
+          "button": {
+            "region": {
+              "corners": [
+                0.82,
+                0.955,
+                0.97,
+                0.992
+              ],
+              "zone": "bottom"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                1.0
+              ],
+              "value": [
+                0.25,
+                1.0
+              ]
+            },
+            "min_coverage": 0.3,
+            "min_contrast": 0.2,
+            "expected_label": "招募"
+          }
+        }
+      ],
+      "primary_action": {
+        "region": {
+          "corners": [
+            0.66,
+            0.958,
+            0.795,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.3,
+        "min_contrast": 0.2,
+        "expected_label": "赛事"
+      },
+      "home_button": {
+        "region": {
+          "corners": [
+            0.42,
+            0.96,
+            0.58,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.2,
+        "expected_label": "主页"
+      }
+    }
+  },
+  "system_modal": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.03,
+          0.025,
+          0.97,
+          0.072
+        ],
+        "zone": "top"
+      },
+      {
+        "corners": [
+          0.06,
+          0.23,
+          0.94,
+          0.42
+        ],
+        "zone": "scale"
+      },
+      {
+        "corners": [
+          0.3,
+          0.89,
+          0.7,
+          0.96
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "dismiss_variants": [
+      {
+        "region": {
+          "corners": [
+            0.3,
+            0.89,
+            0.7,
+            0.96
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.25
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.55,
+        "min_contrast": 0.35,
+        "expected_label": "关闭"
+      },
+      {
+        "region": {
+          "corners": [
+            0.3,
+            0.62,
+            0.7,
+            0.685
+          ],
+          "zone": "center"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.28
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.45,
+        "min_contrast": 0.25,
+        "expected_label": "关闭"
+      }
+    ]
+  },
+  "title_start": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.885,
+          0.908,
+          0.97,
+          0.953
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "advance": {
+      "region": {
+        "corners": [
+          0.3,
+          0.72,
+          0.7,
+          0.82
+        ],
+        "zone": "bottom"
+      },
+      "background": {
+        "hue_deg": [
+          0.0,
+          360.0
+        ],
+        "saturation": [
+          0.0,
+          1.0
+        ],
+        "value": [
+          0.1,
+          1.0
+        ]
+      },
+      "min_coverage": 0.5,
+      "min_contrast": 0.05,
+      "expected_label": null
+    },
+    "account_id_region": {
+      "corners": [
+        0.04,
+        0.03,
+        0.4,
+        0.052
+      ],
+      "zone": "top"
+    }
+  },
+  "daily_menu": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "daily": {
+      "rp_region": {
+        "corners": [
+          0.735,
+          0.024,
+          0.8,
+          0.05
+        ],
+        "zone": "top"
+      },
+      "task_entries": [
+        {
+          "task": "team_trials",
+          "button": {
+            "region": {
+              "corners": [
+                0.16,
+                0.695,
+                0.43,
+                0.742
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                1.0
+              ],
+              "value": [
+                0.25,
+                1.0
+              ]
+            },
+            "min_coverage": 0.3,
+            "min_contrast": 0.2,
+            "expected_label": "团队竞技场"
+          }
+        },
+        {
+          "task": "daily_races",
+          "button": {
+            "region": {
+              "corners": [
+                0.175,
+                0.82,
+                0.39,
+                0.864
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                1.0
+              ],
+              "value": [
+                0.25,
+                1.0
+              ]
+            },
+            "min_coverage": 0.3,
+            "min_contrast": 0.2,
+            "expected_label": "日常安排"
+          }
+        }
+      ],
+      "home_button": {
+        "region": {
+          "corners": [
+            0.42,
+            0.96,
+            0.58,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.2,
+        "expected_label": "主页"
+      }
+    }
+  },
+  "team_trials": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "daily": {
+      "rp_region": {
+        "corners": [
+          0.735,
+          0.024,
+          0.8,
+          0.05
+        ],
+        "zone": "top"
+      },
+      "primary_action": {
+        "region": {
+          "corners": [
+            0.32,
+            0.635,
+            0.68,
+            0.685
+          ],
+          "zone": "scale"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.3,
+        "min_contrast": 0.2,
+        "expected_label": "团队赛事"
+      },
+      "home_button": {
+        "region": {
+          "corners": [
+            0.42,
+            0.96,
+            0.58,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.2,
+        "expected_label": "主页"
+      },
+      "is_selection_page": true
+    }
+  },
+  "daily_race": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "daily": {
+      "tickets_region": {
+        "corners": [
+          0.84,
+          0.004,
+          0.96,
+          0.036
+        ],
+        "zone": "top"
+      },
+      "home_button": {
+        "region": {
+          "corners": [
+            0.42,
+            0.96,
+            0.58,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.2,
+        "expected_label": "主页"
+      },
+      "is_selection_page": true,
+      "choices": [
+        {
+          "kind": "race",
+          "race_kind": "money",
+          "button": {
+            "region": {
+              "corners": [
+                0.34,
+                0.492,
+                0.52,
+                0.538
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                1.0
+              ],
+              "value": [
+                0.25,
+                1.0
+              ]
+            },
+            "min_coverage": 0.3,
+            "min_contrast": 0.2,
+            "expected_label": "月光奖"
+          }
+        },
+        {
+          "kind": "race",
+          "race_kind": "sp",
+          "button": {
+            "region": {
+              "corners": [
+                0.34,
+                0.602,
+                0.52,
+                0.65
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                1.0
+              ],
+              "value": [
+                0.25,
+                1.0
+              ]
+            },
+            "min_coverage": 0.3,
+            "min_contrast": 0.2,
+            "expected_label": "木星杯"
+          }
+        }
+      ]
+    }
+  },
+  "legend_race": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "daily": {
+      "tickets_region": {
+        "corners": [
+          0.84,
+          0.004,
+          0.96,
+          0.036
+        ],
+        "zone": "top"
+      },
+      "home_button": {
+        "region": {
+          "corners": [
+            0.42,
+            0.96,
+            0.58,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.2,
+        "expected_label": "主页"
+      },
+      "is_selection_page": true
+    }
+  },
+  "club_hall": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "daily": {
+      "home_button": {
+        "region": {
+          "corners": [
+            0.42,
+            0.96,
+            0.58,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.2,
+        "expected_label": "主页"
+      },
+      "is_selection_page": true,
+      "choices": [
+        {
+          "kind": "donate_shoes",
+          "shoe_type": 0,
+          "button": {
+            "region": {
+              "corners": [
+                0.755,
+                0.515,
+                0.95,
+                0.57
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.28
+              ],
+              "value": [
+                0.7,
+                1.0
+              ]
+            },
+            "min_coverage": 0.45,
+            "min_contrast": 0.25,
+            "expected_label": "捐赠"
+          }
+        },
+        {
+          "kind": "donate_shoes",
+          "shoe_type": 1,
+          "button": {
+            "region": {
+              "corners": [
+                0.755,
+                0.678,
+                0.95,
+                0.735
+              ],
+              "zone": "scale"
+            },
+            "background": {
+              "hue_deg": [
+                0.0,
+                360.0
+              ],
+              "saturation": [
+                0.0,
+                0.28
+              ],
+              "value": [
+                0.7,
+                1.0
+              ]
+            },
+            "min_coverage": 0.45,
+            "min_contrast": 0.25,
+            "expected_label": "捐赠"
+          }
+        }
+      ]
+    }
+  },
+  "presents_missions": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.04,
+          0.01,
+          0.96,
+          0.07
+        ],
+        "zone": "top"
+      }
+    ],
+    "daily": {
+      "primary_action": {
+        "region": {
+          "corners": [
+            0.54,
+            0.896,
+            0.9,
+            0.952
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            60.0,
+            140.0
+          ],
+          "saturation": [
+            0.3,
+            1.0
+          ],
+          "value": [
+            0.4,
+            1.0
+          ]
+        },
+        "min_coverage": 0.25,
+        "min_contrast": 0.2,
+        "expected_label": "一键领取"
+      },
+      "primary_action_variants": [
+        {
+          "region": {
+            "corners": [
+              0.34,
+              0.82,
+              0.66,
+              0.872
+            ],
+            "zone": "bottom"
+          },
+          "background": {
+            "hue_deg": [
+              60.0,
+              140.0
+            ],
+            "saturation": [
+              0.3,
+              1.0
+            ],
+            "value": [
+              0.4,
+              1.0
+            ]
+          },
+          "min_coverage": 0.25,
+          "min_contrast": 0.2,
+          "expected_label": "一键领取"
+        }
+      ],
+      "dismiss_modal": {
+        "region": {
+          "corners": [
+            0.1,
+            0.896,
+            0.46,
+            0.952
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.28
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.3,
+        "min_contrast": 0.2,
+        "expected_label": "关闭"
+      },
+      "completed_indicator": {
+        "region": {
+          "corners": [
+            0.3,
+            0.46,
+            0.7,
+            0.51
+          ],
+          "zone": "center"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.28
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.3,
+        "min_contrast": 0.2,
+        "expected_label": "无可领取的礼物"
+      },
+      "home_button": {
+        "region": {
+          "corners": [
+            0.42,
+            0.96,
+            0.58,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.2,
+        "expected_label": "主页"
+      }
+    }
+  },
+  "gacha_main": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.04,
+          0.955,
+          0.38,
+          0.992
+        ],
+        "zone": "bottom"
+      },
+      {
+        "corners": [
+          0.62,
+          0.955,
+          0.96,
+          0.992
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "daily": {
+      "paid_retry_indicator": {
+        "region": {
+          "corners": [
+            0.39,
+            0.79,
+            0.485,
+            0.835
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.25,
+        "min_contrast": 0.15,
+        "expected_label": "付费"
+      },
+      "paid_retry_variants": [
+        {
+          "region": {
+            "corners": [
+              0.485,
+              0.79,
+              0.61,
+              0.835
+            ],
+            "zone": "bottom"
+          },
+          "background": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              1.0
+            ],
+            "value": [
+              0.25,
+              1.0
+            ]
+          },
+          "min_coverage": 0.25,
+          "min_contrast": 0.15,
+          "expected_label": "1500"
+        },
+        {
+          "region": {
+            "corners": [
+              0.485,
+              0.79,
+              0.61,
+              0.835
+            ],
+            "zone": "bottom"
+          },
+          "background": {
+            "hue_deg": [
+              0.0,
+              360.0
+            ],
+            "saturation": [
+              0.0,
+              1.0
+            ],
+            "value": [
+              0.25,
+              1.0
+            ]
+          },
+          "min_coverage": 0.25,
+          "min_contrast": 0.15,
+          "expected_label": "150"
+        }
+      ],
+      "primary_action": {
+        "region": {
+          "corners": [
+            0.32,
+            0.748,
+            0.68,
+            0.796
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.25,
+        "min_contrast": 0.2,
+        "expected_label": "招募10次！"
+      },
+      "home_button": {
+        "region": {
+          "corners": [
+            0.42,
+            0.96,
+            0.58,
+            0.992
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            1.0
+          ],
+          "value": [
+            0.25,
+            1.0
+          ]
+        },
+        "min_coverage": 0.35,
+        "min_contrast": 0.2,
+        "expected_label": "主页"
+      },
+      "is_selection_page": true
+    }
+  },
+  "club_members": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.28,
+          0.024,
+          0.72,
+          0.076
+        ],
+        "zone": "top"
+      }
+    ],
+    "standalone": {
+      "member_rows": [
+        {
+          "key_region": {
+            "corners": [
+              0.265,
+              0.462,
+              0.7,
+              0.502
+            ],
+            "zone": "scale"
+          },
+          "value_region": {
+            "corners": [
+              0.465,
+              0.516,
+              0.86,
+              0.552
+            ],
+            "zone": "scale"
+          }
+        },
+        {
+          "key_region": {
+            "corners": [
+              0.265,
+              0.608,
+              0.7,
+              0.648
+            ],
+            "zone": "scale"
+          },
+          "value_region": {
+            "corners": [
+              0.465,
+              0.662,
+              0.86,
+              0.698
+            ],
+            "zone": "scale"
+          }
+        }
+      ],
+      "members_scroll_viewport": {
+        "corners": [
+          0.04,
+          0.448,
+          0.955,
+          0.82
+        ],
+        "zone": "scale"
+      }
+    }
+  },
+  "story_reader": {
+    "stability_regions": [
+      {
+        "corners": [
+          0.72,
+          0.922,
+          0.96,
+          0.985
+        ],
+        "zone": "bottom"
+      }
+    ],
+    "standalone": {
+      "skip_story": {
+        "region": {
+          "corners": [
+            0.855,
+            0.642,
+            0.955,
+            0.682
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.28
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.25,
+        "min_contrast": 0.2,
+        "expected_label": "跳过"
+      },
+      "skip_menu_toggle": {
+        "region": {
+          "corners": [
+            0.855,
+            0.922,
+            0.958,
+            0.984
+          ],
+          "zone": "bottom"
+        },
+        "background": {
+          "hue_deg": [
+            0.0,
+            360.0
+          ],
+          "saturation": [
+            0.0,
+            0.28
+          ],
+          "value": [
+            0.7,
+            1.0
+          ]
+        },
+        "min_coverage": 0.4,
+        "min_contrast": 0.3
+      }
+    }
+  }
+}

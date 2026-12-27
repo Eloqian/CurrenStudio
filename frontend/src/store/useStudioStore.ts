@@ -1,0 +1,696 @@
+import { create } from "zustand";
+import { diffActivity, type ActivityEntry } from "../lib/activity";
+import type { DemoCatalog } from "../lib/demoData";
+import { createDefaultConfig, createEmptySnapshot } from "../lib/defaults";
+import { describeError, type UserError } from "../lib/messages";
+import {
+  HttpError,
+  deleteProfile,
+  deleteRaceSchedule,
+  fetchBootstrapInfo,
+  fetchConfig,
+  fetchDiagnosticLogs,
+  fetchEngineState,
+  fetchInstances,
+  fetchNotices,
+  fetchProfile,
+  fetchProfileShare,
+  fetchProfiles,
+  fetchRaceSchedules,
+  importProfilesBundle,
+  openAuthedWebSocket,
+  postConfig,
+  postDailyAction,
+  postDailyReset,
+  postDeviceAction,
+  postFollow,
+  postResolveTransaction,
+  postRunAction,
+  postTestWebhook,
+  postUpdateCheck,
+  requestCompactHud,
+  saveProfile,
+  saveRaceSchedule,
+} from "../lib/transport";
+import type {
+  AppConfig,
+  AppNotice,
+  BootstrapInfo,
+  DailyAction,
+  DiagnosticEvent,
+  EnginePublicSnapshot,
+  MuMuInstanceInfo,
+  PendingTxReviewRequest,
+  RaceSchedulesMap,
+  StudioTab,
+  ThemeMode,
+  UpdateCheckState,
+} from "../types/studio";
+
+const THEME_KEY = "curren_studio_theme";
+const GUIDE_KEY = "curren_studio_guide_done";
+const NO_UPDATE_CHECK_KEY = "curren_studio_no_update_check";
+const DISMISSED_NOTICES_KEY = "curren_studio_dismissed_notices";
+const RECONNECT_MS = 2000;
+const ACTIVITY_LIMIT = 50;
+
+function readDismissedNotices(): string[] {
+  try {
+    const raw = readStorage(DISMISSED_NOTICES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+let startupChecksDone = false;
+
+/**
+ * connecting: first attempt. live: receiving updates. lost: was live, retrying.
+ * offline: the background service could not be reached. demo: sample data the user asked for.
+ */
+export type Connection = "connecting" | "live" | "lost" | "offline" | "demo";
+export type CultivationSection = "team" | "targets" | "races" | "skills" | "factors";
+export type ToastTone = "ok" | "warn" | "error";
+
+export interface Toast {
+  id: number;
+  tone: ToastTone;
+  text: string;
+  detail?: string;
+}
+
+export interface ConfirmRequest {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}
+
+interface StudioState {
+  theme: ThemeMode;
+  activeTab: StudioTab;
+  cultivationSection: CultivationSection;
+  compactHud: boolean;
+  guideOpen: boolean;
+  guideSeen: boolean;
+  connection: Connection;
+  connectError: UserError | null;
+  bootstrap: BootstrapInfo | null;
+  config: AppConfig;
+  snapshot: EnginePublicSnapshot;
+  /** Null until the first search has come back. */
+  instances: MuMuInstanceInfo[] | null;
+  /** Why no emulator was found. */
+  instancesError: string | null;
+  searching: boolean;
+  profiles: string[];
+  raceSchedules: RaceSchedulesMap;
+  update: UpdateCheckState;
+  autoCheckUpdates: boolean;
+  notices: AppNotice[];
+  dismissedNoticeIds: string[];
+  logs: DiagnosticEvent[];
+  activity: ActivityEntry[];
+  demoCatalog: DemoCatalog | null;
+  toast: Toast | null;
+  confirm: ConfirmRequest | null;
+
+  connect: () => Promise<void>;
+  enterDemo: () => Promise<void>;
+  setTheme: (theme: ThemeMode) => void;
+  openTab: (tab: StudioTab, section?: CultivationSection) => void;
+  setCompactHud: (compact: boolean) => void;
+  openGuide: () => void;
+  finishGuide: () => void;
+  requestConfirm: (request: ConfirmRequest) => void;
+  closeConfirm: () => void;
+  showToast: (tone: ToastTone, text: string, detail?: string) => void;
+  dismissToast: () => void;
+
+  updateConfig: (updater: (prev: AppConfig) => AppConfig, announce?: string) => Promise<boolean>;
+  startCareer: () => Promise<boolean>;
+  startDaily: (action: Exclude<DailyAction, "stop">) => Promise<boolean>;
+  resume: () => Promise<boolean>;
+  pause: () => Promise<boolean>;
+  stop: () => Promise<boolean>;
+  setFollow: (enabled: boolean) => Promise<boolean>;
+  resetDaily: () => Promise<boolean>;
+  setDevice: (action: "connect" | "disconnect", index?: number) => Promise<boolean>;
+  resolvePendingTransaction: (review: PendingTxReviewRequest) => Promise<UserError | null>;
+  refreshInstances: () => Promise<void>;
+  refreshLogs: () => Promise<void>;
+  switchProfile: (name: string) => Promise<void>;
+  saveProfileAs: (name: string) => Promise<void>;
+  removeProfile: (name: string) => Promise<void>;
+  exportProfileForShare: (name: string) => Promise<void>;
+  importProfilesFromJson: (raw: string) => Promise<boolean>;
+  saveRaceSchedulePreset: (name: string, turns: Record<string, number>) => Promise<boolean>;
+  deleteRaceSchedulePreset: (name: string) => Promise<void>;
+  setAutoCheckUpdates: (enabled: boolean) => void;
+  checkUpdate: (silent?: boolean) => Promise<void>;
+  refreshNotices: (silent?: boolean) => Promise<void>;
+  dismissNotice: (id: string) => void;
+  sendTestNotification: () => Promise<void>;
+}
+
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Private browsing: the choice lasts for this session only.
+  }
+}
+
+function applyTheme(theme: ThemeMode): void {
+  document.documentElement.setAttribute("data-theme", theme);
+  writeStorage(THEME_KEY, theme);
+}
+
+const initialTheme: ThemeMode =
+  readStorage(THEME_KEY) === "velvet-coral" ? "velvet-coral" : "cream-cherry";
+applyTheme(initialTheme);
+
+let socket: WebSocket | null = null;
+let connectAttempt = 0;
+let reconnectTimer: number | undefined;
+let toastSeq = 0;
+
+/** Last config the engine accepted. Failed edits roll back to it. */
+let confirmedConfig: AppConfig | null = null;
+let saveQueue: Promise<void> = Promise.resolve();
+let pendingSaves = 0;
+let lastSaveFailed = false;
+/** Bumped by pause and stop, so a start still waiting for a save does not go through. */
+let haltSeq = 0;
+
+function closeSocket(): void {
+  const closing = socket;
+  socket = null;
+  closing?.close();
+}
+
+export const useStudioStore = create<StudioState>((set, get) => {
+  const applySnapshot = (next: EnginePublicSnapshot): void => {
+    const entries = diffActivity(get().snapshot, next);
+    set((s) => ({
+      snapshot: next,
+      activity: entries.length ? [...entries, ...s.activity].slice(0, ACTIVITY_LIMIT) : s.activity,
+    }));
+  };
+
+  const reportError = (what: string, err: unknown): UserError => {
+    const error = describeError(what, err);
+    get().showToast("error", error.text, error.detail);
+    return error;
+  };
+
+  /** An error stays on screen until something the user does works. */
+  const clearError = (): void => {
+    if (get().toast?.tone === "error") set({ toast: null });
+  };
+
+  /** The connected engine, or null after telling the user why nothing will happen. */
+  const requireEngine = (): BootstrapInfo | null => {
+    const { connection, bootstrap } = get();
+    if (connection === "demo") {
+      get().showToast("warn", "现在显示的是演示数据，不会操作模拟器。");
+      return null;
+    }
+    return bootstrap;
+  };
+
+  const control = async (
+    what: string,
+    call: (boot: BootstrapInfo) => Promise<EnginePublicSnapshot>,
+  ): Promise<boolean> => {
+    const boot = requireEngine();
+    if (!boot) return false;
+    try {
+      applySnapshot(await call(boot));
+      clearError();
+      return true;
+    } catch (err) {
+      reportError(what, err);
+      return false;
+    }
+  };
+
+  const enqueueSave = (task: () => Promise<void>): Promise<void> => {
+    pendingSaves += 1;
+    saveQueue = saveQueue.then(task).finally(() => {
+      pendingSaves -= 1;
+    });
+    return saveQueue;
+  };
+
+  /** Starts only with the settings on screen: waits for saves, and aborts if one failed. */
+  const start = async (
+    what: string,
+    call: (boot: BootstrapInfo) => Promise<EnginePublicSnapshot>,
+  ): Promise<boolean> => {
+    const requestedAt = haltSeq;
+    await saveQueue;
+    if (requestedAt !== haltSeq) return false;
+    if (lastSaveFailed) {
+      lastSaveFailed = false;
+      get().showToast("error", "刚才的设置没保存成功，所以还没开始。请检查设置后再试一次。");
+      return false;
+    }
+    return control(what, call);
+  };
+
+  const halt = (action: "pause" | "stop"): Promise<boolean> => {
+    haltSeq += 1;
+    return control(action === "pause" ? "暂停" : "停止", (boot) => postRunAction(boot, action));
+  };
+
+  /** A missing emulator is explained on the settings page and in the first-run guide, not as an error. */
+  const loadInstances = async (boot: BootstrapInfo): Promise<void> => {
+    set({ searching: true });
+    try {
+      set({ instances: await fetchInstances(boot), instancesError: null });
+      // The search may have found and saved the folder MuMu is installed in.
+      await enqueueSave(async () => {
+        try {
+          confirmedConfig = await fetchConfig(boot);
+          if (pendingSaves === 1) set({ config: confirmedConfig });
+        } catch (err) {
+          reportError("读取设置", err);
+        }
+      });
+    } catch (err) {
+      if (!(err instanceof HttpError && err.code === "device_unavailable")) throw err;
+      set({ instances: [], instancesError: err.detail });
+    } finally {
+      set({ searching: false });
+    }
+  };
+
+  const loadProfiles = (boot: BootstrapInfo): Promise<void> =>
+    fetchProfiles(boot).then(
+      ({ profiles }) => set({ profiles }),
+      (err: unknown) => void reportError("读取方案", err),
+    );
+
+  const loadRaceSchedules = (boot: BootstrapInfo): Promise<void> =>
+    fetchRaceSchedules(boot).then(
+      ({ schedules }) => set({ raceSchedules: schedules }),
+      (err: unknown) => void reportError("读取赛程", err),
+    );
+
+  /** Settings are saved by themselves, so a profile is brought up to date before it is left. */
+  const storeActiveProfile = async (boot: BootstrapInfo): Promise<void> => {
+    const current = confirmedConfig;
+    if (current) await saveProfile(boot, current.ops.active_profile, current);
+  };
+
+  const scheduleReconnect = (): void => {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = window.setTimeout(() => void get().connect(), RECONNECT_MS);
+  };
+
+  const openSocket = (boot: BootstrapInfo, attempt: number): void => {
+    const onClose = (): void => {
+      if (attempt !== connectAttempt || get().connection !== "live") return;
+      set({ connection: "lost" });
+      closeSocket();
+      scheduleReconnect();
+    };
+
+    const controlWs = openAuthedWebSocket(boot.ws_control_url, boot.control_token);
+    controlWs.onmessage = (ev) => {
+      if (attempt !== connectAttempt) return;
+      const message = JSON.parse(String(ev.data)) as { type: string; data?: EnginePublicSnapshot };
+      if (message.type === "snapshot" && message.data) applySnapshot(message.data);
+    };
+    controlWs.onclose = onClose;
+
+    socket = controlWs;
+  };
+
+  return {
+    theme: initialTheme,
+    activeTab: "home",
+    cultivationSection: "team",
+    compactHud: false,
+    guideOpen: readStorage(GUIDE_KEY) === null,
+    guideSeen: readStorage(GUIDE_KEY) !== null,
+    connection: "connecting",
+    connectError: null,
+    bootstrap: null,
+    config: createDefaultConfig(),
+    snapshot: createEmptySnapshot(),
+    instances: null,
+    instancesError: null,
+    searching: false,
+    profiles: [],
+    raceSchedules: {},
+    update: { state: "idle", current: "", newer: null, releaseUrl: null },
+    autoCheckUpdates: readStorage(NO_UPDATE_CHECK_KEY) !== "1",
+    notices: [],
+    dismissedNoticeIds: readDismissedNotices(),
+    logs: [],
+    activity: [],
+    demoCatalog: null,
+    toast: null,
+    confirm: null,
+
+    connect: async () => {
+      const attempt = ++connectAttempt;
+      window.clearTimeout(reconnectTimer);
+      closeSocket();
+      const wasLost = get().connection === "lost";
+      if (!wasLost) set({ connection: "connecting", connectError: null });
+      try {
+        const boot = await fetchBootstrapInfo();
+        const [snapshot, config] = await Promise.all([fetchEngineState(boot), fetchConfig(boot)]);
+        if (attempt !== connectAttempt) return;
+        confirmedConfig = config;
+        lastSaveFailed = false;
+        set((s) => ({
+          connection: "live",
+          connectError: null,
+          demoCatalog: null,
+          bootstrap: boot,
+          snapshot,
+          config,
+          update: { ...s.update, current: boot.version },
+          activity: wasLost ? s.activity : [],
+        }));
+        openSocket(boot, attempt);
+        void loadProfiles(boot);
+        void loadRaceSchedules(boot);
+        if (!startupChecksDone) {
+          startupChecksDone = true;
+          if (get().autoCheckUpdates) {
+            void get().checkUpdate(true);
+            void get().refreshNotices(true);
+          }
+        }
+      } catch (err) {
+        if (attempt !== connectAttempt) return;
+        if (wasLost) scheduleReconnect();
+        else set({ connection: "offline", connectError: describeError("启动后台服务", err) });
+      }
+    },
+
+    enterDemo: async () => {
+      const attempt = ++connectAttempt;
+      window.clearTimeout(reconnectTimer);
+      closeSocket();
+      const { createDemoState } = await import("../lib/demoData");
+      if (attempt !== connectAttempt) return;
+      set({ connection: "demo", bootstrap: null, ...createDemoState() });
+    },
+
+    setTheme: (theme) => {
+      applyTheme(theme);
+      set({ theme });
+    },
+
+    openTab: (activeTab, section) =>
+      set(section ? { activeTab, cultivationSection: section } : { activeTab }),
+
+    setCompactHud: (compactHud) => {
+      set({ compactHud });
+      requestCompactHud(compactHud).catch((err: unknown) => {
+        set({ compactHud: !compactHud });
+        reportError("切换小窗", err);
+      });
+    },
+
+    openGuide: () => set({ guideOpen: true }),
+    finishGuide: () => {
+      writeStorage(GUIDE_KEY, "1");
+      set({ guideOpen: false, guideSeen: true });
+    },
+
+    requestConfirm: (confirm) => set({ confirm }),
+    closeConfirm: () => set({ confirm: null }),
+
+    showToast: (tone, text, detail) => {
+      const id = ++toastSeq;
+      set({ toast: { id, tone, text, detail } });
+      // Errors stay until dismissed; they usually need an action.
+      if (tone !== "error") {
+        window.setTimeout(() => {
+          if (get().toast?.id === id) set({ toast: null });
+        }, 4000);
+      }
+    },
+    dismissToast: () => set({ toast: null }),
+
+    updateConfig: async (updater, announce) => {
+      set((s) => ({ config: updater(s.config) }));
+      if (get().connection === "demo") return true;
+      const boot = requireEngine();
+      if (!boot) return false;
+      let saved = false;
+      await enqueueSave(async () => {
+        const next = updater(confirmedConfig ?? get().config);
+        try {
+          applySnapshot(await postConfig(boot, next));
+          confirmedConfig = next;
+          lastSaveFailed = false;
+          saved = true;
+          clearError();
+          if (announce) get().showToast("ok", announce);
+        } catch (err) {
+          lastSaveFailed = true;
+          reportError("保存设置", err);
+        }
+        // Later edits are still queued on top of this one; only the last save settles the screen.
+        if (pendingSaves === 1 && confirmedConfig) set({ config: confirmedConfig });
+      });
+      return saved;
+    },
+
+    startCareer: () => start("开始养成", (boot) => postRunAction(boot, "start")),
+    startDaily: (action) => start("开始日常", (boot) => postDailyAction(boot, action)),
+    resume: () => start("继续", (boot) => postRunAction(boot, "start")),
+    pause: () => halt("pause"),
+    stop: () => halt("stop"),
+    setFollow: async (enabled) => {
+      await saveQueue;
+      return control(enabled ? "跟随建议" : "结束跟随", (boot) => postFollow(boot, enabled));
+    },
+    resetDaily: () => control("重置今日进度", postDailyReset),
+    setDevice: (action, index) =>
+      control(action === "connect" ? "连接模拟器" : "断开模拟器", (boot) =>
+        postDeviceAction(boot, action, index ?? get().config.device.instance_index),
+      ),
+
+    resolvePendingTransaction: async (review) => {
+      const boot = requireEngine();
+      if (!boot) return null;
+      try {
+        applySnapshot(await postResolveTransaction(boot, review));
+        get().showToast("ok", "已记录，脚本没有重新点击。要接着做，请点“继续”或重新开始。");
+        return null;
+      } catch (err) {
+        return describeError("记录结果", err);
+      }
+    },
+
+    refreshInstances: async () => {
+      const { bootstrap: boot } = get();
+      if (!boot) return;
+      try {
+        await loadInstances(boot);
+      } catch (err) {
+        reportError("查找模拟器", err);
+      }
+    },
+
+    refreshLogs: async () => {
+      const { bootstrap: boot } = get();
+      if (!boot) return;
+      try {
+        set({ logs: (await fetchDiagnosticLogs(boot)).events });
+      } catch (err) {
+        reportError("读取运行记录", err);
+      }
+    },
+
+    switchProfile: async (name) => {
+      const boot = requireEngine();
+      if (!boot) return;
+      await enqueueSave(async () => {
+        try {
+          await storeActiveProfile(boot);
+          const loaded = await fetchProfile(boot, name);
+          // The download of pictures belongs to the program and stays as it is.
+          const { download_pictures } = get().config.ops;
+          const next = { ...loaded, ops: { ...loaded.ops, active_profile: name, download_pictures } };
+          applySnapshot(await postConfig(boot, next));
+          confirmedConfig = next;
+          lastSaveFailed = false;
+          set({ config: next });
+          await loadProfiles(boot);
+          get().showToast("ok", `已换成方案“${name}”`);
+        } catch (err) {
+          reportError(`换成方案“${name}”`, err);
+        }
+      });
+    },
+
+    saveProfileAs: async (name) => {
+      const boot = requireEngine();
+      if (!boot) return;
+      await enqueueSave(async () => {
+        try {
+          await storeActiveProfile(boot);
+          const base = confirmedConfig ?? get().config;
+          const next = { ...base, ops: { ...base.ops, active_profile: name } };
+          const { profiles } = await saveProfile(boot, name, next);
+          applySnapshot(await postConfig(boot, next));
+          confirmedConfig = next;
+          set({ profiles, config: next });
+          get().showToast("ok", `已存为方案“${name}”`);
+        } catch (err) {
+          reportError("保存方案", err);
+        }
+      });
+    },
+
+    removeProfile: async (name) => {
+      const boot = requireEngine();
+      if (!boot) return;
+      try {
+        set({ profiles: (await deleteProfile(boot, name)).profiles });
+      } catch (err) {
+        reportError("删除方案", err);
+      }
+    },
+
+    exportProfileForShare: async (name) => {
+      const boot = requireEngine();
+      if (!boot) return;
+      try {
+        const shared = await fetchProfileShare(boot, name);
+        const blob = new Blob([JSON.stringify(shared, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${name}.curren-profile.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        get().showToast("ok", `已导出方案“${name}”，已自动去掉通知密钥和本机路径`);
+      } catch (err) {
+        reportError("导出方案", err);
+      }
+    },
+
+    importProfilesFromJson: async (raw) => {
+      const boot = requireEngine();
+      if (!boot) return false;
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const bundle =
+          parsed && typeof parsed === "object" && "bundle" in parsed && parsed.bundle && typeof parsed.bundle === "object"
+            ? (parsed.bundle as Record<string, unknown>)
+            : parsed;
+        const { profiles } = await importProfilesBundle(boot, bundle);
+        const refreshed = await fetchConfig(boot);
+        confirmedConfig = refreshed;
+        set({ profiles, config: refreshed });
+        get().showToast("ok", "方案已导入");
+        return true;
+      } catch (err) {
+        reportError("导入方案", err);
+        return false;
+      }
+    },
+
+    saveRaceSchedulePreset: async (name, turns) => {
+      const boot = requireEngine();
+      if (!boot) return false;
+      try {
+        const { schedules } = await saveRaceSchedule(boot, name, turns);
+        set({ raceSchedules: schedules });
+        get().showToast("ok", `已存为赛程“${name}”`);
+        return true;
+      } catch (err) {
+        reportError("保存赛程", err);
+        return false;
+      }
+    },
+
+    deleteRaceSchedulePreset: async (name) => {
+      const boot = requireEngine();
+      if (!boot) return;
+      try {
+        const { schedules } = await deleteRaceSchedule(boot, name);
+        set({ raceSchedules: schedules });
+      } catch (err) {
+        reportError("删除赛程", err);
+      }
+    },
+
+    setAutoCheckUpdates: (enabled) => {
+      writeStorage(NO_UPDATE_CHECK_KEY, enabled ? "0" : "1");
+      set({ autoCheckUpdates: enabled });
+    },
+
+    checkUpdate: async (silent = false) => {
+      const boot = get().bootstrap;
+      if (!boot || get().connection === "demo") return;
+      set((s) => ({ update: { ...s.update, state: "checking", current: boot.version } }));
+      try {
+        const res = await postUpdateCheck(boot);
+        set({
+          update: {
+            state: res.newer ? "newer" : "current",
+            current: res.current,
+            newer: res.newer,
+            releaseUrl: res.release_url,
+          },
+        });
+      } catch {
+        set((s) => ({
+          update: { ...s.update, state: silent ? "idle" : "failed", current: boot.version },
+        }));
+      }
+    },
+
+    refreshNotices: async (silent = false) => {
+      const boot = get().bootstrap;
+      if (!boot || get().connection === "demo") return;
+      try {
+        const { items } = await fetchNotices(boot);
+        set({ notices: items });
+      } catch (err) {
+        if (!silent) reportError("读取公告", err);
+      }
+    },
+
+    dismissNotice: (id) => {
+      const next = Array.from(new Set([...get().dismissedNoticeIds, id])).slice(-50);
+      writeStorage(DISMISSED_NOTICES_KEY, JSON.stringify(next));
+      set({ dismissedNoticeIds: next });
+    },
+
+    sendTestNotification: async () => {
+      const boot = requireEngine();
+      if (!boot) return;
+      try {
+        const { delivered } = await postTestWebhook(boot);
+        if (delivered) get().showToast("ok", "测试通知已送达");
+        else get().showToast("warn", "请先填写 PushPlus token 或 Webhook 地址");
+      } catch (err) {
+        reportError("发送测试通知", err);
+      }
+    },
+  };
+});

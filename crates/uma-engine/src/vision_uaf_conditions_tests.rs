@@ -1,0 +1,93 @@
+use super::*;
+use crate::ObservedControls;
+use uma_core::{ScenarioKind, SourceEpoch};
+use uma_vision::{UafLobbyObservation, VisionTurnObservation, aptitude_status::TraineeStatus};
+
+const DETAIL: (i32, i32) = (645, 772);
+const CLOSE: (i32, i32) = (360, 1180);
+
+fn see(t: &mut VisionCareerTracker, scene: SceneId, turn: Option<u16>, page: Option<ConditionPage>) -> ObservedControls {
+    let controls = ObservedControls {
+        hud_turn: turn.map(|turn| VisionTurnObservation { turn: Some(turn), vital_pct: Some(80.0), ..Default::default() }),
+        trainee_status: (scene == SceneId::SystemModal)
+            .then(|| TraineeStatus { close_button: Some(CLOSE), ..Default::default() }),
+        trainee_conditions: page,
+        dismiss_notice: Some((50, 1230)),
+        illness: Some(false),
+        uaf: crate::UafObservation {
+            lobby: Some(UafLobbyObservation { ability_button: Some(DETAIL), ..Default::default() }),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    t.observe_frame("fixture", SourceEpoch(1), "run", ScenarioKind::Uaf, scene, &controls);
+    controls
+}
+
+fn page(ids: &[u8], at_top: bool, at_bottom: bool) -> Option<ConditionPage> {
+    Some(ConditionPage { ids: ids.into(), at_top, at_bottom, drag: [(360, 1024), (360, 832)] })
+}
+
+fn at(action: Option<SweepAction>) -> Option<(i32, i32)> {
+    match action {
+        Some(SweepAction::Tap(ActionIntent::Tap { x, y, .. })) => Some((x, y)),
+        _ => None,
+    }
+}
+
+fn opened(turn: u16) -> VisionCareerTracker {
+    let mut t = VisionCareerTracker::default();
+    let lobby = see(&mut t, SceneId::CultivationLobby, Some(turn), None);
+    assert_eq!(at(t.drive_conditions(SceneId::CultivationLobby, &lobby)), Some(DETAIL));
+    t.note_conditions_opened(turn);
+    t
+}
+
+#[test]
+fn a_page_seen_twice_is_stored_closed_and_read_again_after_an_unknown_turn() {
+    let mut t = opened(5);
+    let c = see(&mut t, SceneId::SystemModal, None, page(&[CHARMING, PRACTICE_GREAT], true, true));
+    assert!(matches!(t.drive_condition_page(&c, 0), SweepAction::Wait(_)));
+    let c = see(&mut t, SceneId::SystemModal, None, page(&[CHARMING, PRACTICE_GREAT], true, true));
+    let want = UafConditions { failure_bias: -5, charming: true, positive: false };
+    assert_eq!(t.bundle.as_ref().unwrap().conditions, Some(want));
+    assert_eq!(at(Some(t.drive_condition_page(&c, 100))), Some(CLOSE));
+    let lobby = see(&mut t, SceneId::CultivationLobby, Some(5), None);
+    assert!(t.drive_conditions(SceneId::CultivationLobby, &lobby).is_none());
+    let lobby = see(&mut t, SceneId::CultivationLobby, Some(6), None);
+    assert_eq!(at(t.drive_conditions(SceneId::CultivationLobby, &lobby)), Some(DETAIL));
+}
+
+#[test]
+fn a_long_list_is_dragged_to_its_end_and_a_skipped_part_is_not_accepted() {
+    for (second, complete) in [(vec![POSITIVE, 26, CLUMSY], true), (vec![26, CLUMSY], false)] {
+        let mut t = opened(5);
+        let mut last = None;
+        for _ in 0..2 {
+            let c = see(&mut t, SceneId::SystemModal, None, page(&[CHARMING, POSITIVE], true, false));
+            last = Some(t.drive_condition_page(&c, 0));
+        }
+        assert!(matches!(last, Some(SweepAction::Tap(ActionIntent::Swipe { y1: 1024, y2: 832, .. }))));
+        for _ in 0..2 {
+            see(&mut t, SceneId::SystemModal, None, page(&second, false, true));
+        }
+        let want = UafConditions { failure_bias: 2, charming: true, positive: true };
+        assert_eq!(t.bundle.as_ref().unwrap().conditions, complete.then_some(want));
+    }
+}
+
+#[test]
+fn an_unread_page_is_closed_and_opened_again_only_by_the_second_look() {
+    let mut t = opened(5);
+    let c = see(&mut t, SceneId::SystemModal, None, None);
+    assert!(matches!(t.drive_condition_page(&c, 0), SweepAction::Wait(_)));
+    assert_eq!(at(Some(t.drive_condition_page(&c, UNREAD_MS))), Some(CLOSE));
+    let training = see(&mut t, SceneId::Training, Some(5), None);
+    assert!(t.drive_conditions(SceneId::Training, &training).is_none());
+    t.look_again(&["conditions".into()]);
+    let lobby = see(&mut t, SceneId::CultivationLobby, Some(5), None);
+    assert_eq!(at(t.drive_conditions(SceneId::CultivationLobby, &lobby)), Some(DETAIL));
+    t.note_conditions_opened(5);
+    assert!(t.drive_conditions(SceneId::CultivationLobby, &lobby).is_none());
+    assert_eq!(t.bundle.as_ref().unwrap().conditions, None);
+}

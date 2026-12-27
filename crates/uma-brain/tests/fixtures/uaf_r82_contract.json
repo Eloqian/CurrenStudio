@@ -1,0 +1,46 @@
+{
+  "generation": "R8",
+  "revision": "r82",
+  "contract_version": "uaf_dual_v2",
+  "track": "shared",
+  "supported_objectives": [
+    "breeder_threshold",
+    "warhorse_target"
+  ],
+  "schema_version": "uaf_nn_v2.1",
+  "race_control": "fixed_calendar",
+  "decision_kind": "policy_only",
+  "identity_channels": "ignored",
+  "io": {
+    "input_dim": 1634,
+    "global_dim": 1100,
+    "card_dim": 89,
+    "card_num": 6,
+    "policy_dim": 53,
+    "value_dim": 3,
+    "legal_mask_offset": 6,
+    "policy_logits_masked_in_graph": true,
+    "illegal_logit_value": -1000000000.0
+  },
+  "risk_input": {
+    "owner": "external_search",
+    "min": -20,
+    "max": 20,
+    "neutral": 0
+  },
+  "value_heads": "legacy diagnostics, uncalibrated for user utility",
+  "search": {
+    "expected_search_stdev": 1900.0,
+    "policy_temperature": 1.0
+  },
+  "value_norm": {
+    "transform": "linear",
+    "mean_scale": 300.0,
+    "mean_shift": 38000.0,
+    "value_scale": 300.0,
+    "value_shift": 38000.0,
+    "stdev_scale": 150.0,
+    "stdev_shift": 0.0,
+    "calibrated": false
+  }
+}

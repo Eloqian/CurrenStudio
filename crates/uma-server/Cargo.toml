@@ -1,0 +1,27 @@
+[package]
+name = "uma-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+uma-core.workspace = true
+uma-engine.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+http.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+http-body-util.workspace = true
+tokio-tungstenite.workspace = true
+tracing-subscriber.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
