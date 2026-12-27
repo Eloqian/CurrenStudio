@@ -1,0 +1,379 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+//! Tauri 2 desktop assembly root hosting Curren Studio EngineService, auth-guarded server, and DWM docking.
+
+mod model_bootstrap;
+mod native_message;
+mod preflight;
+mod startup_log;
+mod single_instance;
+mod web_shell;
+mod webview_guard;
+mod win32_dock;
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use serde::Serialize;
+use tauri::{LogicalSize, Manager, Size, State, WebviewWindow};
+use tracing::{error, info, warn};
+use uma_core::AppConfig;
+use uma_engine::{ArtPackSource, EngineService, load_config_file};
+use uma_server::ServerSecurityConfig;
+use tokio::net::TcpListener;
+
+use preflight::PreflightReport;
+use web_shell::WebBootstrapGate;
+use webview_guard::WebViewRecoveryContext;
+use win32_dock::{DockMode, DockOutcome};
+
+#[derive(Serialize)]
+struct BootstrapInfo {
+    /// Of the program, for the page and for reports.
+    version: &'static str,
+    api_base_url: String,
+    ws_control_url: String,
+    ws_frames_url: String,
+    control_token: String,
+    preflight: PreflightReport,
+}
+
+struct DesktopState {
+    engine: Arc<EngineService>,
+    bootstrap: Arc<WebBootstrapGate>,
+}
+
+#[tauri::command]
+fn get_bootstrap_info(state: State<'_, DesktopState>) -> serde_json::Value {
+    state.bootstrap.info()
+}
+
+#[tauri::command]
+fn set_hud_compact_mode(window: WebviewWindow, compact: bool) -> Result<(), String> {
+    window
+        .set_always_on_top(compact)
+        .map_err(|e| format!("set_always_on_top failed: {e}"))?;
+    let (w, h) = if compact { (400.0, 680.0) } else { (1180.0, 760.0) };
+    window
+        .set_size(Size::Logical(LogicalSize::new(w, h)))
+        .map_err(|e| format!("set_size failed: {e}"))
+}
+
+#[tauri::command]
+fn dock_window(window: WebviewWindow, state: State<'_, DesktopState>, mode: DockMode) -> DockOutcome {
+    #[cfg(windows)]
+    let self_hwnd = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    #[cfg(not(windows))]
+    let self_hwnd = 0isize;
+
+    let vm = match state.engine.resolve_target_instance(None) {
+        Ok(vm) => vm,
+        Err(err) => {
+            return DockOutcome {
+                ok: false,
+                degraded_attach_only: false,
+                mumu_hwnd: None,
+                mumu_pid: None,
+                mumu_move_win32_error: None,
+                message: format!("无法解析目标模拟器实例: {err}"),
+            };
+        }
+    };
+    if !vm.is_android_started {
+        return DockOutcome {
+            ok: false,
+            degraded_attach_only: false,
+            mumu_hwnd: None,
+            mumu_pid: vm.pid,
+            mumu_move_win32_error: None,
+            message: format!(
+                "目标模拟器实例 #{} ({}) 未启动，拒绝操作其他实例窗口",
+                vm.index,
+                vm.effective_name()
+            ),
+        };
+    }
+    win32_dock::dock_windows(self_hwnd, vm.pid, vm.main_wnd.as_deref(), mode)
+}
+
+const CONFIG_NAME: &str = "curren-studio.config.json";
+/// Written by the installer (tools/installer/setup.nsi). A copy without it was unpacked by hand.
+const UNINSTALLER: &str = "uninstall.exe";
+
+fn configured_data_dir() -> Option<PathBuf> {
+    std::env::var("CURREN_DATA_DIR").ok()
+        .filter(|dir| !dir.trim().is_empty()).map(|dir| PathBuf::from(dir.trim()))
+}
+
+fn resolve_config_path() -> PathBuf {
+    if let Some(dir) = configured_data_dir() {
+        return dir.join(CONFIG_NAME);
+    }
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_owned));
+    find_config(exe_dir.as_deref(), std::env::current_dir().ok().as_deref(), preflight::user_data_dir().as_deref())
+}
+
+/// Settings beside the program or in the current folder are honoured for an unpacked copy only. An installed one
+/// always uses the user's folder: records are written beside the settings, and an update replaces the program folder.
+fn find_config(exe_dir: Option<&Path>, cwd: Option<&Path>, user_dir: Option<&Path>) -> PathBuf {
+    let in_dir = |dir: Option<&Path>| dir.map(|d| d.join(CONFIG_NAME));
+    let user_cfg = in_dir(user_dir);
+    if exe_dir.is_some_and(|dir| dir.join(UNINSTALLER).is_file())
+        && let Some(path) = user_cfg
+    {
+        return path;
+    }
+    let (exe_cfg, cwd_cfg) = (in_dir(exe_dir), in_dir(cwd));
+    for candidate in [&exe_cfg, &cwd_cfg, &user_cfg] {
+        if let Some(p) = candidate
+            && p.is_file()
+        {
+            return p.clone();
+        }
+    }
+    user_cfg
+        .or(exe_cfg)
+        .or(cwd_cfg)
+        .unwrap_or_else(|| PathBuf::from(CONFIG_NAME))
+}
+
+fn startup_config(path: &Path) -> std::io::Result<AppConfig> {
+    if !path.try_exists()? {
+        return Ok(AppConfig::default());
+    }
+    let mut cfg = load_config_file(path).map_err(std::io::Error::other)?;
+    // The switch for this stop is gone, so a file that has it on would stop before every start.
+    cfg.prep.stop_before_start = false;
+    Ok(cfg)
+}
+
+async fn bind_loopback(port: u16) -> Result<TcpListener, String> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await.map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AddrInUse {
+            format!("本机端口 {port} 已被占用。请关闭占用该端口的程序后再打开。")
+        } else {
+            format!("无法监听本机控制端口 {port}。\n{error}")
+        }
+    })
+}
+
+fn local_bootstrap(
+    addr: SocketAddr,
+    security: Arc<ServerSecurityConfig>,
+    report: PreflightReport,
+) -> WebBootstrapGate {
+    WebBootstrapGate::new(move || {
+        let config = &security;
+        BootstrapInfo {
+            version: env!("CARGO_PKG_VERSION"),
+            api_base_url: format!("http://{addr}"),
+            ws_control_url: format!("ws://{addr}/ws/control"),
+            ws_frames_url: format!("ws://{addr}/ws/frames"),
+            control_token: config.control_token.clone(),
+            preflight: report.clone(),
+        }
+    })
+}
+
+type ShutdownResources = (tokio::runtime::Runtime, Arc<EngineService>);
+
+fn finish_desktop_shutdown(slot: &Mutex<Option<ShutdownResources>>) {
+    if let Some((rt, engine_cleanup)) = slot.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        engine_cleanup.shutdown_workers();
+        drop(rt);
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let diagnostic = args.iter().any(|arg| arg == "--preflight-json" || arg == "--check-init");
+    let cfg_path = resolve_config_path();
+    let _instance = if diagnostic {
+        startup_log::init(None);
+        None
+    } else {
+        let data_root = configured_data_dir().or_else(preflight::user_data_dir)
+            .unwrap_or_else(|| cfg_path.parent().unwrap_or(Path::new(".")).to_owned());
+        let instance_root = preflight::user_data_dir().unwrap_or_else(|| data_root.clone());
+        let lock = match single_instance::acquire(&instance_root) {
+            Ok(Some(lock)) => lock,
+            Ok(None) => {
+                native_message::show("Curren Studio 已经在运行", false);
+                return;
+            }
+            Err(error) => {
+                native_message::show(&format!("无法检查程序是否已打开。\n{error}"), true);
+                std::process::exit(1);
+            }
+        };
+        startup_log::init(Some(&data_root.join("logs")));
+        info!(public_event = "Starting desktop");
+        Some(lock)
+    };
+    if let Err(error) = run(&args, cfg_path) {
+        error!(public_event = "Desktop startup failed");
+        if diagnostic {
+            eprintln!("{error}");
+        } else {
+            native_message::show(&error, true);
+        }
+        std::process::exit(1);
+    }
+}
+
+fn run(args: &[String], cfg_path: PathBuf) -> Result<(), String> {
+    let dpi_ok = win32_dock::enable_per_monitor_v2_dpi();
+    let cfg = startup_config(&cfg_path)
+        .map_err(|_| format!("设置文件读不了：{}。把它改名后再打开软件。", cfg_path.display()))?;
+    let control_port = cfg.server.control_api_port;
+
+    if args.iter().any(|a| a == "--check-init") {
+        println!("Curren Studio assembly root OK (control_api_port={control_port})");
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--preflight-json") {
+        let mut rep = preflight::run_preflight(dpi_ok);
+        // A standalone diagnostic validates the model with the same OCR-first ordering as startup.
+        let engine = EngineService::new(cfg);
+        preflight::attach_resources(&engine, &mut rep);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rep).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("无法启动后台运行环境。\n{error}"))?;
+
+    let listener = rt.block_on(bind_loopback(control_port))?;
+    let bound_addr = listener.local_addr().map_err(|error| format!("无法读取本机服务地址。\n{error}"))?;
+    let mut report = preflight::run_preflight(dpi_ok);
+    let engine = Arc::new(EngineService::new(cfg));
+    engine.set_config_path(cfg_path);
+    if let Some(dir) = configured_data_dir().or_else(preflight::user_data_dir) {
+        engine.set_vision_checkpoint_dir(&dir);
+    }
+    preflight::attach_resources(&engine, &mut report);
+    match report.resolved_paths.get("vision_refs").map(PathBuf::from) {
+        Some(dir) => match engine.attach_verified_vision_bundle(&dir) {
+            Ok(count) => info!(public_event = "Vision references ready", count, dir = %dir.display(), "Attached verified vision references"),
+            Err(err) => error!(public_event = "Vision references failed validation", %err, "Vision bundle verification or loading failed, automation disabled"),
+        },
+        None => error!(public_event = "Vision references missing", "Verified vision references missing, automation disabled"),
+    }
+    if engine.config_snapshot().ops.device_backend == uma_core::DeviceBackend::AdbFallback {
+        if let Err(err) = engine.connect_configured_capture(None) {
+            warn!("Auto-attach ADB capture skipped: {err}");
+        } else {
+            info!(public_event = "Capture connected", "Auto-attached live ADB capture worker");
+        }
+    } else {
+        match engine.resolve_target_instance(None) {
+            Ok(vm) if vm.is_android_started => {
+                if let Err(err) = engine.connect_configured_capture(Some(vm.index)) {
+                    warn!(instance_index = vm.index, "Auto-attach capture skipped: {err}");
+                } else {
+                    info!(
+                        instance_index = vm.index,
+                        public_event = "Capture connected",
+                        "Auto-attached live capture worker"
+                    );
+                }
+            }
+            Ok(vm) => {
+                info!(
+                    instance_index = vm.index,
+                    public_event = "Emulator not running",
+                    "Target MuMu instance not running yet; skipping auto-attach"
+                );
+            }
+            Err(err) => {
+                warn!("Auto-attach MuMu disambiguation skipped: {err}");
+            }
+        }
+    }
+
+    engine.start_art_pack(ArtPackSource::published());
+
+    let security = Arc::new(ServerSecurityConfig::local_random());
+    info!(public_event = "Local control server listening", %bound_addr, "Curren Studio local control server active");
+    let base_url = format!("http://{bound_addr}");
+    let bootstrap_gate = Arc::new(local_bootstrap(bound_addr, Arc::clone(&security), report));
+
+    let mut tauri_ctx = tauri::generate_context!();
+    let shared_assets = web_shell::share_context_assets(&mut tauri_ctx);
+    let api = uma_server::build_router_with_security(Arc::clone(&engine), Arc::clone(&security));
+    let local = api.merge(web_shell::build_web_shell_router(
+        shared_assets,
+        Arc::clone(&bootstrap_gate),
+        security,
+    ));
+    rt.spawn(async move {
+        if let Err(err) = axum::serve(listener, local).await {
+            warn!(public_event = "Local control server exited", %err, "Local control server exited");
+        }
+    });
+
+    let shutdown_slot = Arc::new(Mutex::new(Some((rt, Arc::clone(&engine)))));
+    // The browser window stays available on request, and as the last resort after repeated crashes.
+    if args.iter().any(|arg| arg == "--web") {
+        let browser = web_shell::find_chromium_app_browser().ok_or("没找到 Chrome 或 Edge，不能用 --web 打开。")?;
+        let code = bootstrap_gate.issue_launch_code();
+        let child = web_shell::spawn_browser_app_window(&browser, &base_url, &code)
+            .map_err(|error| format!("无法打开浏览器窗口。\n{error}"))?;
+        web_shell::wait_browser_or_ctrl_c(child);
+        finish_desktop_shutdown(&shutdown_slot);
+        return Ok(());
+    }
+
+    let recovery_ctx = Arc::new(WebViewRecoveryContext::new(
+        base_url,
+        Arc::clone(&bootstrap_gate),
+    ));
+    let setup_recovery = Arc::clone(&recovery_ctx);
+    let run_recovery = Arc::clone(&recovery_ctx);
+    let shutdown_on_exit = Arc::clone(&shutdown_slot);
+    let app = tauri::Builder::default()
+        .manage(DesktopState { engine, bootstrap: bootstrap_gate })
+        .setup(move |app| {
+            if let Some(win) = app.get_webview_window("main") {
+                webview_guard::install_process_failed_guard(
+                    &win,
+                    app.handle().clone(),
+                    Arc::clone(&setup_recovery),
+                );
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_bootstrap_info,
+            set_hud_compact_mode,
+            dock_window
+        ])
+        .build(tauri_ctx)
+        .map_err(|error| format!("无法打开主窗口。\n{error}"))?;
+    let exit_code = app.run_return(move |_, event| match event {
+        tauri::RunEvent::ExitRequested { api, .. } if run_recovery.is_recreating() => {
+            api.prevent_exit();
+        }
+        tauri::RunEvent::Exit if !run_recovery.has_fallback_child() => {
+            finish_desktop_shutdown(&shutdown_on_exit);
+        }
+        _ => {}
+    });
+    if let Some(child) = recovery_ctx.take_fallback_child() {
+        web_shell::wait_browser_or_ctrl_c(child);
+    }
+    finish_desktop_shutdown(&shutdown_slot);
+    if exit_code != 0 {
+        return Err(format!("主窗口已退出，退出码为 {exit_code}。"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod startup_tests;

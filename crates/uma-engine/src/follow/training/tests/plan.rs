@@ -1,0 +1,190 @@
+use super::*;
+use crate::follow::advice::FollowSwap;
+
+/// In the window the page says whether the pair on screen is the advised one.
+#[test]
+fn the_consultation_window_names_the_next_tap_of_the_advised_swap() {
+    use UafSportColor::{Blue, Red, Yellow};
+    let advice = FollowAdvice {
+        slot: Some(4), swaps: vec![FollowSwap { from: Blue, to: Red }], ..FollowAdvice::new(FollowKind::Consult)
+    };
+    let plan = || SwapPlan { advice: advice.clone(), begun: false, board: [Blue, Yellow, Red, Blue, Red].map(Some) };
+    let follow = FollowTraining { plan: Some(plan()), ..Default::default() };
+    let step = |after: [UafSportColor; 5], confirm| {
+        let mut controls = ObservedControls::default();
+        controls.uaf.consultation = Some(uma_vision::UafConsultationObservation {
+            modal_visible: true, is_confirm_submodal: confirm, after_board: after.map(Some), ..Default::default()
+        });
+        let mut status = FollowStatus::default();
+        follow.consultation(&controls, &mut status);
+        (status.advice.unwrap().kind, status.next.unwrap().code)
+    };
+    let (right, wrong) = ([Red, Yellow, Red, Red, Red], [Yellow, Yellow, Red, Yellow, Red]);
+    assert_eq!(step(wrong, false), (FollowKind::Consult, "select_swap".into()));
+    assert_eq!(step(right, false), (FollowKind::Consult, "confirm_swap".into()));
+    assert_eq!(step(right, true), (FollowKind::Consult, "confirm_swap".into()));
+    assert_eq!(step(wrong, true), (FollowKind::Consult, "cancel_swap".into()));
+}
+
+#[test]
+fn a_turn_that_belongs_to_a_race_needs_no_training_and_keeps_its_owner_on_every_page() {
+    let cfg = AppConfig::default();
+    let mut rt = RuntimeController::from_config(&cfg);
+    let mut follow = FollowTraining::default();
+    let epoch = SourceEpoch(1);
+    let owner = (crate::scenarios::turn_priority::TurnOwner::GoalRace, "goal_race");
+    let game = capture(&mut follow, &mut rt, "test", epoch, SceneId::CultivationLobby, &hud(31));
+    let (status, _) = follow.observe(&rt, &game, SceneId::CultivationLobby, &hud(31), &cfg, None, Some(owner));
+    let game = capture(&mut follow, &mut rt, "test", epoch, SceneId::Training, &tile(31, 0));
+    let (training, _) = follow.observe(&rt, &game, SceneId::Training, &tile(31, 0), &cfg, None, None);
+    for status in [status, training] {
+        let advice = status.advice.unwrap();
+        assert_eq!((status.phase, status.turn, advice.kind), (FollowPhase::Ready, Some(31), FollowKind::Race));
+        assert!(status.missing.is_empty() && follow.race_day());
+    }
+    let game = capture(&mut follow, &mut rt, "test", epoch, SceneId::CultivationLobby, &hud(32));
+    let (next, _) = follow.observe(&rt, &game, SceneId::CultivationLobby, &hud(32), &cfg, None, None);
+    assert_eq!((next.phase, next.advice), (FollowPhase::Collecting, None));
+}
+
+struct Board { follow: FollowTraining, rt: RuntimeController }
+
+impl Board {
+    /// The page is shown once. Returns the trainings that are known afterwards.
+    fn see(&mut self, controls: &ObservedControls) -> u8 {
+        capture(&mut self.follow, &mut self.rt, "test", SourceEpoch(1), SceneId::Training, controls);
+        self.rt.vision_tracker.bundle.as_ref().unwrap().swept_mask
+    }
+
+    fn gains(&self, slot: usize) -> [Option<u16>; 5] {
+        self.rt.vision_tracker.bundle.as_ref().unwrap().tiles[slot].as_ref().unwrap().stat_gains
+    }
+}
+
+fn board() -> Board {
+    Board { follow: FollowTraining::default(), rt: RuntimeController::from_config(&AppConfig::default()) }
+}
+
+/// 25 Dec, turn 9: the count 1 was read as 0 for one picture, and four trainings were forgotten.
+#[test]
+fn a_lower_count_over_the_same_cards_is_no_consultation() {
+    let mut board = board();
+    board.see(&tile(9, 0));
+    assert_eq!(board.see(&tile(9, 1)), 0b11);
+    let mut misread = tile(9, 2);
+    misread.uaf.training.as_mut().unwrap().consultations_remaining = Some(0);
+    assert_eq!(board.see(&misread), 0b111);
+    assert_eq!(board.see(&tile(9, 3)), 0b1111);
+    assert_eq!(board.rt.vision_tracker.uaf.history.consultations_remaining, Some(3));
+    assert_eq!(board.rt.vision_tracker.uaf.history.consulted_steps_this_turn, 0);
+    // A consultation changes a card with the count.
+    let mut swapped = tile(9, 3);
+    let page = swapped.uaf.training.as_mut().unwrap();
+    (page.consultations_remaining, page.training_colors[0]) = (Some(2), Some(UafSportColor::Blue));
+    assert_eq!(board.see(&swapped), 0b1000);
+    assert_eq!(board.rt.vision_tracker.uaf.history.consultations_remaining, Some(2));
+    assert_eq!(board.rt.vision_tracker.uaf.history.consulted_steps_this_turn, 1);
+}
+
+/// R8.3 was trained to make a swap and its training as one choice.
+#[test]
+fn the_training_chosen_with_a_swap_stays_advised_only_on_the_expected_board() {
+    use UafSportColor::{Blue, Red, Yellow};
+    let start = |swaps: Vec<FollowSwap>, before: [UafSportColor; 5]| {
+        let advice = FollowAdvice { slot: Some(4), swaps, ..FollowAdvice::new(FollowKind::Consult) }
+            .because("stat_gain", Some(30.)).because("linked", Some(5.));
+        let mut board = board();
+        let mut first = tile(9, 0);
+        first.uaf.training.as_mut().unwrap().training_colors = before.map(Some);
+        board.see(&first);
+        board.follow.plan = Some(SwapPlan { advice, begun: false, board: before.map(Some) });
+        board
+    };
+    let advised = |board: &mut Board, count, colors: [UafSportColor; 5]| {
+        let mut page = tile(9, 0);
+        let t = page.uaf.training.as_mut().unwrap();
+        (t.consultations_remaining, t.training_colors) = (Some(count), colors.map(Some));
+        let game = capture(&mut board.follow, &mut board.rt, "test", SourceEpoch(1), SceneId::Training, &page);
+        let (status, _) = board.follow.observe(&board.rt, &game, SceneId::Training, &page, &AppConfig::default(), None, None);
+        status.advice.map(|a| (a.kind, a.slot, a.swaps.len(), a.reasons.into_iter().map(|r| r.code).collect::<Vec<_>>()))
+    };
+    let kept = |kind, swaps, reasons: &[&str]| Some((kind, Some(4), swaps, reasons.iter().map(|r| (*r).to_owned()).collect()));
+    let red_to_blue = || FollowSwap { from: Red, to: Blue };
+
+    let mut one = start(vec![red_to_blue()], [Red; 5]);
+    let done = kept(FollowKind::Train, 0, &["linked", "chosen_with_swap"]);
+    assert_eq!(advised(&mut one, 2, [Blue; 5]), done);
+    assert_eq!(advised(&mut one, 2, [Blue; 5]), done);
+    // Another swap by the player is not part of it.
+    assert_eq!(advised(&mut one, 1, [Yellow; 5]), None);
+
+    let mut other = start(vec![red_to_blue()], [Red; 5]);
+    assert_eq!(advised(&mut other, 2, [Blue, Blue, Yellow, Blue, Blue]), None);
+
+    let before = [Red, Yellow, Red, Yellow, Blue];
+    let mut two = start(vec![red_to_blue(), FollowSwap { from: Yellow, to: Blue }], before);
+    assert_eq!(advised(&mut two, 2, [Blue, Yellow, Blue, Yellow, Blue]).map(|a| (a.0, a.2)), Some((FollowKind::Consult, 1)));
+    assert_eq!(advised(&mut two, 1, [Blue; 5]).map(|a| (a.0, a.2)), Some((FollowKind::Train, 0)));
+}
+
+/// 25 Dec, turn 22: one number flickered, and every change started the search again.
+#[test]
+fn two_equal_readings_hold_until_another_training_is_shown() {
+    let mut board = board();
+    let mut other = tile(9, 1);
+    other.selected_tile_detail.as_mut().unwrap().stat_gains[4] = Some(9);
+    for page in [&other, &tile(9, 1), &tile(9, 1), &other, &other] { board.see(page); }
+    assert_eq!(board.gains(1), [Some(4); 5]);
+    board.see(&tile(9, 2));
+    board.see(&other);
+    assert_eq!(board.gains(1)[4], Some(9));
+}
+
+/// 26 December, turns 7, 20, 33, 38, 42, 43, 67 and 73: a bond or a hint mark was read
+/// differently, and the advice was gone while the player tapped it.
+#[test]
+fn the_advice_stays_until_the_search_has_judged_the_new_reading() {
+    let solver = Arc::new(UafSolver::default());
+    let asked = |skill_pt, left, decision: Result<UafAction, &str>| {
+        let mut input = UafTurnInput { skill_pt: Some(skill_pt), ..Default::default() };
+        (input.state.training_colors, input.state.consultations_remaining) = ([Some(UafSportColor::Red); 5], Some(left));
+        Cached { input, objective_hash: String::new(), solver: Arc::clone(&solver), decision: decision.map(|action| UafDecision {
+            source: uma_brain::UafDecisionSource::Search { revision: "test".into(), rollouts: 1 }, action,
+            value_mean: 0., value_stdev: 0., value: 0., elapsed_ms: 1., top_candidates: Vec::new(),
+        }).map_err(str::to_owned) }
+    };
+    let mut follow = FollowTraining::default();
+    let shown = |follow: &FollowTraining| follow.cached.as_ref().map(|c| c.decision.as_ref().map(|d| d.action).map_err(String::as_str).unwrap());
+    let pending = Err(uma_brain::UAF_SEARCH_PENDING);
+    assert!(!follow.answered(asked(100, 3, pending)) && follow.cached.is_none());
+    assert!(follow.answered(asked(100, 3, Ok(UafAction::Rest))));
+    for reason in [uma_brain::UAF_SEARCH_PENDING, "uaf_search_no_answer", "uaf_search_timeout"] {
+        assert!(!follow.answered(asked(101, 3, Err(reason))));
+        assert_eq!(shown(&follow), Some(UafAction::Rest), "{reason}");
+    }
+    assert!(follow.answered(asked(101, 3, Ok(UafAction::Outing))));
+    assert_eq!(shown(&follow), Some(UafAction::Outing));
+    // Other cards make the old choice worthless.
+    assert!(!follow.answered(asked(101, 2, pending)) && follow.cached.is_none());
+    // A program that is broken, or refuses the board, would only say so again.
+    for reason in ["uaf_search_exited", "uaf_search_start: missing", "uaf_search_invalid: stats/caps"] {
+        assert!(follow.answered(asked(101, 2, Err(reason))));
+        assert_eq!(follow.cached.as_ref().unwrap().decision.as_ref().err().map(String::as_str), Some(reason));
+    }
+}
+
+/// One lobby picture was taken for illness. The next one shows that nothing is due.
+#[test]
+fn every_lobby_picture_says_anew_who_owns_the_turn() {
+    let cfg = AppConfig::default();
+    let mut board = board();
+    let mut show = |scene, controls: &ObservedControls, owner| {
+        let game = capture(&mut board.follow, &mut board.rt, "test", SourceEpoch(1), scene, controls);
+        board.follow.observe(&board.rt, &game, scene, controls, &cfg, None, owner).0.advice.map(|advice| advice.kind)
+    };
+    let ill = Some((crate::scenarios::turn_priority::TurnOwner::Infirmary, "illness"));
+    assert_eq!(show(SceneId::CultivationLobby, &hud(31), ill), Some(FollowKind::Infirmary));
+    assert_eq!(show(SceneId::Training, &tile(31, 0), None), Some(FollowKind::Infirmary));
+    assert_eq!(show(SceneId::CultivationLobby, &hud(31), None), None);
+    assert_eq!(show(SceneId::Training, &tile(31, 0), None), None);
+}

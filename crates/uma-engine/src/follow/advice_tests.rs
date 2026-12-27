@@ -1,0 +1,96 @@
+use super::*;
+use uma_brain::{UafCandidate, UafDecisionSource};
+
+fn decision(action: UafAction, points: &[(UafAction, Option<f64>)]) -> UafDecision {
+    UafDecision {
+        source: UafDecisionSource::Search { revision: "test".into(), rollouts: 1 },
+        action, value_mean: 0., value_stdev: 0., value: 0., elapsed_ms: 1.,
+        top_candidates: points.iter().map(|&(action, behind)| UafCandidate { action, policy_prob: 0., score: 0., behind }).collect(),
+    }
+}
+
+fn train(slot: u8, consultation: UafConsultationKind) -> UafAction {
+    UafAction::Train { slot, consultation }
+}
+
+#[test]
+fn a_training_with_and_without_its_swap_is_one_line_and_the_chosen_one_comes_first() {
+    use UafConsultationKind::{None as Plain, RedToBlue};
+    let mut input = UafTurnInput::default();
+    input.state.training_colors = [UafSportColor::Red, UafSportColor::Blue, UafSportColor::Red, UafSportColor::Yellow, UafSportColor::Blue].map(Some);
+    input.state.consultations_remaining = Some(2);
+    let advice = FollowAdvice::of_decision(&decision(train(0, RedToBlue), &[
+        (train(1, Plain), None), (train(3, Plain), Some(90.)), (UafAction::Rest, Some(4.)), (train(0, Plain), Some(70.)), (train(0, RedToBlue), Some(0.)),
+    ]), &input);
+    let swap = FollowSwap { from: UafSportColor::Red, to: UafSportColor::Blue };
+    assert_eq!((advice.kind, advice.slot, &advice.swaps[..]), (FollowKind::Consult, Some(0), &[swap][..]));
+    let lines: Vec<_> = advice.options.iter().map(|o| (o.kind, o.slot, o.behind, o.chosen)).collect();
+    assert_eq!(lines, [
+        (FollowKind::Consult, Some(0), Some(0.), true), (FollowKind::Rest, None, Some(4.), false),
+        (FollowKind::Train, Some(3), Some(90.), false), (FollowKind::Train, Some(1), None, false),
+    ]);
+    // Red joins the two blue ones.
+    assert!(advice.reasons.contains(&reason("linked", Some(4.))));
+    assert!(advice.reasons.contains(&reason("consultations_left", Some(2.))));
+}
+
+#[test]
+fn the_next_step_is_one_page_and_never_a_second_tap_on_the_selected_training() {
+    let missing = |codes: &[(&str, Option<usize>)]| FollowStatus {
+        missing: codes.iter().map(|&(code, slot)| FollowMissing::new(code, slot, true)).collect(), ..Default::default()
+    };
+    let showing = |color_totals, scene, selected: Option<i32>, status: &FollowStatus| {
+        let mut controls = ObservedControls { selected_training: selected, ..Default::default() };
+        controls.uaf.lobby = Some(uma_vision::UafLobbyObservation { color_totals, ..Default::default() });
+        next_step(scene, &controls, status).map(|step| (step.code, step.slot))
+    };
+    let on = |scene, selected, status: &FollowStatus| showing([Some(158), Some(175), Some(101)], scene, selected, status);
+    let named = |code: &str, slot| Some((code.to_owned(), slot));
+    let two = missing(&[("training_slot", Some(1)), ("training_gain", Some(3))]);
+    assert_eq!(on(SceneId::CultivationLobby, None, &two), named("open_training", None));
+    assert_eq!(on(SceneId::Training, Some(0), &two), named("view_training", Some(1)));
+    assert_eq!(on(SceneId::Training, Some(1), &two), named("view_training", Some(3)));
+    assert_eq!(on(SceneId::Training, Some(3), &missing(&[("training_gain", Some(3))])), named("hold", Some(3)));
+    let levels = missing(&[("training_slot", Some(1)), ("sport_level", None)]);
+    assert_eq!(on(SceneId::CultivationLobby, None, &levels), named("open_overview", None));
+    // The totals fade in last, and most often they settle the levels.
+    assert_eq!(showing([None; 3], SceneId::CultivationLobby, None, &levels), named("open_training", None));
+    assert_eq!(on(SceneId::UafSportOverview, None, &levels), named("hold", None));
+    assert_eq!(on(SceneId::UafSportOverview, None, &two), named("close_page", None));
+    assert_eq!(on(SceneId::Training, Some(1), &missing(&[("sport_level", None)])), named("back_to_lobby", None));
+    let count = missing(&[("consultation_count", None)]);
+    assert_eq!((on(SceneId::Training, Some(1), &count), on(SceneId::CultivationLobby, None, &count)),
+        (named("hold", Some(1)), named("open_training", None)));
+    // The staff are on none of the trainings this turn. The lobby would send the player back here.
+    let staff = missing(&[("npc_bonds", None)]);
+    assert_eq!((on(SceneId::Training, Some(1), &staff), on(SceneId::CultivationLobby, None, &staff)), (None, None));
+    let seen = missing(&[("npc_bonds", None), ("npc_bonds", Some(2))]);
+    assert_eq!(on(SceneId::Training, Some(1), &seen), named("view_training", Some(2)));
+    assert_eq!(on(SceneId::CultivationLobby, None, &seen), named("open_training", None));
+    // Nothing on any page helps, so the player is not sent around.
+    assert_eq!(on(SceneId::Training, Some(1), &missing(&[("blue_factors", None)])), None);
+}
+
+#[test]
+fn a_start_after_the_first_tournament_asks_for_the_levels_once_and_then_for_nothing() {
+    let at = |turn, scene, codes: &[&str]| {
+        let missing = codes.iter().map(|code| FollowMissing::new(code, None, true)).collect();
+        let status = FollowStatus { turn: Some(turn), missing, ..Default::default() };
+        next_step(scene, &ObservedControls::default(), &status).map(|step| step.code)
+    };
+    let (lobby, trainings, overview) = (SceneId::CultivationLobby, SceneId::Training, SceneId::UafSportOverview);
+    let open = ["deck_overview", "training_slot", "sport_level", "tournament_wins"];
+    assert_eq!(at(27, trainings, &open).as_deref(), Some("back_to_lobby"));
+    assert_eq!(at(27, lobby, &open).as_deref(), Some("open_overview"));
+    assert_eq!(at(27, overview, &open).as_deref(), Some("hold"));
+    let lost = ["deck_overview", "training_slot", "sport_level", "tournament_wins_lost"];
+    assert_eq!((at(27, lobby, &lost), at(27, trainings, &lost)), (None, None));
+    assert_eq!(at(27, overview, &lost).as_deref(), Some("close_page"));
+    let changed = ["career_changed"];
+    assert_eq!(at(27, lobby, &changed).as_deref(), Some("open_formation"));
+    assert_eq!(at(27, trainings, &changed).as_deref(), Some("back_to_lobby"));
+    // The stat caps show the blue factors until the first inheritance.
+    let blue = ["deck_overview", "blue_factors"];
+    assert_eq!(at(30, lobby, &blue).as_deref(), Some("open_formation"));
+    assert_eq!(at(31, lobby, &blue), None);
+}

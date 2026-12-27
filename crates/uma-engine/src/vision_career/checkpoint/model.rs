@@ -1,0 +1,291 @@
+//! Versioned passive evidence. Never serialize runtime IDs, executable actions,
+//! solver requests, live vectors or a training sweep.
+use super::super::{VisionCareerTracker, alarm::RaceUsage};
+use crate::vision_aptitudes::AptitudeTracker;
+use crate::{ObservedControls, VerifiedDeck};
+use serde::{Deserialize, Serialize};
+use uma_core::{AptitudeProvenance, ObservedFullAptitudes, ScenarioKind, SceneId, SnapshotIdentity};
+use uma_vision::ObservedDeckSlot;
+
+const VERSION: u8 = 1;
+
+/// These observations require a fresh committed identity before they can be used.
+pub(crate) struct Restored {
+    pub(crate) grades: Option<Grades>,
+    pub(crate) uaf_finish: Option<crate::vision_uaf_state::UafRaceResult>,
+    pub(crate) entered_race: Option<EnteredRace>,
+}
+
+/// Catalog number and printed grade of the race this turn belongs to.
+type EnteredRace = (u32, Option<uma_vision::ObservedRaceGrade>);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct DeckSlot {
+    slot: usize,
+    card_id: Option<u32>,
+    limit_break: Option<u8>,
+}
+
+impl DeckSlot {
+    fn observed(self) -> ObservedDeckSlot {
+        ObservedDeckSlot {
+            slot: self.slot,
+            card_id: self.card_id,
+            limit_break: self.limit_break,
+            live_vector: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Grades {
+    turn: u16,
+    provenance: AptitudeProvenance,
+    grades: ObservedFullAptitudes,
+}
+
+impl Grades {
+    fn valid(&self, turn: u16) -> bool {
+        self.turn <= turn
+            && matches!(
+                self.provenance,
+                AptitudeProvenance::VisualPrepConfirm | AptitudeProvenance::VisualStatusPanel
+            )
+            && self.grades != ObservedFullAptitudes::default()
+            && self
+                .grades
+                .surface
+                .iter()
+                .chain(&self.grades.distance)
+                .chain(&self.grades.strategy)
+                .flatten()
+                .all(|&g| g <= 7)
+    }
+
+    pub(crate) fn rebind(
+        self,
+        tracker: &mut AptitudeTracker,
+        id: &SnapshotIdentity,
+        trainee: Option<i32>,
+    ) {
+        tracker.record_visual(
+            id,
+            self.turn,
+            trainee.map(|v| v as u32),
+            self.provenance,
+            self.grades,
+        );
+    }
+}
+
+/// Other releases add and drop fields. `valid` rejects a file without the essentials.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct VisionCareerCheckpoint {
+    version: u8,
+    scenario: ScenarioKind,
+    pub instance_id: String,
+    pub uma_id: Option<i32>,
+    deck_slots: [Option<DeckSlot>; 6],
+    pub last_turn: u16,
+    started_from_turn1: bool,
+    prep_seen: bool,
+    alarm_run_verified: bool,
+    alarm_race_verified: bool,
+    alarms_used_in_run: u8,
+    free_alarms_in_run: u8,
+    alarm_race: Option<RaceUsage>,
+    alarm_declined_turn: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entered_race: Option<EnteredRace>,
+    skill_visit_turn: Option<u16>,
+    card_bonds: [Option<u8>; 8],
+    permanent_levels: [Option<u8>; 5],
+    max_vital: Option<u16>,
+    is_qie_zhe: Option<bool>,
+    zhong_ma_blue: Option<[i32; 5]>,
+    hud_stats: [Option<u16>; 5],
+    uaf_history: crate::vision_uaf_state::VisionUafHistory,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) uaf_finish: Option<crate::vision_uaf_state::UafRaceResult>,
+    aptitudes: Option<Grades>,
+}
+
+impl VisionCareerCheckpoint {
+    fn complete_deck(&self) -> Option<VerifiedDeck> {
+        let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] = self.deck_slots else {
+            return None;
+        };
+        VerifiedDeck::from_slots(&[a, b, c, d, e, f].map(DeckSlot::observed))
+    }
+
+    pub(super) fn capture(
+        v: &VisionCareerTracker,
+        game: &crate::CommittedSnapshot,
+        aptitudes: &AptitudeTracker,
+        race: &crate::vision_race::VisionRaceController,
+    ) -> Self {
+        let identity = &game.identity;
+        let deck_slots = v.deck_slots.each_ref().map(|slot| {
+            slot.as_ref().map(|s| DeckSlot {
+                slot: s.slot,
+                card_id: s.card_id,
+                limit_break: s.limit_break,
+            })
+        });
+        let same_bundle = v.bundle.as_ref().filter(|b| b.turn == v.last_turn);
+        let validity = game.validity.filter(|_| game.turn == v.last_turn);
+        let hud_stats = std::array::from_fn(|i| {
+            same_bundle.and_then(|b| b.stats[i]).or_else(|| {
+                validity
+                    .is_some_and(|val| val.five_status[i])
+                    .then_some(game.five_status[i])
+            })
+        });
+        Self {
+            version: VERSION,
+            scenario: game.scenario,
+            instance_id: identity.instance_id.clone(),
+            uma_id: v.uma_id,
+            deck_slots,
+            last_turn: v.last_turn,
+            started_from_turn1: v.started_from_turn1,
+            prep_seen: v.prep_seen,
+            alarm_run_verified: v.alarm_run_verified,
+            alarm_race_verified: v.alarm_race_verified,
+            alarms_used_in_run: v.alarms_used_in_run,
+            free_alarms_in_run: v.free_alarms_in_run,
+            alarm_race: v.alarm_race.filter(|race| race.turn == v.last_turn),
+            alarm_declined_turn: v.alarm_declined_turn.filter(|&turn| turn == v.last_turn),
+            entered_race: race.active_entered_race(game).filter(|_| game.turn == v.last_turn),
+            skill_visit_turn: v.skill_visit_turn,
+            card_bonds: v.card_bonds,
+            permanent_levels: v.permanent_levels,
+            max_vital: v.max_vital,
+            is_qie_zhe: v.is_qie_zhe,
+            zhong_ma_blue: v.zhong_ma_blue,
+            hud_stats,
+            uaf_finish: race.pending_uaf_finish(game),
+            uaf_history: v.uaf.history.checkpoint(v.last_turn),
+            aptitudes: aptitudes
+                .current()
+                .filter(|r| {
+                    !r.stale && r.epoch == identity.source_epoch && r.run_id == identity.run_id
+                })
+                .map(|r| Grades {
+                    turn: r.turn,
+                    provenance: r.provenance,
+                    grades: r.grades,
+                }),
+        }
+    }
+
+    pub(super) fn valid(&self) -> bool {
+        self.version == VERSION
+            && self.scenario == ScenarioKind::Uaf
+            && (1..=ScenarioKind::Uaf.max_turn()).contains(&self.last_turn)
+            && self.hud_stats.iter().any(Option::is_some)
+            && self.uma_id.is_none_or(|id| id > 0)
+            && (self.uma_id.is_some() || self.complete_deck().is_some())
+            && self.deck_slots.iter().enumerate().all(|(i, slot)| {
+                slot.is_none_or(|s| {
+                    s.slot == i
+                        && s.limit_break.is_none_or(|lb| lb <= 4)
+                        && s.card_id.is_none_or(|id| (1..=999_999).contains(&id))
+                })
+            })
+            && self.card_bonds.iter().flatten().all(|&b| b <= 100)
+            && self
+                .permanent_levels
+                .iter()
+                .flatten()
+                .all(|l| (1..=5).contains(l))
+            && self.max_vital.is_none_or(|v| (1..=150).contains(&v))
+            && self.alarm_race.is_none_or(|r| r.turn == self.last_turn)
+            && self.alarm_declined_turn.is_none_or(|t| t == self.last_turn)
+            && self.skill_visit_turn.is_none_or(|t| t <= self.last_turn)
+            && self.aptitudes.is_none_or(|g| g.valid(self.last_turn))
+            && self.uaf_finish.is_none_or(|result| {
+                result.turn == self.last_turn && (1..=18).contains(&result.rank)
+            })
+            && self.uaf_history.valid_checkpoint(self.last_turn)
+    }
+
+    /// Whether the live stats can follow from the saved ones. An event can take a little away.
+    /// `None` = no stat can be read yet.
+    pub(super) fn matches_hud(&self, hud: &uma_vision::VisionTurnObservation) -> Option<bool> {
+        self.hud_stats.iter().zip(hud.five_status)
+            .filter_map(|(saved, live)| Some(live?.saturating_add(50) >= (*saved)?))
+            .reduce(|a, b| a && b)
+    }
+
+    /// The same record after the player got the chance to choose otherwise.
+    pub(super) fn without_choice(&self) -> Option<Self> {
+        let mut next = self.clone();
+        next.uaf_history.pending_action.take_if(|a| !a.kind.is_committed())?;
+        Some(next)
+    }
+
+    /// Everything a running program would still know in this turn, or in a later one.
+    pub(super) fn apply(
+        &self, tracker: &mut VisionCareerTracker, turn: u16, scene: SceneId, controls: &ObservedControls,
+    ) -> Restored {
+        tracker.uma_id = self.uma_id;
+        tracker.deck_slots = self.deck_slots.map(|s| s.map(DeckSlot::observed));
+        tracker.prep_seen = self.prep_seen;
+        tracker.started_from_turn1 = self.started_from_turn1;
+        tracker.zhong_ma_blue = self.zhong_ma_blue;
+        tracker.alarms_used_in_run = self.alarms_used_in_run;
+        tracker.free_alarms_in_run = self.free_alarms_in_run;
+        tracker.skill_visit_turn = self.skill_visit_turn;
+        tracker.card_bonds = self.card_bonds;
+        tracker.permanent_levels = self.permanent_levels;
+        tracker.max_vital = self.max_vital;
+        tracker.is_qie_zhe = self.is_qie_zhe;
+        let exact = self.last_turn == turn;
+        if turn > self.last_turn + 1 {
+            // Another career can have come this far by now. The formation page and the sport
+            // levels tell.
+            tracker.uaf.career_doubted = true;
+            tracker.uaf.levels_before_gap = (!self.uaf_history.level_drift_dirty).then_some(self.uaf_history.sport_levels);
+        }
+        tracker.uaf.history = self.uaf_history.clone();
+        let history = &mut tracker.uaf.history;
+        if exact {
+            tracker.alarm_race = self.alarm_race;
+            tracker.alarm_declined_turn = self.alarm_declined_turn;
+            // The turn is open again, so the choice was not made. The ledger decides about a training.
+            if matches!(scene, SceneId::CultivationLobby | SceneId::Training) {
+                history.pending_action.take_if(|a| !a.kind.is_committed());
+            }
+        } else {
+            if let Some(result) = self.uaf_finish {
+                use crate::vision_uaf_state::{PendingUafAction, PendingUafActionKind};
+                history.record_race(result);
+                // Files from before the action was kept.
+                history.pending_action.get_or_insert(PendingUafAction {
+                    turn1: result.turn,
+                    kind: PendingUafActionKind::ObservedRace,
+                });
+            }
+            // Nobody saw whether the game took the action. A finish was seen.
+            let doubted = history.pending_action.as_ref()
+                .is_some_and(|a| a.kind != crate::vision_uaf_state::PendingUafActionKind::ObservedRace && turn == a.turn1 + 1)
+                .then(|| Box::new(crate::vision_uaf_state::VisionUafHistory {
+                    pending_action: None, ..history.clone()
+                }));
+            crate::vision_career_uaf::advance_uaf_turn(tracker, self.last_turn, turn, controls);
+            // An outing with an unread name keeps its own second reading.
+            if tracker.uaf.before_restored_action.is_none() {
+                tracker.uaf.before_restored_action = doubted;
+            }
+        }
+        tracker.alarm_run_verified = exact && self.alarm_run_verified;
+        tracker.alarm_race_verified = exact && self.alarm_race_verified;
+        Restored {
+            grades: self.aptitudes,
+            uaf_finish: self.uaf_finish.filter(|_| exact),
+            entered_race: self.entered_race.filter(|_| exact),
+        }
+    }
+}

@@ -1,0 +1,602 @@
+@import "tailwindcss";
+
+/* Two color themes: cream-cherry (light) and velvet-coral (dark). No full-screen blur: it is slow on integrated GPUs. */
+
+:root,
+html[data-theme="cream-cherry"] {
+  color-scheme: light;
+  --cs-bg: #fdf7f9;
+  --cs-rail: #faf0f4;
+  --cs-topbar: #fffcfd;
+  --cs-surface: #ffffff;
+  --cs-inset: #faf1f4;
+  --cs-inset-hover: #f3e4ea;
+  --cs-border: #f1dae2;
+  --cs-border-strong: #e4beca;
+  --cs-ink: #1d1521;
+  --cs-ink-muted: #5c4e62;
+  --cs-ink-soft: #8a7a91;
+
+  --cs-primary: #f23d63;
+  --cs-primary-deep: #d9264e;
+  --cs-primary-soft: rgba(242, 61, 99, 0.1);
+  --cs-primary-border: rgba(217, 38, 78, 0.28);
+  --cs-primary-text: #c21f44;
+  --cs-primary-glow:
+    0 9px 22px -8px rgba(217, 38, 78, 0.42),
+    0 1px 0 rgba(255, 255, 255, 0.28) inset;
+
+  --cs-gold: #e5a424;
+  --cs-gold-soft: rgba(229, 164, 36, 0.13);
+  --cs-gold-border: rgba(196, 134, 14, 0.34);
+  --cs-gold-text: #8f5d06;
+
+  --cs-mint: #1ab486;
+  --cs-mint-soft: rgba(26, 180, 134, 0.12);
+  --cs-mint-border: rgba(17, 146, 108, 0.32);
+  --cs-mint-text: #0d7354;
+  --cs-sky: #3378f6;
+  --cs-sky-soft: rgba(51, 120, 246, 0.11);
+  --cs-sky-border: rgba(51, 120, 246, 0.3);
+  --cs-sky-text: #1c53c2;
+
+  --cs-danger: #dc2648;
+  --cs-danger-soft: rgba(220, 38, 72, 0.1);
+  --cs-danger-border: rgba(220, 38, 72, 0.34);
+  --cs-danger-text: #ae1736;
+
+  --cs-uaf-red: #f23d63;
+  --cs-uaf-blue: #3378f6;
+  --cs-uaf-yellow: #e5a424;
+
+  /* Shadows and accents */
+  --cs-surface-elevated: #fff8fa;
+  --cs-shadow-sm: 0 2px 8px -3px rgba(29, 21, 33, 0.06);
+  --cs-shadow:
+    0 10px 26px -14px rgba(182, 46, 78, 0.14),
+    0 2px 6px -2px rgba(29, 21, 33, 0.04);
+
+  --cs-hero-gradient: linear-gradient(
+    135deg,
+    rgba(242, 61, 99, 0.065) 0%,
+    rgba(255, 255, 255, 0) 46%,
+    rgba(229, 164, 36, 0.055) 100%
+  );
+  --cs-silk-bar: linear-gradient(
+    90deg,
+    #f23d63 0%,
+    #ff7d9b 40%,
+    #e5a424 76%,
+    #1ab486 100%
+  );
+
+  --cs-ambient:
+    radial-gradient(920px 380px at 12% -8%, rgba(242, 61, 99, 0.08), transparent 62%),
+    radial-gradient(760px 340px at 90% -10%, rgba(229, 164, 36, 0.075), transparent 60%),
+    radial-gradient(660px 310px at 54% 110%, rgba(26, 180, 134, 0.06), transparent 64%);
+
+  /* Stat rank badges. StatRankSeal builds these names from the tier. */
+  --cs-rank-prism-bg: linear-gradient(135deg, rgba(168, 85, 247, 0.16) 0%, rgba(242, 61, 99, 0.16) 52%, rgba(229, 164, 36, 0.18) 100%);
+  --cs-rank-prism-border: rgba(168, 85, 247, 0.42);
+  --cs-rank-prism-text: #7c2ae8;
+  --cs-rank-over-bg: linear-gradient(135deg, rgba(242, 61, 99, 0.15) 0%, rgba(229, 164, 36, 0.18) 100%);
+  --cs-rank-over-border: rgba(217, 38, 78, 0.4);
+  --cs-rank-over-text: #b81d42;
+  --cs-rank-s-bg: linear-gradient(135deg, rgba(229, 164, 36, 0.2) 0%, rgba(255, 221, 128, 0.24) 100%);
+  --cs-rank-s-border: rgba(196, 134, 14, 0.44);
+  --cs-rank-s-text: #8a5600;
+  --cs-rank-a-bg: rgba(242, 61, 99, 0.13);
+  --cs-rank-a-border: rgba(217, 38, 78, 0.34);
+  --cs-rank-a-text: #c21f44;
+  --cs-rank-b-bg: rgba(236, 72, 153, 0.12);
+  --cs-rank-b-border: rgba(219, 39, 119, 0.32);
+  --cs-rank-b-text: #b41862;
+  --cs-rank-c-bg: rgba(26, 180, 134, 0.13);
+  --cs-rank-c-border: rgba(17, 146, 108, 0.34);
+  --cs-rank-c-text: #0c6f51;
+  --cs-rank-d-bg: rgba(51, 120, 246, 0.12);
+  --cs-rank-d-border: rgba(51, 120, 246, 0.32);
+  --cs-rank-d-text: #1c53c2;
+  --cs-rank-low-bg: rgba(138, 122, 145, 0.12);
+  --cs-rank-low-border: rgba(138, 122, 145, 0.3);
+  --cs-rank-low-text: #5c4e62;
+}
+
+html[data-theme="velvet-coral"] {
+  color-scheme: dark;
+  --cs-bg: #130f17;
+  --cs-rail: #100c14;
+  --cs-topbar: #18131d;
+  --cs-surface: #1e1824;
+  --cs-inset: #17121c;
+  --cs-inset-hover: #2d2536;
+  --cs-border: rgba(255, 206, 220, 0.1);
+  --cs-border-strong: rgba(255, 206, 220, 0.22);
+  --cs-ink: #fff7fa;
+  --cs-ink-muted: #cabac6;
+  --cs-ink-soft: #907e8d;
+
+  --cs-primary: #ff5c7e;
+  --cs-primary-deep: #e53e64;
+  --cs-primary-soft: rgba(255, 92, 126, 0.15);
+  --cs-primary-border: rgba(255, 92, 126, 0.36);
+  --cs-primary-text: #ff9cb0;
+  --cs-primary-glow:
+    0 9px 24px -8px rgba(255, 92, 126, 0.5),
+    0 1px 0 rgba(255, 232, 240, 0.22) inset;
+
+  --cs-gold: #f5c451;
+  --cs-gold-soft: rgba(245, 196, 81, 0.15);
+  --cs-gold-border: rgba(245, 196, 81, 0.36);
+  --cs-gold-text: #fcd97e;
+
+  --cs-mint: #32d6a4;
+  --cs-mint-soft: rgba(50, 214, 164, 0.14);
+  --cs-mint-border: rgba(50, 214, 164, 0.34);
+  --cs-mint-text: #72ebc6;
+  --cs-sky: #5ea3ff;
+  --cs-sky-soft: rgba(94, 163, 255, 0.15);
+  --cs-sky-border: rgba(94, 163, 255, 0.34);
+  --cs-sky-text: #a5ccff;
+
+  --cs-danger: #ff4d6d;
+  --cs-danger-soft: rgba(255, 77, 109, 0.16);
+  --cs-danger-border: rgba(255, 77, 109, 0.4);
+  --cs-danger-text: #ffa3b4;
+
+  --cs-uaf-red: #ff5c7e;
+  --cs-uaf-blue: #5ea3ff;
+  --cs-uaf-yellow: #f5c451;
+  --cs-surface-elevated: #261f2e;
+  --cs-shadow-sm: 0 2px 10px -4px rgba(0, 0, 0, 0.52);
+  --cs-shadow:
+    0 14px 32px -16px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 224, 234, 0.06);
+
+  --cs-hero-gradient: linear-gradient(
+    135deg,
+    rgba(255, 92, 126, 0.11) 0%,
+    rgba(30, 24, 36, 0) 50%,
+    rgba(245, 196, 81, 0.07) 100%
+  );
+  --cs-silk-bar: linear-gradient(
+    90deg,
+    #ff5c7e 0%,
+    #ff9cb0 40%,
+    #f5c451 76%,
+    #32d6a4 100%
+  );
+
+  --cs-ambient:
+    radial-gradient(940px 400px at 12% -8%, rgba(255, 92, 126, 0.12), transparent 62%),
+    radial-gradient(760px 340px at 90% -10%, rgba(245, 196, 81, 0.085), transparent 60%),
+    radial-gradient(660px 310px at 54% 110%, rgba(50, 214, 164, 0.07), transparent 64%);
+
+  /* Stat rank badges. StatRankSeal builds these names from the tier. */
+  --cs-rank-prism-bg: linear-gradient(135deg, rgba(192, 132, 252, 0.22) 0%, rgba(255, 92, 126, 0.22) 52%, rgba(245, 196, 81, 0.22) 100%);
+  --cs-rank-prism-border: rgba(216, 180, 254, 0.44);
+  --cs-rank-prism-text: #ebd0ff;
+  --cs-rank-over-bg: linear-gradient(135deg, rgba(255, 92, 126, 0.22) 0%, rgba(245, 196, 81, 0.2) 100%);
+  --cs-rank-over-border: rgba(255, 140, 168, 0.44);
+  --cs-rank-over-text: #ffc2d0;
+  --cs-rank-s-bg: linear-gradient(135deg, rgba(245, 196, 81, 0.22) 0%, rgba(252, 217, 126, 0.14) 100%);
+  --cs-rank-s-border: rgba(245, 196, 81, 0.44);
+  --cs-rank-s-text: #fde293;
+  --cs-rank-a-bg: rgba(255, 92, 126, 0.2);
+  --cs-rank-a-border: rgba(255, 92, 126, 0.4);
+  --cs-rank-a-text: #ff9cb0;
+  --cs-rank-b-bg: rgba(244, 114, 182, 0.18);
+  --cs-rank-b-border: rgba(244, 114, 182, 0.38);
+  --cs-rank-b-text: #fbb6da;
+  --cs-rank-c-bg: rgba(50, 214, 164, 0.18);
+  --cs-rank-c-border: rgba(50, 214, 164, 0.38);
+  --cs-rank-c-text: #72ebc6;
+  --cs-rank-d-bg: rgba(94, 163, 255, 0.18);
+  --cs-rank-d-border: rgba(94, 163, 255, 0.38);
+  --cs-rank-d-text: #a5ccff;
+  --cs-rank-low-bg: rgba(202, 186, 198, 0.12);
+  --cs-rank-low-border: rgba(202, 186, 198, 0.24);
+  --cs-rank-low-text: #cabac6;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family:
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei UI",
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  background-color: var(--cs-bg);
+  background-image: var(--cs-ambient);
+  background-attachment: fixed;
+  color: var(--cs-ink);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.2s ease, color 0.18s ease;
+}
+
+::selection {
+  background: var(--cs-primary-soft);
+  color: var(--cs-primary-text);
+}
+
+@keyframes cs-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@layer components {
+.cs-score-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  font-feature-settings: "tnum" 1, "cv05" 1;
+}
+
+/* Tabular numerals */
+.cs-bib-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "ss01" 1;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+/* Surfaces */
+.cs-rail {
+  background-color: var(--cs-rail);
+  border-right: 1px solid var(--cs-border);
+}
+
+/* The desktop window has no system title bar. Its buttons sit in the page header. */
+.cs-window-controls {
+  position: fixed;
+  top: 0;
+  right: 12px;
+  z-index: 60;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cs-window-controls > button {
+  width: 34px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--cs-ink-muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.cs-window-controls > button:hover {
+  background-color: var(--cs-inset-hover);
+  color: var(--cs-ink);
+}
+
+.cs-window-controls > .cs-window-close:hover {
+  background-color: var(--cs-primary);
+  color: #fff;
+}
+
+body:has(.cs-window-controls) {
+  --cs-window-controls-space: 124px;
+}
+
+body:has(.cs-window-controls[data-compact="true"]) {
+  --cs-window-controls-space: 76px;
+}
+
+.cs-topbar {
+  background-color: var(--cs-topbar);
+  border-bottom: 1px solid var(--cs-border);
+}
+
+.cs-card {
+  background-color: var(--cs-surface);
+  border: 1px solid var(--cs-border);
+  border-radius: 18px;
+  box-shadow: var(--cs-shadow);
+  transition: border-color 0.16s ease, box-shadow 0.18s ease, transform 0.16s ease;
+}
+
+/* Highlighted card with a color strip on top */
+.cs-card-hero {
+  position: relative;
+  background-color: var(--cs-surface);
+  background-image: var(--cs-hero-gradient);
+  border: 1px solid var(--cs-primary-border);
+  border-radius: 18px;
+  box-shadow: var(--cs-shadow);
+}
+
+.cs-card-hero::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 17px 17px 0 0;
+  background: var(--cs-silk-bar);
+  pointer-events: none;
+}
+
+.cs-inset {
+  background-color: var(--cs-inset);
+  border: 1px solid var(--cs-border);
+  border-radius: 12px;
+}
+
+.cs-divider {
+  border-color: var(--cs-border);
+}
+
+/* One setting per row, separated by a line */
+.cs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--cs-border);
+  transition: background-color 0.14s ease;
+}
+
+.cs-row:first-child {
+  padding-top: 2px;
+}
+
+.cs-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.cs-nav[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 9px;
+  bottom: 9px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, var(--cs-primary), var(--cs-gold));
+}
+
+/* Diagonal silk pattern behind highlighted strips */
+.cs-silk {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--cs-primary) 4%, transparent) 0 10px,
+    transparent 10px 22px
+  );
+}
+
+/* Progress along a track, with a checkered finish */
+.cs-track {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--cs-mint-soft);
+  border: 1px solid var(--cs-border);
+}
+
+.cs-track::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 14px;
+  background: conic-gradient(var(--cs-border-strong) 25%, transparent 0 50%, var(--cs-border-strong) 0 75%, transparent 0)
+    0 0 / 6px 6px;
+}
+
+/* Phone around the emulator picture */
+.cs-phone {
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  background-color: #18121e;
+  border: 7px solid #18121e;
+  border-radius: 24px;
+  outline: 1.5px solid var(--cs-border-strong);
+  box-shadow: var(--cs-shadow);
+}
+
+/* One half month in the race calendar */
+.cs-day {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 76px;
+  padding: 7px 8px;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid var(--cs-border);
+  background-color: var(--cs-inset);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
+}
+
+.cs-day:not(:disabled) {
+  cursor: pointer;
+}
+
+.cs-day:hover:not(:disabled) {
+  border-color: var(--cs-primary);
+  transform: translateY(-1px);
+}
+
+.cs-day:disabled {
+  opacity: 0.5;
+}
+
+.cs-day[aria-expanded="true"] {
+  border-color: var(--cs-primary);
+  box-shadow: 0 0 0 3px var(--cs-primary-soft);
+}
+
+/* Short fade when content appears */
+.cs-fade-in {
+  animation: cs-fade-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Inputs & Selects */
+.cs-input,
+.cs-select {
+  background-color: var(--cs-inset);
+  border: 1px solid var(--cs-border);
+  border-radius: 10px;
+  color: var(--cs-ink);
+  padding: 6px 11px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.cs-select option {
+  background-color: var(--cs-surface);
+  color: var(--cs-ink);
+}
+
+.cs-input::placeholder {
+  color: var(--cs-ink-soft);
+}
+
+.cs-input:disabled,
+.cs-select:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+
+.cs-input:focus,
+.cs-select:focus {
+  outline: none;
+  border-color: var(--cs-primary);
+  background-color: var(--cs-surface);
+  box-shadow: 0 0 0 3px var(--cs-primary-soft);
+}
+
+/* Buttons */
+.cs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 11px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.1s ease,
+    box-shadow 0.16s ease,
+    filter 0.14s ease,
+    opacity 0.14s ease;
+}
+
+.cs-btn:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.985);
+}
+
+.cs-btn:focus-visible,
+.cs-day:focus-visible {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: 2px;
+}
+
+.cs-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.cs-btn-primary {
+  background: linear-gradient(135deg, var(--cs-primary) 0%, var(--cs-primary-deep) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: var(--cs-primary-glow);
+}
+
+.cs-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.cs-btn-secondary {
+  background-color: var(--cs-surface);
+  border: 1px solid var(--cs-border-strong);
+  color: var(--cs-ink);
+  box-shadow: var(--cs-shadow-sm);
+}
+
+.cs-btn-secondary:hover:not(:disabled) {
+  background-color: var(--cs-inset);
+  border-color: var(--cs-primary-border);
+}
+
+.cs-btn-ghost {
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: var(--cs-ink-muted);
+}
+
+.cs-btn-ghost:hover:not(:disabled) {
+  background-color: var(--cs-inset);
+  color: var(--cs-ink);
+}
+
+.cs-btn-danger {
+  background: var(--cs-danger-soft);
+  border: 1px solid var(--cs-danger-border);
+  color: var(--cs-danger-text);
+}
+
+.cs-btn-danger:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-fade-in {
+    animation: none;
+  }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--cs-border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--cs-ink-soft);
+}

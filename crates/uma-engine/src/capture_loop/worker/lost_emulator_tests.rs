@@ -1,0 +1,72 @@
+//! The emulator closes or crashes, so the capture call fails and no picture can ask for anything.
+use super::*;
+use crate::runtime_loop::recovery::CaptureLoss::{Failed, Untrusted};
+use uma_core::{DeviceError, DeviceInfo, InputLease};
+
+struct Emulator { restarts: std::sync::mpsc::Sender<()>, can_restart: bool }
+
+impl DevicePort for Emulator {
+    fn device_info(&self) -> DeviceInfo {
+        DeviceInfo { backend: "mock".into(), instance_index: 2, display_id: 0, dll_path: None, dll_sha256: None }
+    }
+    fn capture_frame(&self) -> Result<Frame, DeviceError> { Err(DeviceError::NotConnected) }
+    fn tap_device_px(&self, _: i32, _: i32) -> Result<(), DeviceError> { unreachable!() }
+    fn swipe_device_px(&self, _: i32, _: i32, _: i32, _: i32, _: u32) -> Result<(), DeviceError> { unreachable!() }
+    fn press_key(&self, _: i32) -> Result<(), DeviceError> { unreachable!() }
+    fn restarts_emulator(&self) -> bool { self.can_restart }
+    fn restart_emulator(&self, _: &dyn Fn() -> bool) -> Result<(), DeviceError> {
+        self.restarts.send(()).unwrap();
+        Ok(())
+    }
+}
+
+/// Plays losses at these seconds. Returns the restarts and whether the session still runs.
+fn play(can_restart: bool, auto_relaunch_game: bool, losses: &[(CaptureLoss, u64)]) -> (usize, bool) {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut cfg = uma_core::AppConfig::default();
+    cfg.ops.auto_relaunch_game = auto_relaunch_game;
+    let svc = EngineService::new(cfg);
+    let (restarts, seen) = std::sync::mpsc::channel();
+    let journal = std::env::temp_dir().join(format!("uma-lost-emulator-{}-{}.jsonl", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    svc.attach_device(Arc::new(Emulator { restarts, can_restart }), &journal).unwrap();
+    svc.set_input_lease(InputLease::Auto);
+    svc.runtime.lock().unwrap().recovery.bind_emulator(can_restart);
+    svc.try_set_run_status(SessionRunStatus::Running).unwrap();
+    let ctx = svc.capture_worker_context();
+    let (start, mut count) = (Instant::now(), 0);
+    for &(loss, seconds) in losses {
+        ctx.capture_health(Some(loss), start + Duration::from_secs(seconds));
+        // The restart runs beside the capture. Its end is awaited before the next look.
+        let restarting = || svc.runtime.lock().unwrap().recovery.emulator_restarting();
+        if restarting() {
+            seen.recv_timeout(Duration::from_secs(10)).unwrap();
+            count += 1;
+            assert!(matches!(svc.snapshot().latest_flow_intent,
+                Some(uma_core::ActionIntent::Wait { reason, .. }) if reason == "restart the emulator"));
+            while restarting() { std::thread::yield_now(); }
+        }
+    }
+    let running = *svc.run_status.read().unwrap() == SessionRunStatus::Running;
+    drop((ctx, svc));
+    std::fs::remove_file(journal).unwrap();
+    (count, running)
+}
+
+#[test]
+fn a_capture_that_fails_for_90_seconds_restarts_the_emulator_once() {
+    assert_eq!(play(true, true, &[(Failed, 0), (Failed, 89)]), (0, true));
+    assert_eq!(play(true, true, &[(Failed, 0), (Failed, 90)]), (1, true));
+    // The new emulator gives no picture either.
+    assert_eq!(play(true, true, &[(Failed, 0), (Failed, 90), (Failed, 91), (Failed, 180)]), (1, true));
+    assert_eq!(play(true, true, &[(Failed, 0), (Failed, 90), (Failed, 91), (Failed, 181)]), (1, false));
+}
+
+#[test]
+fn pictures_without_the_game_and_missing_permission_pause_as_before() {
+    assert_eq!(play(true, true, &[(Untrusted, 0), (Untrusted, 90)]), (0, false));
+    assert_eq!(play(true, false, &[(Failed, 0), (Failed, 90)]), (0, false));
+    assert_eq!(play(false, true, &[(Failed, 0), (Failed, 90)]), (0, false));
+    // The launcher came first, so the failing call has its own 90 seconds.
+    let gone = [(Untrusted, 0), (Failed, 60), (Failed, 100), (Failed, 150)];
+    assert_eq!((play(true, true, &gone[..3]), play(true, true, &gone)), ((0, true), (1, true)));
+}

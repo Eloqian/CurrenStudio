@@ -1,0 +1,81 @@
+name: Release
+
+# A tag builds the release and prepares a draft. Started by hand, it only builds, for a trial.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      training_ai:
+        description: Pack the training AI
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  # The only switch for a tagged release. "false" leaves the training AI out.
+  # Its files are attached to the release "ai-r9" of this repository; package_release.py checks each by SHA-256.
+  TRAINING_AI: ${{ github.event_name == 'workflow_dispatch' && inputs.training_ai || github.event_name == 'push' }}
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: checks
+    runs-on: windows-2025
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Fetch the training AI
+        if: env.TRAINING_AI == 'true'
+        run: |
+          gh release download ai-r9 --pattern uaf-r9.zip --dir target/ai
+          unzip -q target/ai/uaf-r9.zip -d target/ai/uaf-r9
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Build the installer and the source archive
+        run: |
+          options=(--without-ai)
+          if [ "$TRAINING_AI" = true ]; then options=(--ai target/ai/uaf-r9); fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then options+=(--tag "$GITHUB_REF_NAME"); fi
+          python tools/package_release.py "${options[@]}"
+      - name: Install, update and uninstall under a test name
+        run: python tools/try_installer.py target/package/CurrenStudio-*-windows-x64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: |
+            target/package/*-setup.exe
+            target/package/*.zip
+            target/package/*.sha256
+            target/package/notes.md
+      # Lets anyone check that the files were built here from this commit.
+      - if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            target/package/*-setup.exe
+            target/package/*.zip
+      # A draft: read it, try the installer, then publish by hand.
+      - if: github.ref_type == 'tag'
+        run: |
+          cat .github/release-footer.md >> target/package/notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Curren Studio ${GITHUB_REF_NAME#v}" \
+            --notes-file target/package/notes.md target/package/*-setup.exe target/package/*.zip target/package/*.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}

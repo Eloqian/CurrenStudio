@@ -1,0 +1,164 @@
+//! The action that ended a turn: what was sent, and what the next turn shows of it.
+use super::VisionUafHistory;
+use crate::{ObservedControls, vision_career::VisionCareerTracker};
+use uma_core::UafSportColor;
+use uma_vision::{ObservedPartner, ObservedTileDetail};
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PendingUafActionKind {
+    Train {
+        slot: u8,
+        color: Option<UafSportColor>,
+        training_colors: [Option<UafSportColor>; 5],
+        level_gains: [Option<u8>; 5],
+        fail_rate: Option<u8>,
+        stat_before: Option<u16>,
+        friend_on_tile: Option<bool>,
+    },
+    Rest,
+    Outing {
+        is_friend: Option<bool>,
+    },
+    /// The registration was confirmed. The finish has not been seen yet.
+    RegisteredRace,
+    ObservedRace,
+    /// With 都留岐凉花 or with another friend, whose name was not read. Only hers raises the
+    /// sports, so the level totals of the next turn tell.
+    OutingWithSomeone,
+    Infirmary,
+}
+
+impl PendingUafActionKind {
+    /// A sent training has its ledger entry and a finish was seen. The player can
+    /// still take back everything else.
+    pub fn is_committed(&self) -> bool {
+        matches!(self, Self::Train { .. } | Self::ObservedRace)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PendingUafAction {
+    pub turn1: u16,
+    pub kind: PendingUafActionKind,
+}
+
+/// Every training raises its sport by at least this much.
+const BASE_GAIN: u8 = 3;
+/// What the turn after a rest, an outing or a race adds to every training.
+const RESTED_GAIN: u8 = 3;
+/// Added by the number of support cards on the training.
+const CARD_GAIN: [u8; 6] = [0, 1, 2, 2, 3, 3];
+
+/// The most this training can gain in the turn after a training. A friendship
+/// training doubles the gain, and a card of the scenario adds one more.
+fn most_after_training(partners: &[ObservedPartner], types: &[Option<u8>; 6]) -> Option<u8> {
+    let cards = || partners.iter().filter(|p| p.npc_slot.is_none());
+    let n = cards().count();
+    let gain = BASE_GAIN + CARD_GAIN.get(n)?;
+    // A group shines at any bond.
+    let group = |p: &ObservedPartner| p.deck_slot.is_some_and(|slot| types[slot] == Some(6));
+    let may_shine = cards().any(|p| p.is_rainbow != Some(false)
+        && (group(p) || p.bond_pct.is_none_or(|b| b >= 80)));
+    Some(if may_shine { 2 * gain } else { gain } + n as u8)
+}
+
+impl VisionCareerTracker {
+    /// A training of this turn as it stands on its page.
+    pub(crate) fn training_kind(&self, slot: u8) -> Option<PendingUafActionKind> {
+        let (b, history) = (self.bundle.as_ref()?, &self.uaf.history);
+        let i = usize::from(slot);
+        let tile = b.tiles.get(i)?.as_ref();
+        Some(PendingUafActionKind::Train {
+            slot,
+            color: history.training_colors[i],
+            training_colors: history.training_colors,
+            level_gains: std::array::from_fn(|i| history.level_gain(i, b.turn)),
+            fail_rate: tile.and_then(|t| t.fail_rate),
+            stat_before: b.stats[i],
+            friend_on_tile: crate::vision_uaf_state::friend_on_tile(&self.deck_slots, tile),
+        })
+    }
+
+    /// How a turn ended is not certain: the program was closed and the player could act as well,
+    /// or a name was not read. The action only counts while the level totals of the new turn
+    /// fit it, then the other one that the history before still holds, then none. Nothing else
+    /// of the history is read before the first page with totals.
+    pub(crate) fn check_restored_action(&mut self, controls: &ObservedControls) -> bool {
+        let shown = match (&controls.uaf.lobby, &controls.uaf.training, &controls.uaf.overview) {
+            (Some(lobby), ..) => lobby.color_totals,
+            (_, Some(training), _) => training.color_totals,
+            (.., Some(overview)) => overview.color_totals,
+            _ => return false,
+        };
+        let (Some(b), Some(mut before)) = (&self.bundle, self.uaf.before_restored_action.take()) else {
+            return false;
+        };
+        let turn = b.turn;
+        let differs = |history: &VisionUafHistory| history.color_totals.iter().zip(shown)
+            .any(|(known, shown)| known.zip(shown).is_some_and(|(known, shown)| known != shown));
+        if differs(&self.uaf.history) {
+            loop {
+                let other = before.pending_action.is_some();
+                self.uaf.history = (*before).clone();
+                before.pending_action = None;
+                crate::vision_career_uaf::advance_uaf_turn(self, turn - 1, turn, controls);
+                if !other || !differs(&self.uaf.history) {
+                    return true;
+                }
+            }
+        }
+        if shown.contains(&None) {
+            self.uaf.before_restored_action = Some(before);
+        }
+        false
+    }
+}
+
+impl VisionCareerTracker {
+    /// Somebody else is taken as the one who came along, and the history before is kept with her.
+    pub(crate) fn suppose_who_came_along(&mut self) {
+        let history = &mut self.uaf.history;
+        let Some(sent) = history.pending_action.take_if(|a| a.kind == PendingUafActionKind::OutingWithSomeone) else { return };
+        let with = |friend| Some(PendingUafAction { kind: PendingUafActionKind::Outing { is_friend: Some(friend) }, ..sent });
+        self.uaf.before_restored_action = Some(Box::new(VisionUafHistory { pending_action: with(true), ..history.clone() }));
+        history.pending_action = with(false);
+    }
+}
+
+impl VisionUafHistory {
+    /// Whether the turn before was a training, read from the level gains when nobody
+    /// watched that turn. Pages that fit both answers leave it unknown.
+    pub(crate) fn read_previous_action(
+        &mut self, turn1: u16, tiles: &[Option<ObservedTileDetail>; 5], types: &[Option<u8>; 6],
+    ) {
+        if self.last_turn_not_train.is_some() || turn1 < 2 {
+            return;
+        }
+        // Close to level 100 a gain can be cut short.
+        let gains: [Option<u8>; 5] = std::array::from_fn(|i| {
+            let sport = self.training_colors[i]?.index() * 5 + i;
+            // An older level may be too low to show that.
+            let level = self.sport_levels[sport].filter(|_| self.sport_level_last_turn[sport] == Some(turn1))?;
+            self.tile_level_gains[i].filter(|gain| level.saturating_add(*gain) < 100)
+        });
+        let trained = gains.iter().flatten().any(|&gain| gain < BASE_GAIN + RESTED_GAIN);
+        let rested = gains.iter().zip(tiles).any(|(gain, tile)| {
+            gain.zip(tile.as_ref().and_then(|t| most_after_training(&t.partners, types)))
+                .is_some_and(|(gain, most)| gain > most)
+        });
+        self.last_turn_not_train = match (trained, rested) {
+            (true, false) => Some(false),
+            // A partner that was not recognized must not pass for a bonus.
+            (false, true) if gains.iter().all(Option::is_some) => Some(true),
+            _ => return,
+        };
+        if trained && !self.races.contains_key(&(turn1 - 1)) {
+            self.non_race_turns |= 1u128 << (turn1 - 2);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "vision_uaf_action_tests.rs"]
+mod tests;

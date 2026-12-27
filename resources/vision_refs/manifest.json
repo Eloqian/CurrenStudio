@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "scene_signatures",
+      "kind": "template",
+      "scenario": null,
+      "relative_path": "scene_signatures.json",
+      "sha256": "9b5cbe0c94ca53bff7c9bc05c981263b1bd4c5d80410bee6dca3d3fe3ade3b99",
+      "source": "CN game screens, 24x24 descriptors via tools/export_vision_signatures.py",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "id": "control_layouts",
+      "kind": "template",
+      "scenario": null,
+      "relative_path": "control_layouts.json",
+      "sha256": "46e19220d762a81a245154a5d0a0932f13e82e8f36552046b11971aaeaab76c0",
+      "source": "Curren Studio, normalized control coordinates and visual observations",
+      "license": "GPL-3.0-only"
+    },
+    {
+      "id": "support_signatures",
+      "kind": "template",
+      "scenario": null,
+      "relative_path": "support_signatures.json",
+      "sha256": "52f4ec630264f4e27cf87641e0d499936b0ac4de12a5aa43984c233792239caf",
+      "source": "CN game support-card portraits, 16x16 RGB descriptors",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "id": "trainee_signatures",
+      "kind": "template",
+      "scenario": null,
+      "relative_path": "trainee_signatures.json",
+      "sha256": "e7d4fa09d47e26b34983667868f201a0b25d1536d649e1c3d1accad989b2c0a9",
+      "source": "CN game trainee portraits, 16x16 RGB descriptors",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "id": "partner_portrait_signatures",
+      "kind": "template",
+      "scenario": null,
+      "relative_path": "partner_portrait_signatures.json",
+      "sha256": "ec45e3779a4e629a929d6f786d10d2fdb5a4359e018bf49637c002690f4f4ee5",
+      "source": "CN game training partner portraits, 16x16 RGB descriptors",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "id": "skill_title_signatures",
+      "kind": "template",
+      "scenario": null,
+      "relative_path": "skill_title_signatures.json",
+      "sha256": "6fd1a001c366cf3132f5904d8ab963923e1def03278374ec238413b48ce9dfa7",
+      "source": "CN skill names in resources/game_data/skills.json, rendered with Noto Sans SC Bold",
+      "license": "GPL-3.0-only"
+    },
+    {
+      "id": "uaf_cn_lexicon",
+      "kind": "template",
+      "scenario": "uaf",
+      "relative_path": "uaf_cn_lexicon.json",
+      "sha256": "c253a5038437d38f03d2532740633ec8406034b6c30a64feda9a72e79b5505d0",
+      "source": "Curren Studio, wording read from the CN 2.6 client",
+      "license": "GPL-3.0-only"
+    },
+    {
+      "id": "uaf_roi_layout",
+      "kind": "template",
+      "scenario": "uaf",
+      "relative_path": "uaf_roi_layout.json",
+      "sha256": "af8b36210b097ec5bede69adfae15e810057bde097c17300f4743691f57fbb11",
+      "source": "Curren Studio, regions computed from CN 2.6 client layouts",
+      "license": "GPL-3.0-only"
+    }
+  ]
+}

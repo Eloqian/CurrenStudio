@@ -1,0 +1,16 @@
+[package]
+name = "uma-vision"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+uma-core.workspace = true
+uma-assets.workspace = true
+ort.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+ab_glyph = "0.2"
+serde_json.workspace = true

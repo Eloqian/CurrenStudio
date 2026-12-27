@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "game_cards",
+      "kind": "catalog",
+      "scenario": null,
+      "relative_path": "cards.json",
+      "sha256": "3689388c1f077ba89c4c82f3ccef73db725b951b02dca318d872bd3f6a8482e9",
+      "source": "国服客户端数据；简称来自 UmamusumeResponseAnalyzer",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "id": "game_trainees",
+      "kind": "catalog",
+      "scenario": null,
+      "relative_path": "trainees.json",
+      "sha256": "5343ca7233cf9db98c3fa9e1554931f7e88cefcddab7bf00bca1d9246b882554",
+      "source": "国服客户端数据；简称来自 UmamusumeResponseAnalyzer",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "id": "game_races",
+      "kind": "catalog",
+      "scenario": null,
+      "relative_path": "races.json",
+      "sha256": "538a540845fefab1302dac672be4469238e28371f772f7dea84a55f98a74193f",
+      "source": "国服客户端数据",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "id": "game_skills",
+      "kind": "catalog",
+      "scenario": null,
+      "relative_path": "skills.json",
+      "sha256": "4b55eb51b46e331b723e276981f6b5138dbc5c6352a36a6021fa9efd2b5cf772",
+      "source": "国服客户端数据",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "id": "game_events",
+      "kind": "catalog",
+      "scenario": null,
+      "relative_path": "events.json",
+      "sha256": "0cc0f2bfb3a1bd5bd76a0f3ede26a7c34e4e29e68232a6bb98b545337bbd8bad",
+      "source": "UmamusumeResponseAnalyzer 的事件整理，名称按国服客户端核对；docs/GAME_DATA.md 列出的几项来自 GameTora，另一些数值按 BWiki 补上",
+      "license": "see THIRD_PARTY_NOTICES.md"
+    }
+  ]
+}

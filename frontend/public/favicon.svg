@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="csFavBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFBFD"/>
+      <stop offset="55%" stop-color="#FDF0F4"/>
+      <stop offset="100%" stop-color="#F9DCE6"/>
+    </linearGradient>
+    <linearGradient id="csFavBowL" x1="8" y1="16" x2="32" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8DA7"/>
+      <stop offset="48%" stop-color="#F23D63"/>
+      <stop offset="100%" stop-color="#C91F46"/>
+    </linearGradient>
+    <linearGradient id="csFavBowR" x1="56" y1="16" x2="32" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8DA7"/>
+      <stop offset="48%" stop-color="#F23D63"/>
+      <stop offset="100%" stop-color="#C91F46"/>
+    </linearGradient>
+    <linearGradient id="csFavVelvet" x1="24" y1="24" x2="40" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4A3856"/>
+      <stop offset="55%" stop-color="#271D30"/>
+      <stop offset="100%" stop-color="#17111D"/>
+    </linearGradient>
+    <radialGradient id="csFavGold" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(30.6 29.6) rotate(45) scale(6)">
+      <stop offset="0%" stop-color="#FFF7DC"/>
+      <stop offset="45%" stop-color="#F5C451"/>
+      <stop offset="100%" stop-color="#C98512"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Couture porcelain tile -->
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#csFavBg)" stroke="#EAC5D1" stroke-width="2"/>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="15.5" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="1"/>
+
+  <!-- Swallowtail velvet tails with rose-champagne piping -->
+  <path
+    d="M28.6 34.2L17.8 53.2L26.2 49.4L30.8 54.8L33.4 35.8Z"
+    fill="url(#csFavVelvet)"
+    stroke="#F5B2C3"
+    stroke-opacity="0.58"
+    stroke-width="1"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M35.4 34.2L46.2 53.2L37.8 49.4L33.2 54.8L30.6 35.8Z"
+    fill="url(#csFavVelvet)"
+    stroke="#F5B2C3"
+    stroke-opacity="0.58"
+    stroke-width="1"
+    stroke-linejoin="round"
+  />
+
+  <!-- Left ruby-coral silk loop -->
+  <path
+    d="M30.4 29.8C23.2 17.8 10.6 15.8 8.8 25.4C7.2 34.2 17.2 41.2 30.4 33.4Z"
+    fill="url(#csFavBowL)"
+    stroke="#C21F44"
+    stroke-opacity="0.35"
+    stroke-width="0.9"
+  />
+  <path
+    d="M27.2 29.6C22.2 22.8 14.6 21.8 13.4 26.2C12.5 29.5 18.2 32.8 27.2 31.1Z"
+    fill="#FFFFFF"
+    fill-opacity="0.32"
+  />
+  <path d="M16.2 29.8C20.2 31.6 24.4 31.8 28.4 31.4" stroke="#8C1230" stroke-opacity="0.32" stroke-width="1.1" stroke-linecap="round"/>
+
+  <!-- Right ruby-coral silk loop -->
+  <path
+    d="M33.6 29.8C40.8 17.8 53.4 15.8 55.2 25.4C56.8 34.2 46.8 41.2 33.6 33.4Z"
+    fill="url(#csFavBowR)"
+    stroke="#C21F44"
+    stroke-opacity="0.35"
+    stroke-width="0.9"
+  />
+  <path
+    d="M36.8 29.6C41.8 22.8 49.4 21.8 50.6 26.2C51.5 29.5 45.8 32.8 36.8 31.1Z"
+    fill="#FFFFFF"
+    fill-opacity="0.32"
+  />
+  <path d="M47.8 29.8C43.8 31.6 39.6 31.8 35.6 31.4" stroke="#8C1230" stroke-opacity="0.32" stroke-width="1.1" stroke-linecap="round"/>
+
+  <!-- Velvet center knot + champagne-gold jewel clasp -->
+  <rect
+    x="25.8"
+    y="24.2"
+    width="12.4"
+    height="13.8"
+    rx="5.4"
+    fill="url(#csFavVelvet)"
+    stroke="#F8B9C9"
+    stroke-opacity="0.6"
+    stroke-width="1"
+  />
+  <circle cx="32" cy="31.1" r="4.1" fill="url(#csFavGold)" stroke="#FFF6D8" stroke-opacity="0.65" stroke-width="0.8"/>
+  <circle cx="30.6" cy="29.7" r="1.25" fill="#FFFFFF" fill-opacity="0.9"/>
+
+  <!-- Champagne star accents -->
+  <path d="M50 8.8L51.5 13.3L56 14.8L51.5 16.3L50 20.8L48.5 16.3L44 14.8L48.5 13.3L50 8.8Z" fill="#E5A424"/>
+  <path d="M13.5 43.2L14.3 45.6L16.7 46.4L14.3 47.2L13.5 49.6L12.7 47.2L10.3 46.4L12.7 45.6L13.5 43.2Z" fill="#F23D63" fill-opacity="0.72"/>
+</svg>

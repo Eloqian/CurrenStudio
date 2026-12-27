@@ -1,0 +1,65 @@
+name: 报告问题
+description: 停住了、点错了、认错了，或者软件打不开
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **先别关软件**，到“设置 > 诊断信息”把记录存成文件，关掉后就没了。
+        这里的内容谁都能看到。截图前请挡住玩家 ID、昵称和好友信息，也不要上传设置文件和方案。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 哪部分出了问题
+      options: [AI 训练, 游戏自主训练, 跟随建议, 日常, 安装和启动, 连接模拟器, 界面和设置, 其他]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 游戏停在哪个画面，软件做了什么，你本来希望它做什么。记得的话写上是第几年几月
+    validations: { required: true }
+  - type: input
+    id: message
+    attributes:
+      label: 软件显示的文字
+      description: 主页上的停下原因，或者弹窗里的话，原样抄下来
+  - type: input
+    id: version
+    attributes:
+      label: 软件版本
+      description: 看下载的安装程序文件名，或者诊断文件里的 program_version
+      placeholder: 例如 0.1.0
+    validations: { required: true }
+  - type: input
+    id: game
+    attributes:
+      label: 游戏版本和模拟器版本
+      placeholder: 国服 2.x.x，MuMu 6.x.x，安卓 12
+    validations: { required: true }
+  - type: dropdown
+    id: display
+    attributes:
+      label: 模拟器的显示设置
+      options: [竖屏 720 × 1280，320 DPI, 别的设置, 不知道]
+    validations: { required: true }
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 诊断文件
+      description: 把存好的文件拖进来，发之前请自己看一遍。软件打不开就写“打不开”
+    validations: { required: true }
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或录屏
+      description: 认错画面时，最好用模拟器自带的截图
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 发之前
+      options:
+        - label: 截图和文件里没有玩家 ID、昵称、好友信息和 token
+          required: true
+        - label: 看过 FAQ，也搜过有没有人报过同样的问题
+          required: true

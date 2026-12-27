@@ -1,0 +1,205 @@
+//! What the player did with a turn. No tap of theirs is seen, so the last page of the turn
+//! suggests it, and the level totals of the next turn have to agree.
+use crate::ObservedControls;
+use crate::vision_career::VisionCareerTracker;
+use crate::vision_uaf_state::{PendingUafAction, PendingUafActionKind as Kind, VisionUafHistory};
+use uma_core::SceneId;
+use uma_vision::race_list_scan::ObservedRaceGrade;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Lobby,
+    Training(u8),
+    Outing,
+    Race,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Played {
+    /// The last page of this turn that can end it.
+    page: Option<(u16, Page)>,
+    /// The trainings as they were when all five showed what they are worth. The page flashes
+    /// when one is started, and nothing can be read from it then.
+    board: Option<(u16, [Kind; 5])>,
+    /// Totals of the new turn were not all read when it began.
+    doubted: Option<Box<VisionUafHistory>>,
+    /// The turn and the count printed by the last retry question.
+    retry: Option<(u16, Option<u8>)>,
+}
+
+impl Played {
+    #[cfg(test)]
+    pub(super) fn training(&self) -> Option<u8> {
+        self.page.and_then(|(_, page)| if let Page::Training(slot) = page { Some(slot) } else { None })
+    }
+
+    pub(super) fn note_selected(&mut self, slot: usize) {
+        if let Some((_, page @ Page::Training(_))) = &mut self.page {
+            *page = Page::Training(slot as u8);
+        }
+    }
+
+    pub(super) fn note(&mut self, tracker: &mut VisionCareerTracker, scene: SceneId, controls: &ObservedControls) {
+        let Some(turn) = tracker.bundle.as_ref().map(|b| b.turn) else { return };
+        let page = match scene {
+            SceneId::CultivationLobby => Page::Lobby,
+            SceneId::Training => match controls.selected_training.map(u8::try_from) {
+                Some(Ok(slot @ 0..=4)) => Page::Training(slot),
+                _ => return,
+            },
+            SceneId::Outing => Page::Outing,
+            SceneId::RaceEntry => Page::Race,
+            SceneId::AlarmPrompt => {
+                self.retry = Some((turn, controls.alarm.used_in_run));
+                return;
+            }
+            _ => return,
+        };
+        self.page = Some((turn, page));
+        if scene == SceneId::Training {
+            self.keep_board(tracker, turn);
+        }
+        // The race page after the question means that the race is run again.
+        if page == Page::Race && let Some((_, before)) = self.retry.take_if(|(asked, _)| *asked == turn) {
+            tracker.note_alarm_receipt(crate::runtime_parity::receipts::AlarmUse { turn, before });
+        }
+    }
+
+    fn keep_board(&mut self, tracker: &VisionCareerTracker, turn: u16) {
+        let history = &tracker.uaf.history;
+        if history.training_colors.contains(&None) || history.tile_level_gains.contains(&None) {
+            return;
+        }
+        let old = self.board.take().filter(|(seen, _)| *seen == turn);
+        let kinds = std::array::from_fn(|slot| {
+            let new = tracker.training_kind(slot as u8).expect("bound training board");
+            let Some(old) = old.as_ref().map(|(_, kinds)| &kinds[slot]) else { return new };
+            // Cards and levels are the same, but the training itself has not been read again.
+            match (&new, old) {
+                (Kind::Train { training_colors: a, level_gains: b, fail_rate: None, .. },
+                    Kind::Train { training_colors: c, level_gains: d, .. }) if (a, b) == (c, d) => old.clone(),
+                _ => new,
+            }
+        });
+        self.board = Some((turn, kinds));
+    }
+
+    /// Called with the first page of the next turn, before the turn changes.
+    pub(super) fn end_turn(&mut self, tracker: &mut VisionCareerTracker, controls: &ObservedControls) {
+        let Some(turn) = tracker.bundle.as_ref().map(|b| b.turn) else { return };
+        let page = self.page.filter(|(seen, _)| *seen == turn).map(|(_, page)| page);
+        let next = controls.hud_turn.as_ref().and_then(|h| h.turn);
+        if next != Some(turn + 1) || tracker.uaf.history.pending_action.is_some() {
+            return;
+        }
+        let Some(page) = page else { return };
+        let stats = controls.hud_turn.as_ref().map_or([None; 5], |h| h.five_status);
+        let shown = totals(controls);
+        let trainings = self.board.as_ref().filter(|(seen, _)| *seen == turn).map(|(_, kinds)| kinds.clone())
+            .or_else(|| (0..5).map(|slot| tracker.training_kind(slot)).collect::<Option<Vec<_>>>()?.try_into().ok());
+        let ways = ways(tracker, page, trainings, &stats);
+        let after = |kind: &Kind| {
+            let mut history = tracker.uaf.history.clone();
+            history.pending_action = Some(PendingUafAction { turn1: turn, kind: kind.clone() });
+            history.on_turn_advance(turn, turn + 1, stats);
+            history.color_totals
+        };
+        let proven = ways.iter().find(|kind| !shown.contains(&None) && after(kind) == shown);
+        let fits = |kind: &&Kind| {
+            !after(kind).iter().zip(shown).any(|(known, shown)| known.zip(shown).is_some_and(|(a, b)| a != b))
+        };
+        let chosen = proven.or_else(|| ways.first().filter(fits)).cloned();
+        if let Some(kind) = chosen {
+            let history = &mut tracker.uaf.history;
+            if shown.contains(&None) {
+                self.doubted = Some(Box::new(history.clone()));
+            }
+            history.pending_action = Some(PendingUafAction { turn1: turn, kind });
+        }
+    }
+
+    /// The new turn has begun. Its totals still have to agree once they are read.
+    pub(super) fn begin_turn(&mut self, tracker: &mut VisionCareerTracker) {
+        if let Some(before) = self.doubted.take() {
+            tracker.uaf.before_restored_action = Some(before);
+        }
+    }
+}
+
+fn totals(controls: &ObservedControls) -> [Option<u16>; 3] {
+    match (&controls.uaf.lobby, &controls.uaf.training) {
+        (Some(lobby), _) => lobby.color_totals,
+        (_, Some(training)) => training.color_totals,
+        _ => [None; 3],
+    }
+}
+
+/// Everything the turn can have ended with, the page's own answer first.
+fn ways(tracker: &VisionCareerTracker, page: Page, trainings: Option<[Kind; 5]>, after: &[Option<u16>; 5]) -> Vec<Kind> {
+    let train = |slot: u8| trainings.as_ref().map(|kinds| kinds[usize::from(slot)].clone());
+    let has_friend = crate::vision_uaf_state::friend_slot(&tracker.deck_slots).is_some();
+    // Before the deck is known only the totals can tell that she came along: every sport rises by one.
+    let deck_unknown = tracker.deck_slots.iter().all(Option::is_none);
+    let outing = |friend| Kind::Outing { is_friend: Some(friend) };
+    // Trainings of one colour raise the same levels. The five numbers can still name one.
+    let paid = |slot: u8| {
+        let b = tracker.bundle.as_ref()?;
+        let gains = b.tiles[usize::from(slot)].as_ref()?.stat_gains;
+        (0..5).try_fold(true, |same, i| Some(same && b.stats[i]? + gains[i]? == after[i]?))
+    };
+    let others = |first: Option<u8>| {
+        let mut slots: Vec<u8> = (0..5).filter(|&slot| Some(slot) != first).collect();
+        slots.sort_by_key(|&slot| paid(slot) != Some(true));
+        slots.into_iter().filter_map(|slot| {
+            let kind = train(slot)?;
+            Some(if paid(slot) == Some(true) { kind } else { unsure_of_friend(kind) })
+        }).collect::<Vec<_>>()
+    };
+    let mut ways = Vec::new();
+    match page {
+        Page::Race => return vec![Kind::RegisteredRace],
+        Page::Outing => {
+            ways.extend(has_friend.then(|| outing(true)));
+            ways.push(outing(false));
+            ways.extend(deck_unknown.then(|| outing(true)));
+        }
+        Page::Training(slot) => {
+            ways.extend(train(slot));
+            ways.extend(others(Some(slot)));
+            ways.push(Kind::Rest);
+            ways.extend(has_friend.then(|| outing(true)));
+        }
+        Page::Lobby => {
+            ways.push(Kind::Rest);
+            ways.extend(has_friend.then(|| outing(true)));
+            ways.extend(others(None));
+            ways.extend(deck_unknown.then(|| outing(true)));
+        }
+    }
+    ways
+}
+
+/// Another training of the same colour would leave the same totals.
+fn unsure_of_friend(kind: Kind) -> Kind {
+    match kind {
+        Kind::Train { slot, color, training_colors, level_gains, fail_rate, stat_before, friend_on_tile } => Kind::Train {
+            slot, color, training_colors, level_gains, fail_rate, stat_before,
+            friend_on_tile: friend_on_tile.filter(|_| training_colors.iter().filter(|c| **c == color).count() == 1),
+        },
+        other => other,
+    }
+}
+
+/// The race the list has selected is the one that will be run.
+pub(super) fn selected_race(
+    controls: &ObservedControls, turn: u16, catalog: Option<&uma_brain::GameCatalog>,
+) -> Option<(u32, Option<ObservedRaceGrade>)> {
+    let list = controls.race_list.as_ref()?;
+    let mut picked = list.cards.iter().filter(|card| card.is_selected);
+    let card = picked.next().filter(|_| picked.next().is_none())?;
+    Some((crate::vision_race::match_card_to_catalog(card, turn, catalog?)?, card.grade))
+}
+
+#[cfg(test)]
+#[path = "played_tests.rs"]
+mod tests;

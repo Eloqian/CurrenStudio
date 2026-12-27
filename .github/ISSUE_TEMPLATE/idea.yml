@@ -1,0 +1,17 @@
+name: 提建议
+description: 想要的功能，或者哪里用着不顺手
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: 别的剧本、别的服、多开、切换账号、刷初始号、过验证码和花萝卜的功能不会做，见 README 的“先说清楚”。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 现在哪里不方便
+    validations: { required: true }
+  - type: textarea
+    id: wish
+    attributes:
+      label: 你希望它怎么做
+    validations: { required: true }
