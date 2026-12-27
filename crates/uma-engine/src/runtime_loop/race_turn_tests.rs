@@ -38,7 +38,8 @@ impl Walk {
 
     /// Show one settled page and return the input it caused.
     fn show(&mut self, scene: SceneId, mut controls: ObservedControls) -> Option<(i32, i32)> {
-        self.id += 1;
+        // Leave clear margin past ENTER_COOLDOWN_MS even when dispatch mixes in slow CI wall-clock time.
+        self.id += if controls.race.confirmation.is_some() { 5 } else { 1 };
         if let Some((frame, _)) = &mut controls.race.confirmation {
             *frame = self.id;
         }
