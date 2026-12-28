@@ -146,12 +146,8 @@ fn unique_parsed_handles_split_fail_rate_cn_level_and_gain_ink() {
     };
     let obs = observe_selected_tile(
         0, &frame, &mapper, &layout, &boxes, 0.9,
-        TilePartnerRefs {
-            rows: &rows(5),
-            deck_vectors: &Default::default(),
-            npc_vectors: &Default::default(),
-            ocr: None,
-            five_status: [None; 5],
+        TilePartnerRefs { rows: &rows(5), deck_vectors: &Default::default(),
+            npc_vectors: &Default::default(), ocr: None, five_status: [None; 5],
         },
     );
     // g0 has ink but unreadable OCR -> None (never fabricated 0); g1 has 0 ink & panel_rendered -> Some(0)
@@ -297,6 +293,16 @@ fn ink_bounds_keeps_multi_digit_and_drops_distant_specks() {
     assert_eq!(ink_bounds(&cols, total, 131), Some((102, 23, 216, 97)));
 }
 
+/// The plus of a number in the lower row, with its white rim.
+fn draw_plus(frame: &mut Frame, gains: StageRect) {
+    let (x0, y0) = (gains.x + 29, gains.y + gains.height * 58 / 100 + 8);
+    for (x, y, w, h, rgb) in [(8, 0, 12, 28, [255; 3]), (0, 8, 28, 12, [255; 3]), (11, 3, 6, 22, [250, 170, 60]), (3, 11, 22, 6, [250, 170, 60])] {
+        for at in (y0 + y..y0 + y + h).flat_map(|y| (x0 + x..x0 + x + w).map(move |x| (y * 720 + x) as usize * 4)) {
+            Arc::make_mut(&mut frame.bytes)[at..at + 3].copy_from_slice(&rgb);
+        }
+    }
+}
+
 #[test]
 fn dual_pill_uaf_gains_sum_both_bands_and_never_drop_unread_pill() {
     let mapper = ViewportMapper::from_size(720, 1280).unwrap();
@@ -325,6 +331,12 @@ fn dual_pill_uaf_gains_sum_both_bands_and_never_drop_unread_pill() {
     // g_unread_pill: same visual bands, but upper pill OCR box is missing!
     paint_band(&mut frame, g_unread_pill, 0.10, 0.48, [255, 85, 95]);
     paint_band(&mut frame, g_unread_pill, 0.58, 0.92, [255, 130, 10]);
+    for region in [g_both, g_unread_pill] {
+        draw_plus(&mut frame, region.pixels(&mapper).unwrap());
+    }
+    // 29 December: an orange heading below the gains is no number.
+    paint_band(&mut frame, g_bonus_only, 0.88, 1.0, [252, 156, 90]);
+    paint_band(&mut frame, g_empty, 0.88, 1.0, [252, 156, 90]);
     // g_bonus_only: upper pill only (+1 secondary stat)
     paint_band(&mut frame, g_bonus_only, 0.10, 0.48, [255, 90, 105]);
 
@@ -347,12 +359,8 @@ fn dual_pill_uaf_gains_sum_both_bands_and_never_drop_unread_pill() {
     };
     let obs = observe_selected_tile(
         0, &frame, &mapper, &layout, &boxes, 0.9,
-        TilePartnerRefs {
-            rows: &rows(5),
-            deck_vectors: &Default::default(),
-            npc_vectors: &Default::default(),
-            ocr: None,
-            five_status: [None; 5],
+        TilePartnerRefs { rows: &rows(5), deck_vectors: &Default::default(),
+            npc_vectors: &Default::default(), ocr: None, five_status: [None; 5],
         },
     );
     assert_eq!(obs.stat_gains, [None, Some(23), None, Some(1), Some(0)]);
@@ -383,6 +391,7 @@ fn stray_split_fragment_rejects_truncated_full_frame_gain() {
             bytes[off..off + 3].copy_from_slice(&[255, 135, 15]);
         }
     }
+    draw_plus(&mut frame, r);
     let boxes = vec![
         OcrTextBox { text: "0%".into(), confidence: 0.99, rect_px: StageRect { x: 110, y: 920, width: 40, height: 20 } },
         OcrTextBox { text: "+1".into(), confidence: 0.99, rect_px: StageRect { x: r.x + 10, y: r.y + r.height * 66 / 100, width: 32, height: 20 } },

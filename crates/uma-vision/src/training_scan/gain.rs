@@ -221,6 +221,12 @@ pub(super) fn at_place(ctx: &GainCtx<'_>, place: StageRect) -> Option<u16> {
     read_place(ctx, place, |frame, rect| engine.recognize_roi(frame, rect).ok().flatten())
 }
 
+/// Without a background a dark one or two cannot be taken for anything else.
+pub(super) fn drawn(ctx: &GainCtx<'_>, picture: &Frame) -> Option<u16> {
+    let all = StageRect { x: 0, y: 0, width: picture.width, height: picture.height };
+    parse_roi_gain(&ctx.ocr?.recognize_roi(picture, all).ok()??, ctx.min_confidence, false).filter(|&v| v > 0)
+}
+
 fn read_place(
     ctx: &GainCtx<'_>,
     place: StageRect,

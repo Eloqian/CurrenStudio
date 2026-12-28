@@ -194,16 +194,17 @@ const PINK_PILL_DIGIT_INK: HsvRange = HsvRange { hue_deg: [345.0, 20.0], saturat
 fn counted(ctx: &GainCtx<'_>, seen: Option<glyphs::Written>, read: impl FnOnce() -> Option<u16>) -> Option<u16> {
     let Some(seen) = seen else { return read() };
     let fits = |value: &u16| value.checked_ilog10().unwrap_or(0) + 1 == seen.digits;
-    read().filter(fits).or_else(|| gain::at_place(ctx, seen.rect).filter(fits))
+    read().filter(fits).or_else(|| gain::at_place(ctx, seen.rect).filter(fits)).or_else(|| gain::drawn(ctx, &seen.picture).filter(fits))
 }
 
-/// An arrow `may_lead` the number when the value can be over 1200 with it.
+/// From 1000 on the `value` can be over 1200 with the gain, which puts an arrow before the number.
 fn read_gain(
     region: Option<AnchoredRegion>,
     ctx: &GainCtx<'_>,
     panel_rendered: bool,
-    may_lead: bool,
+    value: Option<u16>,
 ) -> Option<u16> {
+    let (may_lead, has_to_lead) = (value >= Some(1000), value >= Some(1200));
     let region = region?;
     let Some(ink) = ctx.gain_ink else {
         return sum_gain_boxes(region.pixels(ctx.mapper)?, ctx.boxes, ctx.min_confidence)
@@ -250,7 +251,7 @@ fn read_gain(
     }
     let upper_area = crect.width.saturating_mul(split_y);
     let lower_area = crect.width.saturating_mul(if has_upper_band { lower_h } else { crect.height });
-    let has_upper_pill = has_upper_band && p_count > 0 && p_count.saturating_mul(20) >= upper_area;
+    let has_upper_label = has_upper_band && p_count > 0 && p_count.saturating_mul(20) >= upper_area;
     let has_orange = o_count > 0 && o_count.saturating_mul(200) >= lower_area;
 
     let upper_rect = uma_core::StageRect { x: crect.x, y: crect.y + upper_top, width: crect.width, height: split_y.saturating_sub(upper_top).max(1) };
@@ -262,8 +263,13 @@ fn read_gain(
     let over1200 = |rect| may_lead.then(|| over1200_gold_rois(ctx.frame, rect, false)).flatten();
     let over1200_lower = over1200(lower_rect);
     let unit = ctx.mapper.stage.width as f32 / 720.0;
-    let has_plus = may_lead && glyphs::begins(ctx.frame, lower_rect, unit, &glyphs::LOWER);
-    let has_lower_ink = has_orange || has_plus || over1200_lower.is_some();
+    // The heading below reaches into this row. It is purple, orange, blue or teal, and hair has these
+    // colours too, so only the plus tells that a number stands here.
+    let has_lower_ink = if has_upper_band {
+        glyphs::begins(ctx.frame, lower_rect, unit, &glyphs::LOWER)
+    } else {
+        has_orange || over1200_lower.is_some()
+    };
     let upper_bounds = || {
         ink_bounds(&pd_cols, pd_count, split_y)
             .or_else(|| ink_bounds(&p_cols, p_count, split_y))
@@ -276,15 +282,22 @@ fn read_gain(
         .or_else(|| gain::at_fixed_place(ctx, upper_rect, true).filter(|_| may_lead));
     let lower = || ocr_tight_band(ctx, lower_rect, lower_bounds(), true, over1200_lower)
         .or_else(|| gain::at_fixed_place(ctx, lower_rect, true).filter(|_| may_lead));
-    let upper = || counted(ctx, glyphs::written(ctx.frame, upper_rect, unit, &glyphs::UPPER, may_lead), upper);
-    let lower = || counted(ctx, glyphs::written(ctx.frame, lower_rect, unit, &glyphs::LOWER, may_lead), lower);
-    match (has_upper_pill, has_lower_ink) {
+    let upper = || counted(ctx, glyphs::written(ctx.frame, upper_rect, unit, &glyphs::UPPER, has_to_lead), upper);
+    let lower = || counted(ctx, glyphs::written(ctx.frame, lower_rect, unit, &glyphs::LOWER, has_to_lead), lower);
+    // While a page comes into focus its plus cannot be seen yet, but its number may be read.
+    let blurred = |rect| ctx.boxes.iter().any(|b| b.centered_in(rect)
+        && b.confident_text(ctx.min_confidence).is_some_and(|s| s.trim_start().starts_with('+') && parse_gain(s).is_some()));
+    // Orange hair or clothes look like the label of a bonus. Nothing to read and no plus is no number.
+    let has_upper_plus = has_upper_band && glyphs::begins(ctx.frame, upper_rect, unit, &glyphs::UPPER);
+    let upper = || upper()
+        .or_else(|| (ctx.ocr.is_some() && panel_rendered && !blurred(upper_rect) && !has_upper_plus).then_some(0));
+    match (has_upper_label || has_upper_plus, has_lower_ink) {
         (true, true) => {
             let bonus = upper()?;
             let base = lower()?;
             Some(bonus.saturating_add(base))
         }
-        (true, false) => upper(),
+        (true, false) => upper().filter(|_| !blurred(lower_rect)),
         (false, true) => {
             let base = lower()?;
             let bonus = if has_upper_band {
@@ -295,6 +308,10 @@ fn read_gain(
             Some(base.saturating_add(bonus))
         }
         (false, false) => {
+            if has_upper_band {
+                return sum_gain_boxes(crect, ctx.boxes, ctx.min_confidence)
+                    .or_else(|| (panel_rendered && !blurred(crect)).then_some(0));
+            }
             // The status header (including its icon) can enter the last row
             // of this band after rounding. A verified heading in the same
             // column bounds the blank check. Faint ink above it still vetoes.
@@ -358,13 +375,12 @@ pub fn observe_selected_tile(
     let (fail_rate, facility_level) = risk::observe(&gain_ctx, refs.rows, slot, layout);
     let panel_rendered = fail_rate.is_some()
         && (layout.facility_level.is_none() || facility_level.is_some());
-    let gain = |region, may_lead| read_gain(region, &gain_ctx, panel_rendered, may_lead);
+    let gain = |region, value| read_gain(region, &gain_ctx, panel_rendered, value);
     let (stat_gains, skill_pt_gain) = std::thread::scope(|scope| {
         let stats: [_; 5] = std::array::from_fn(|i| {
-            let may_lead = refs.five_status[i].is_some_and(|v| v >= 1000);
-            scope.spawn(move || gain(layout.stat_gains[i], may_lead))
+            scope.spawn(move || gain(layout.stat_gains[i], refs.five_status[i]))
         });
-        let points = gain(layout.skill_pt_gain, false);
+        let points = gain(layout.skill_pt_gain, None);
         (stats.map(|job| job.join().expect("gain reader")), points)
     });
     let vital_delta_pct = layout
