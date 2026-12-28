@@ -1,6 +1,7 @@
 //! Active training tile detail scanner (stat gains, fail rate, facility level, energy preview delta, partners, and GM spirit).
 
 mod gain;
+mod glyphs;
 mod restriction;
 mod risk;
 pub use restriction::goldship_restrict_check;
@@ -200,6 +201,14 @@ const CYAN_OUTLINE_INK: HsvRange = HsvRange {
 const PINK_BONUS_PILL_INK: HsvRange = HsvRange { hue_deg: [338.0, 24.0], saturation: [0.38, 1.0], value: [0.82, 1.0] };
 const PINK_PILL_DIGIT_INK: HsvRange = HsvRange { hue_deg: [345.0, 20.0], saturation: [0.65, 1.0], value: [0.38, 0.78] };
 
+/// A reading counts only with as many digits as are drawn. Otherwise the number is read once more
+/// without anything beside it.
+fn counted(ctx: &GainCtx<'_>, seen: Option<glyphs::Written>, read: impl FnOnce() -> Option<u16>) -> Option<u16> {
+    let Some(seen) = seen else { return read() };
+    let fits = |value: &u16| value.checked_ilog10().unwrap_or(0) + 1 == seen.digits;
+    read().filter(fits).or_else(|| gain::at_place(ctx, seen.rect).filter(fits))
+}
+
 fn read_gain(
     region: Option<AnchoredRegion>,
     ctx: &GainCtx<'_>,
@@ -294,6 +303,9 @@ fn read_gain(
         .or_else(|| gain::at_fixed_place(ctx, upper_rect, true).filter(|_| allow_cyan));
     let lower = || ocr_tight_band(ctx, lower_rect, lower_bounds(), true, over1200_lower)
         .or_else(|| gain::at_fixed_place(ctx, lower_rect, true).filter(|_| allow_cyan));
+    let unit = ctx.mapper.stage.width as f32 / 720.0;
+    let upper = || counted(ctx, glyphs::written(ctx.frame, upper_rect, unit, &glyphs::UPPER, allow_cyan), upper);
+    let lower = || counted(ctx, glyphs::written(ctx.frame, lower_rect, unit, &glyphs::LOWER, allow_cyan), lower);
     match (has_upper_pill, has_lower_ink) {
         (true, true) => {
             let bonus = upper()?;

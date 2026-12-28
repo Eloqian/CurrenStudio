@@ -213,7 +213,10 @@ pub(super) fn ocr_tight_band(
 /// Red on an orange label differs mostly in green, so that channel is read when the colours are not clear.
 pub(super) fn at_fixed_place(ctx: &GainCtx<'_>, band: StageRect, over1200: bool) -> Option<u16> {
     let (left, right) = if over1200 { (24, 94) } else { (16, 82) };
-    let place = StageRect { x: band.x + band.width * left / 100, width: band.width * (right - left) / 100, ..band };
+    at_place(ctx, StageRect { x: band.x + band.width * left / 100, width: band.width * (right - left) / 100, ..band })
+}
+
+pub(super) fn at_place(ctx: &GainCtx<'_>, place: StageRect) -> Option<u16> {
     let engine = ctx.ocr?;
     read_place(ctx, place, |frame, rect| engine.recognize_roi(frame, rect).ok().flatten())
 }

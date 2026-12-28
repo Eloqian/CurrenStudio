@@ -1,0 +1,242 @@
+//! How many digits a gain has, counted by shape.
+//!
+//! A text reader takes a slit of floor between two sleeves for a 7, or drops the second digit of
+//! "+14". The game draws these numbers in one way only: a square plus, then digits of one height at
+//! a fixed distance, all with a white rim, centred in the column. Measured on 1099 recorded numbers.
+use uma_core::{Frame, StageRect};
+
+use crate::{HsvRange, color_probe::hsv, region::Crop};
+
+/// The fill runs from yellow to red, on both rows.
+const FILL: HsvRange = HsvRange { hue_deg: [345.0, 52.0], saturation: [0.42, 1.0], value: [0.5, 1.0] };
+
+/// Sizes at a page width of 720.
+pub(super) struct Row {
+    plus: f32,
+    step: f32,
+}
+
+pub(super) const UPPER: Row = Row { plus: 17.5, step: 23.0 };
+pub(super) const LOWER: Row = Row { plus: 22.0, step: 25.3 };
+
+pub(super) struct Written {
+    pub digits: u32,
+    /// The number with its rim and nothing else.
+    pub rect: StageRect,
+}
+
+struct Shape {
+    left: f32,
+    top: f32,
+    width: f32,
+    height: f32,
+    /// All four corners are empty, as in a plus and not in the arrow before a value over 1200.
+    cross: bool,
+}
+
+impl Shape {
+    fn centre(&self) -> (f32, f32) {
+        (self.left + self.width / 2.0, self.top + self.height / 2.0)
+    }
+}
+
+/// Connected pieces of the fill that have a white rim, in units of a page 720 wide.
+fn shapes(crop: &Crop<'_>, unit: f32) -> Vec<Shape> {
+    let (width, height) = (crop.rect().width as usize, crop.rect().height as usize);
+    let at = |i: usize| crop.rgb((i % width) as u32, (i / width) as u32);
+    let mut open: Vec<bool> = (0..width * height).map(|i| FILL.contains(hsv(at(i)))).collect();
+    let white: Vec<bool> = (0..width * height).map(|i| {
+        let [r, g, b] = at(i);
+        let low = r.min(g).min(b);
+        low >= 195.0 && r.max(g).max(b) - low <= 60.0
+    }).collect();
+    let mut found = Vec::new();
+    for start in 0..open.len() {
+        if !std::mem::take(&mut open[start]) {
+            continue;
+        }
+        let (mut piece, mut next) = (vec![start], 0);
+        while let Some(&i) = piece.get(next) {
+            next += 1;
+            let (x, y) = (i % width, i / width);
+            for (j, inside) in [
+                (i.wrapping_sub(1), x > 0), (i + 1, x + 1 < width),
+                (i.wrapping_sub(width), y > 0), (i + width, y + 1 < height),
+            ] {
+                if inside && std::mem::take(&mut open[j]) {
+                    piece.push(j);
+                }
+            }
+        }
+        let bounds = |part: fn(usize, usize) -> usize| {
+            let all = piece.iter().map(|&i| part(i, width));
+            all.fold((usize::MAX, 0), |(low, high), v| (low.min(v), high.max(v)))
+        };
+        let ((left, right), (top, bottom)) = (bounds(|i, w| i % w), bounds(|i, w| i / w));
+        let shape = Shape {
+            left: left as f32 / unit, top: top as f32 / unit,
+            width: (right + 1 - left) as f32 / unit, height: (bottom + 1 - top) as f32 / unit,
+            cross: {
+                let (w, h) = (right + 1 - left, bottom + 1 - top);
+                let outer = |v: usize, all: usize| v * 4 < all || v * 4 >= all * 3;
+                piece.iter().filter(|&&i| outer(i % width - left, w) && outer(i / width - top, h)).count() * 8 < w * h / 4
+            },
+        };
+        if (6.0..=28.0).contains(&shape.width) && (13.0..=32.0).contains(&shape.height)
+            && rim(&piece, &white, width, height, (2.0 * unit).round().max(1.0) as usize) >= 0.3
+        {
+            found.push(shape);
+        }
+    }
+    found
+}
+
+/// How much of the band around a piece is white.
+fn rim(piece: &[usize], white: &[bool], width: usize, height: usize, reach: usize) -> f32 {
+    let mut state = vec![0u8; white.len()];
+    for &i in piece {
+        let (x, y) = (i % width, i / width);
+        for y in y.saturating_sub(reach)..=(y + reach).min(height - 1) {
+            for x in x.saturating_sub(reach)..=(x + reach).min(width - 1) {
+                state[y * width + x] = 1;
+            }
+        }
+    }
+    for &i in piece {
+        state[i] = 0;
+    }
+    let (mut all, mut bright) = (0u32, 0u32);
+    for (&near, &white) in state.iter().zip(white) {
+        all += u32::from(near);
+        bright += u32::from(near) * u32::from(white);
+    }
+    bright as f32 / all.max(1) as f32
+}
+
+/// None when the number cannot be made out.
+///
+/// The arrow is drawn when the value with this gain is over 1200, and a badge often covers it. A
+/// missing arrow moves the middle as far as a missing last digit does, the other way. So where an
+/// arrow `may_lead`, only a number with its arrow is counted.
+pub(super) fn written(frame: &Frame, column: StageRect, unit: f32, row: &Row, may_lead: bool) -> Option<Written> {
+    let crop = Crop::new(frame, column)?;
+    let shapes = shapes(&crop, unit);
+    let mut best: Option<(u32, StageRect)> = None;
+    for plus in shapes.iter().filter(|s| s.cross && (s.width - row.plus).abs() <= 4.0 && (s.height - row.plus).abs() <= 4.0) {
+        let (mut x, middle) = plus.centre();
+        // The arrow has a place of its own and belongs to what stands in the middle.
+        let arrow = shapes.iter().find(|s| {
+            !s.cross && (17.0..=31.0).contains(&s.height) && (x - s.centre().0 - row.step).abs() <= 5.0
+        });
+        if may_lead && arrow.is_none() {
+            continue;
+        }
+        let first = arrow.unwrap_or(plus);
+        let (mut digits, mut top, mut bottom) = (0, plus.top, plus.top + plus.height);
+        while let Some(digit) = shapes.iter().find(|s| {
+            (22.0..=31.0).contains(&s.height) && (s.centre().0 - x - row.step).abs() <= 3.6 && (s.centre().1 - middle).abs() <= 8.0
+        }) {
+            (x, digits) = (digit.centre().0, digits + 1);
+            (top, bottom) = (top.min(digit.top), bottom.max(digit.top + digit.height));
+        }
+        // Every digit has a place of the same width, however narrow it is itself.
+        let right = x + 10.5;
+        let shift = (first.left + right) / 2.0 - column.width as f32 / unit / 2.0;
+        // One digit too few or too many would move the middle by twelve.
+        if digits == 0 || !(-9.0..=5.0).contains(&shift) || best.as_ref().is_some_and(|b| b.0 >= digits) {
+            continue;
+        }
+        let px = |v: f32, limit: u32| ((v * unit).round().max(0.0) as u32).min(limit);
+        let (x0, x1) = (px(plus.left - 4.0, column.width), px(right + 4.0, column.width));
+        let (y0, y1) = (px(top - 4.0, column.height), px(bottom + 4.0, column.height));
+        best = Some((digits, StageRect { x: column.x + x0, y: column.y + y0, width: x1 - x0, height: y1 - y0 }));
+    }
+    best.map(|(digits, rect)| Written { digits, rect })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FLOOR: [u8; 3] = [215, 195, 150];
+    const SLEEVE: [u8; 3] = [190, 35, 70];
+    const INK: [u8; 3] = [250, 170, 60];
+    /// The lower row of a column at a page width of 720.
+    const COLUMN: StageRect = StageRect { x: 0, y: 0, width: 109, height: 45 };
+
+    struct Page(Vec<u8>);
+
+    impl Page {
+        fn new() -> Self {
+            Self([SLEEVE[0], SLEEVE[1], SLEEVE[2], 255].repeat(109 * 45))
+        }
+
+        fn fill(mut self, [x, y, width, height]: [usize; 4], rgb: [u8; 3]) -> Self {
+            for row in y..(y + height).min(45) {
+                for column in x..(x + width).min(109) {
+                    self.0[(row * 109 + column) * 4..][..3].copy_from_slice(&rgb);
+                }
+            }
+            self
+        }
+
+        fn drawn(self, [x, y, width, height]: [usize; 4]) -> Self {
+            self.fill([x - 3, y - 3, width + 6, height + 6], [255; 3]).fill([x, y, width, height], INK)
+        }
+
+        fn plus(self, x: usize) -> Self {
+            self.fill([x + 5, 7, 12, 28], [255; 3]).fill([x - 3, 15, 28, 12], [255; 3])
+                .fill([x + 8, 10, 6, 22], INK).fill([x, 18, 22, 6], INK)
+        }
+
+        fn digits(self) -> Option<u32> {
+            self.digits_when(false)
+        }
+
+        fn digits_when(self, may_lead: bool) -> Option<u32> {
+            let frame = Frame {
+                width: 109, height: 45, frame_id: 1, captured_at_ms: 0,
+                format: uma_core::PixelFormat::Rgba8, bytes: self.0.into(),
+            };
+            written(&frame, COLUMN, 1.0, &LOWER, may_lead).map(|seen| {
+                assert!(seen.rect.x + seen.rect.width <= 86 + 12 * seen.digits, "{:?}", seen.rect);
+                seen.digits
+            })
+        }
+    }
+
+    /// 28 December, a player's video: the floor between two sleeves beside a "+2" was read as a 7.
+    #[test]
+    fn a_slit_beside_the_number_is_no_digit() {
+        let two = || Page::new().plus(29).drawn([57, 8, 20, 27]);
+        assert_eq!(two().digits(), Some(1));
+        assert_eq!(two().fill([84, 12, 10, 27], FLOOR).digits(), Some(1));
+        // In the colour of the digits, but without their rim.
+        assert_eq!(two().fill([83, 8, 20, 27], INK).digits(), Some(1));
+        // Rimmed scraps between the digits stand off their places.
+        assert_eq!(Page::new().plus(16).drawn([46, 8, 13, 27]).drawn([70, 8, 20, 27]).digits(), Some(2));
+    }
+
+    /// Over 1200 an arrow stands before the plus. It is neither the plus nor a digit.
+    #[test]
+    fn the_arrow_of_a_value_over_1200_is_no_digit() {
+        let page = || Page::new().drawn([5, 10, 22, 25]).plus(31).drawn([60, 8, 13, 27]).drawn([82, 8, 20, 27]);
+        assert_eq!(page().digits(), Some(2));
+        assert_eq!(page().digits_when(true), Some(2));
+    }
+
+    /// With its arrow under a badge and its last digit lost, "+47" stands in the middle as "+4".
+    #[test]
+    fn a_number_that_may_lack_its_arrow_is_left_to_the_text_reader() {
+        let page = || Page::new().plus(31).drawn([60, 8, 13, 27]);
+        assert_eq!(page().digits(), Some(1));
+        assert_eq!(page().digits_when(true), None);
+    }
+
+    /// Without its second digit the number would not stand in the middle.
+    #[test]
+    fn a_number_out_of_the_middle_is_left_to_the_text_reader() {
+        assert_eq!(Page::new().plus(16).drawn([46, 8, 13, 27]).digits(), None);
+        assert_eq!(Page::new().digits(), None);
+    }
+}
