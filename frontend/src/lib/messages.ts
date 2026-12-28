@@ -14,6 +14,8 @@ const REASONS: Record<string, string> = {
   art_pack_unreachable: "连不上下载地址，或者下载中断了",
   art_pack_wrong_file: "下载到的文件不对，没有使用",
   art_pack_not_saved: "图片写不进硬盘，请看看剩余空间",
+  save_dialog_failed: "选位置的窗口打不开，请再试一次",
+  file_not_saved: "文件写不进那个位置，请换个文件夹，或者看看剩余空间",
   update_unreachable: "连不上下载地址，或者下载中断了",
   update_wrong_file: "下载到的文件不对，或者没有作者的签名，所以没有使用",
   update_not_saved: "安装包写不进硬盘，请看看剩余空间",
@@ -129,6 +131,9 @@ export function describeError(what: string, err: unknown): UserError {
       detail: `HTTP ${err.status} ${err.code ?? ""} ${err.detail}`.trim(),
     };
   }
+  // A command of the window itself answers "code: detail".
+  const reason = typeof err === "string" ? REASONS[err.split(":", 1)[0]!] : undefined;
+  if (reason) return { text: `${what}没成功：${reason}。`, detail: String(err) };
   if (err instanceof DOMException && err.name === "TimeoutError") {
     return { text: `${what}等太久没有回应，请稍后再试。`, detail: err.message };
   }

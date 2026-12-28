@@ -3,6 +3,7 @@ import { diffActivity, type ActivityEntry } from "../lib/activity";
 import type { DemoCatalog } from "../lib/demoData";
 import { createDefaultConfig, createEmptySnapshot } from "../lib/defaults";
 import { describeError, type UserError } from "../lib/messages";
+import { saveJsonFile } from "../lib/saveFile";
 import {
   HttpError,
   deleteProfile,
@@ -600,14 +601,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       const boot = requireEngine();
       if (!boot) return;
       try {
-        const shared = await fetchProfileShare(boot, name);
-        const blob = new Blob([JSON.stringify(shared, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${name}.curren-profile.json`;
-        a.click();
-        URL.revokeObjectURL(url);
+        if (!(await saveJsonFile(`${name}.curren-profile.json`, await fetchProfileShare(boot, name)))) return;
         get().showToast("ok", `已导出方案“${name}”，已自动去掉通知密钥和本机路径`);
       } catch (err) {
         reportError("导出方案", err);

@@ -6,6 +6,7 @@ mod model_bootstrap;
 mod native_message;
 mod preflight;
 mod previous_version;
+mod save_file;
 mod startup_log;
 mod single_instance;
 mod update_install;
@@ -397,7 +398,8 @@ fn run(args: &[String], cfg_path: PathBuf, data_root: PathBuf, kept: Option<Path
             set_hud_compact_mode,
             dock_window,
             open_release_page,
-            open_repo_url
+            open_repo_url,
+            save_file::save_json_file
         ])
         .build(tauri_ctx)
         .map_err(|error| format!("无法打开主窗口。\n{error}"))?;

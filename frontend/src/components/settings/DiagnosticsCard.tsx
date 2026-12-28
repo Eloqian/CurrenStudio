@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, Copy, Download, Stethoscope } from "lucide-r
 import { checkComponents } from "../../lib/components";
 import { formatClock } from "../../lib/formatters";
 import { describeError } from "../../lib/messages";
+import { saveJsonFile } from "../../lib/saveFile";
 import { fetchDiagnosticsExport } from "../../lib/transport";
 import { useStudioStore } from "../../store/useStudioStore";
 import { CollapsibleSection } from "../ui/Primitives";
@@ -16,15 +17,6 @@ export function DiagnosticsCard() {
   );
 }
 
-function saveFile(text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "curren-studio-诊断.json";
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 function Diagnostics() {
   const bootstrap = useStudioStore((s) => s.bootstrap);
   const logs = useStudioStore((s) => s.logs);
@@ -33,11 +25,11 @@ function Diagnostics() {
   const checks = bootstrap ? checkComponents(bootstrap.preflight) : [];
   useEffect(() => void refreshLogs(), [refreshLogs]);
 
-  const exportText = async (use: (text: string) => void | Promise<void>, done: string) => {
+  /** `use` answers false when the player changed their mind. */
+  const exportRecord = async (use: (record: unknown) => Promise<boolean | void>, done: string) => {
     if (!bootstrap) return;
     try {
-      await use(JSON.stringify(await fetchDiagnosticsExport(bootstrap), null, 2));
-      showToast("ok", done);
+      if ((await use(await fetchDiagnosticsExport(bootstrap))) !== false) showToast("ok", done);
     } catch (err) {
       const error = describeError("导出诊断信息", err);
       showToast("error", error.text, error.detail);
@@ -60,14 +52,14 @@ function Diagnostics() {
         </ul>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={!bootstrap} onClick={() => void exportText(saveFile, "已存成文件")} className="cs-btn cs-btn-secondary">
+        <button type="button" disabled={!bootstrap} onClick={() => void exportRecord((record) => saveJsonFile("curren-studio-诊断.json", record), "已存成文件")} className="cs-btn cs-btn-secondary">
           <Download className="w-3.5 h-3.5" />
           存成文件发给别人
         </button>
         <button
           type="button"
           disabled={!bootstrap}
-          onClick={() => void exportText((text) => navigator.clipboard.writeText(text), "已复制")}
+          onClick={() => void exportRecord((record) => navigator.clipboard.writeText(JSON.stringify(record, null, 2)), "已复制")}
           className="cs-btn cs-btn-secondary"
         >
           <Copy className="w-3.5 h-3.5" />
