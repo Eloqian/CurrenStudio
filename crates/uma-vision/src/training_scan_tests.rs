@@ -331,14 +331,13 @@ fn dual_pill_uaf_gains_sum_both_bands_and_never_drop_unread_pill() {
     // g_unread_pill: same visual bands, but upper pill OCR box is missing!
     paint_band(&mut frame, g_unread_pill, 0.10, 0.48, [255, 85, 95]);
     paint_band(&mut frame, g_unread_pill, 0.58, 0.92, [255, 130, 10]);
-    for region in [g_both, g_unread_pill] {
-        draw_plus(&mut frame, region.pixels(&mapper).unwrap());
-    }
     // 29 December: an orange heading below the gains is no number.
     paint_band(&mut frame, g_bonus_only, 0.88, 1.0, [252, 156, 90]);
     paint_band(&mut frame, g_empty, 0.88, 1.0, [252, 156, 90]);
     // g_bonus_only: upper pill only (+1 secondary stat)
     paint_band(&mut frame, g_bonus_only, 0.10, 0.48, [255, 90, 105]);
+    [g_both, g_unread_pill, g_bonus_only].iter().for_each(|&region| paint_band(&mut frame, region, 0.20, 0.38, [255; 3]));
+    [g_both, g_unread_pill].iter().for_each(|region| draw_plus(&mut frame, region.pixels(&mapper).unwrap()));
 
     let r_both = g_both.pixels(&mapper).unwrap();
     let r_unread = g_unread_pill.pixels(&mapper).unwrap();
@@ -357,13 +356,14 @@ fn dual_pill_uaf_gains_sum_both_bands_and_never_drop_unread_pill() {
         fail_rate: Some(fail_r),
         ..Default::default()
     };
-    let obs = observe_selected_tile(
-        0, &frame, &mapper, &layout, &boxes, 0.9,
-        TilePartnerRefs { rows: &rows(5), deck_vectors: &Default::default(),
-            npc_vectors: &Default::default(), ocr: None, five_status: [None; 5],
-        },
-    );
-    assert_eq!(obs.stat_gains, [None, Some(23), None, Some(1), Some(0)]);
+    let gains = |boxes: &[OcrTextBox]| observe_selected_tile(0, &frame, &mapper, &layout, boxes, 0.9, TilePartnerRefs {
+        rows: &rows(5), deck_vectors: &Default::default(), npc_vectors: &Default::default(), ocr: None, five_status: [None; 5],
+    }).stat_gains;
+    assert_eq!(gains(&boxes), [None, Some(23), None, Some(1), Some(0)]);
+    // An unsure "+1" where nothing is seen gives no value, but the place is not empty.
+    let at = g_empty.pixels(&mapper).unwrap();
+    let unsure = OcrTextBox { text: "+1".into(), confidence: 0.48, rect_px: StageRect { x: at.x + 30, y: at.y + 70, width: 32, height: 18 } };
+    assert_eq!(gains(&[boxes, vec![unsure]].concat()), [None, Some(23), None, Some(1), None]);
 }
 
 #[test]

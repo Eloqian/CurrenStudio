@@ -197,6 +197,22 @@ fn counted(ctx: &GainCtx<'_>, seen: Option<glyphs::Written>, read: impl FnOnce()
     read().filter(fits).or_else(|| gain::at_place(ctx, seen.rect).filter(fits)).or_else(|| gain::drawn(ctx, &seen.picture).filter(fits))
 }
 
+/// The label behind a bonus has a warm line along both edges and white between them. Orange hair
+/// has no such frame. Measured on 5776 labels, also on blurred ones.
+fn label_drawn(crop: &crate::region::Crop<'_>, height: u32) -> bool {
+    let width = crop.rect().width;
+    let run = |rows: std::ops::Range<u32>, on: &dyn Fn([f32; 3]) -> bool| rows.map(|y| {
+        (0..width).fold((0, 0), |(best, run), x| {
+            let run = if on(crop.rgb(x, y)) { run + 1 } else { 0 };
+            (best.max(run), run)
+        }).0 * 100 / width
+    }).max().unwrap_or(0);
+    let warm = |rgb| { let c = hsv(rgb); (c.h_deg <= 60.0 || c.h_deg >= 335.0) && c.s >= 0.35 && c.v >= 0.85 };
+    let white = |[r, g, b]: [f32; 3]| r.min(g).min(b) >= 215.0 && r.max(g).max(b) - r.min(g).min(b) <= 40.0;
+    let (top, bottom) = (0..height * 45 / 100, height * 60 / 100..height);
+    run(top.clone(), &warm) >= 30 && run(bottom, &warm) >= 38 && run(top, &white) >= 5
+}
+
 /// From 1000 on the `value` can be over 1200 with the gain, which puts an arrow before the number.
 fn read_gain(
     region: Option<AnchoredRegion>,
@@ -263,13 +279,6 @@ fn read_gain(
     let over1200 = |rect| may_lead.then(|| over1200_gold_rois(ctx.frame, rect, false)).flatten();
     let over1200_lower = over1200(lower_rect);
     let unit = ctx.mapper.stage.width as f32 / 720.0;
-    // The heading below reaches into this row. It is purple, orange, blue or teal, and hair has these
-    // colours too, so only the plus tells that a number stands here.
-    let has_lower_ink = if has_upper_band {
-        glyphs::begins(ctx.frame, lower_rect, unit, &glyphs::LOWER)
-    } else {
-        has_orange || over1200_lower.is_some()
-    };
     let upper_bounds = || {
         ink_bounds(&pd_cols, pd_count, split_y)
             .or_else(|| ink_bounds(&p_cols, p_count, split_y))
@@ -284,34 +293,36 @@ fn read_gain(
         .or_else(|| gain::at_fixed_place(ctx, lower_rect, true).filter(|_| may_lead));
     let upper = || counted(ctx, glyphs::written(ctx.frame, upper_rect, unit, &glyphs::UPPER, has_to_lead), upper);
     let lower = || counted(ctx, glyphs::written(ctx.frame, lower_rect, unit, &glyphs::LOWER, has_to_lead), lower);
-    // While a page comes into focus its plus cannot be seen yet, but its number may be read.
-    let blurred = |rect| ctx.boxes.iter().any(|b| b.centered_in(rect)
-        && b.confident_text(ctx.min_confidence).is_some_and(|s| s.trim_start().starts_with('+') && parse_gain(s).is_some()));
-    // Orange hair or clothes look like the label of a bonus. Nothing to read and no plus is no number.
-    let has_upper_plus = has_upper_band && glyphs::begins(ctx.frame, upper_rect, unit, &glyphs::UPPER);
-    let upper = || upper()
-        .or_else(|| (ctx.ocr.is_some() && panel_rendered && !blurred(upper_rect) && !has_upper_plus).then_some(0));
-    match (has_upper_label || has_upper_plus, has_lower_ink) {
-        (true, true) => {
-            let bonus = upper()?;
-            let base = lower()?;
-            Some(bonus.saturating_add(base))
-        }
-        (true, false) => upper().filter(|_| !blurred(lower_rect)),
-        (false, true) => {
-            let base = lower()?;
-            let bonus = if has_upper_band {
-                blue_upper_bonus(ctx, upper_rect, may_lead)?
-            } else {
-                0
-            };
-            Some(base.saturating_add(bonus))
-        }
-        (false, false) => {
-            if has_upper_band {
-                return sum_gain_boxes(crect, ctx.boxes, ctx.min_confidence)
-                    .or_else(|| (panel_rendered && !blurred(crect)).then_some(0));
-            }
+    if has_upper_band {
+        // The heading below reaches into the lower row. It is purple, orange, blue or teal, and hair
+        // has these colours too, so colour is no proof of a number. A place counts as empty only when
+        // nothing in it looks like one. Anything unclear stays unknown until a better picture.
+        // While a page comes into focus its plus cannot be seen yet, but its number may be read.
+        // However unsure, that reading speaks against an empty place. It never gives the value.
+        let blurred = |rect| ctx.boxes.iter().any(|b| b.centered_in(rect)
+            && b.text.trim().strip_prefix('+').is_some_and(|n| !n.is_empty() && n.bytes().all(|d| d.is_ascii_digit())));
+        // A badge can cover the plus of a bonus. Its label then still says that it has to be read.
+        let bonus = match glyphs::place(ctx.frame, upper_rect, unit, &glyphs::UPPER) {
+            glyphs::Place::Empty if has_upper_label && label_drawn(&crop, split_y) => Some(upper()?),
+            glyphs::Place::Number | glyphs::Place::Unclear => Some(upper()?),
+            glyphs::Place::Empty if !blurred(upper_rect) => None,
+            _ => return None,
+        };
+        let base = match glyphs::place(ctx.frame, lower_rect, unit, &glyphs::LOWER) {
+            glyphs::Place::Number => Some(lower()?),
+            glyphs::Place::Empty if !blurred(lower_rect) => None,
+            _ => return None,
+        };
+        return match (bonus, base) {
+            (None, None) => panel_rendered.then_some(0),
+            (None, Some(base)) => Some(base.saturating_add(blue_upper_bonus(ctx, upper_rect, may_lead)?)),
+            (Some(bonus), None) => Some(bonus),
+            (Some(bonus), Some(base)) => Some(bonus.saturating_add(base)),
+        };
+    }
+    match has_orange || over1200_lower.is_some() {
+        true => lower(),
+        false => {
             // The status header (including its icon) can enter the last row
             // of this band after rounding. A verified heading in the same
             // column bounds the blank check. Faint ink above it still vetoes.

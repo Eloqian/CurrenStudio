@@ -573,7 +573,7 @@ next 只给一步，是补齐缺项或完成建议最近的一次点击：
 | next.code | 玩家要做的 |
 |---|---|
 | `open_training`、`back_to_lobby` | 打开训练页、返回养成主页 |
-| `view_training` | 点一下 slot 这项训练看数值。不会指向已选中的训练，再点一次会直接开始 |
+| `view_training` | 点一下 slot 这项训练看数值。不会指向已选中的训练，再点一次会直接开始。没认出选中哪项时不会出现，同一项一回合最多请玩家看两次 |
 | `hold` | 停在当前画面，不要点。slot 为正在看的训练 |
 | `open_details`、`open_overview`、`open_formation`、`open_outing` | 打开「能力详情」、项目总览、菜单里的「编成信息」、外出名单 |
 | `scroll_down`、`close_page` | 往下翻、关掉这一页 |
@@ -606,6 +606,7 @@ slot 从 0 数。五维与训练格按速、耐、力、根、智排序（0–4�
 | `skill_points` | — | 是 | 当前技能点。显示养成主页或训练页的技能点。 |
 | `training_restriction` | — | 是 | 哪些训练可选。打开训练页，显示完整的五个按钮。 |
 | `training_slot` | 训练格 | 是 | 尚未看清选中的训练。依次点开缺的格，停留到详情显示。锁定格无法点开。 |
+| `training_person` | 训练格 | 是 | 同一个人出现在两个训练上，其中一个头像认错了。重新点开这些格，仍认不准时这回合不给建议。 |
 | `training_gain` | 训练格 | 是 | 该格的五维收益。手动选中该格。 |
 | `training_skill_points` | 训练格 | 是 | 该格的技能点收益。手动选中该格。 |
 | `training_failure_rate` | 训练格 | 是 | 该格的失败率。手动选中该格。 |

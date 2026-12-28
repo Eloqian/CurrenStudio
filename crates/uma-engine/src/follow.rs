@@ -194,7 +194,7 @@ impl FollowSession {
         status.infirmary = turn.infirmary;
         pages::observe(game, scene, controls, cfg, rt, &mut status, self.training.race_day(), self.training.goes_out());
         if status.next.is_none() {
-            status.next = advice::next_step(scene, controls, &status);
+            status.next = advice::next_step(scene, controls, &status, self.training.views.0);
         }
         FollowReading {
             status,

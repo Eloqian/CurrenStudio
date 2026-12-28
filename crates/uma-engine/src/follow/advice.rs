@@ -185,18 +185,30 @@ fn facts(action: UafAction, input: &UafTurnInput) -> Vec<FollowReason> {
     }
 }
 
+/// A training that was opened this often and still lacks something will not show it a third time.
+const VIEWS: u8 = 2;
+const TRAINING: [&str; 9] = ["training_slot", "training_person", "training_gain", "training_skill_points",
+    "training_failure_rate", "training_preview", "training_restriction", "training_color", "consultation_count"];
+
 /// Where the missing values are. Values that have been read stay, so this names one page
 /// at a time and never a training that is already selected: a second tap would start it.
-pub(super) fn next_step(scene: SceneId, controls: &ObservedControls, status: &FollowStatus) -> Option<FollowStep> {
-    let mut missing: Vec<&FollowMissing> = status.missing.iter().filter(|m| m.blocking).collect();
+/// `views` counts how often each training was opened this turn.
+pub(super) fn next_step(scene: SceneId, controls: &ObservedControls, status: &FollowStatus, views: [u8; 5]) -> Option<FollowStep> {
+    let selected = controls.selected_training.and_then(|s| usize::try_from(s).ok()).filter(|_| scene == SceneId::Training);
+    let on_training = |m: &FollowMissing| TRAINING.contains(&m.code.as_str()) || m.code == "npc_bonds";
+    let mut missing: Vec<&FollowMissing> = status.missing.iter().filter(|m| m.blocking)
+        .filter(|m| {
+            // A portrait that is wrong is read already. Waiting on its page brings nothing new.
+            let on_screen = m.slot == selected && m.code != "training_person";
+            on_screen || !on_training(m) || m.slot.is_none_or(|slot| views.get(slot).is_none_or(|&n| n < VIEWS))
+        })
+        .collect();
     if missing.iter().any(|m| lost_for_the_career(m, status.turn)) {
         // The network is not asked any more, so nothing has to be looked up for it.
         missing.clear();
     }
     let any = |codes: &[&str]| missing.iter().any(|m| codes.contains(&m.code.as_str()));
-    const TRAINING: [&str; 8] = ["training_slot", "training_gain", "training_skill_points", "training_failure_rate",
-        "training_preview", "training_restriction", "training_color", "consultation_count"];
-    let unread = |slot: usize| missing.iter().any(|m| m.slot == Some(slot) && (TRAINING.contains(&m.code.as_str()) || m.code == "npc_bonds"));
+    let unread = |slot: usize| missing.iter().any(|m| m.slot == Some(slot) && on_training(m));
     let formation = any(&["career_changed", "trainee_identity", "deck_overview", "support_card_id", "support_limit_break"]);
     // The levels show whether an earlier tournament can still be settled. Nothing else has
     // to be looked up when it cannot.
@@ -204,8 +216,9 @@ pub(super) fn next_step(scene: SceneId, controls: &ObservedControls, status: &Fo
     match scene {
         SceneId::Training if results => step("back_to_lobby", None),
         SceneId::CultivationLobby if results => step("open_overview", None),
+        // The one to look at may be the selected one.
+        SceneId::Training if selected.is_none() && (0..5).any(unread) => step("hold", None),
         SceneId::Training => {
-            let selected = controls.selected_training.and_then(|s| usize::try_from(s).ok());
             let first = selected.map_or(0, |s| s + 1);
             if let Some(slot) = (first..first + 5).map(|s| s % 5).find(|&s| Some(s) != selected && unread(s)) {
                 return step("view_training", Some(slot));

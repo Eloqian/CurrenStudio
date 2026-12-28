@@ -34,6 +34,8 @@ struct Shape {
     height: f32,
     /// All four corners are empty, as in a plus and not in the arrow before a value over 1200.
     cross: bool,
+    /// How much of its surroundings is white. A number on a page in focus has at least 0.3.
+    rim: f32,
     /// Its pixels in the crop.
     piece: Vec<usize>,
 }
@@ -44,7 +46,7 @@ impl Shape {
     }
 }
 
-/// Connected pieces of the fill that have a white rim, in units of a page 720 wide.
+/// Connected pieces of the fill, in units of a page 720 wide.
 fn shapes(crop: &Crop<'_>, unit: f32) -> Vec<Shape> {
     let (width, height) = (crop.rect().width as usize, crop.rect().height as usize);
     let at = |i: usize| crop.rgb((i % width) as u32, (i / width) as u32);
@@ -78,6 +80,7 @@ fn shapes(crop: &Crop<'_>, unit: f32) -> Vec<Shape> {
         };
         let ((left, right), (top, bottom)) = (bounds(|i, w| i % w), bounds(|i, w| i / w));
         let mut shape = Shape {
+            rim: 0.0,
             piece: Vec::new(),
             left: left as f32 / unit, top: top as f32 / unit,
             width: (right + 1 - left) as f32 / unit, height: (bottom + 1 - top) as f32 / unit,
@@ -89,8 +92,8 @@ fn shapes(crop: &Crop<'_>, unit: f32) -> Vec<Shape> {
             },
         };
         if (6.0..=28.0).contains(&shape.width) && (13.0..=32.0).contains(&shape.height)
-            && rim(&piece, &white, width, height, (2.0 * unit).round().max(1.0) as usize) >= 0.3
         {
+            shape.rim = rim(&piece, &white, width, height, (2.0 * unit).round().max(1.0) as usize);
             shape.piece = piece;
             found.push(shape);
         }
@@ -120,13 +123,34 @@ fn rim(piece: &[usize], white: &[bool], width: usize, height: usize, reach: usiz
     bright as f32 / all.max(1) as f32
 }
 
-fn pluses<'a>(shapes: &'a [Shape], row: &'a Row) -> impl Iterator<Item = &'a Shape> {
-    shapes.iter().filter(|s| s.cross && (s.width - row.plus).abs() <= 4.0 && (s.height - row.plus).abs() <= 4.0)
+fn plus(s: &Shape, row: &Row) -> bool {
+    s.cross && (s.width - row.plus).abs() <= 4.0 && (s.height - row.plus).abs() <= 4.0
 }
 
-/// A number stands in this row, whether it can be read or not.
-pub(super) fn begins(frame: &Frame, column: StageRect, unit: f32, row: &Row) -> bool {
-    Crop::new(frame, column).is_some_and(|crop| pluses(&shapes(&crop, unit), row).next().is_some())
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Place {
+    /// It begins with its plus, whether it can be read or not.
+    Number,
+    /// Something like a digit is left of a number under an effect.
+    Unclear,
+    Empty,
+}
+
+pub(super) fn place(frame: &Frame, column: StageRect, unit: f32, row: &Row) -> Place {
+    let Some(crop) = Crop::new(frame, column) else { return Place::Unclear };
+    let (shapes, rimless): (Vec<_>, Vec<_>) = shapes(&crop, unit).into_iter().partition(|s| s.rim >= 0.3);
+    let width = crop.rect().width as f32 / unit;
+    // Digits keep to the middle. What the edge of the column cuts off belongs to the scenery.
+    let digit = |s: &Shape| !s.cross && (22.0..=31.0).contains(&s.height) && s.top > 0.0
+        && s.left > 0.0 && s.left + s.width < width - 0.5 && (s.centre().0 - width / 2.0).abs() <= 38.0;
+    if shapes.iter().any(|s| plus(s, row)) {
+        Place::Number
+    } else if shapes.iter().any(digit) || rimless.iter().any(|s| plus(s, row)) {
+        // The rim fades first while a page is out of focus.
+        Place::Unclear
+    } else {
+        Place::Empty
+    }
 }
 
 /// None when the number cannot be made out.
@@ -136,9 +160,9 @@ pub(super) fn begins(frame: &Frame, column: StageRect, unit: f32, row: &Row) -> 
 /// arrow `has_to_lead`, only a number with its arrow is counted.
 pub(super) fn written(frame: &Frame, column: StageRect, unit: f32, row: &Row, has_to_lead: bool) -> Option<Written> {
     let crop = Crop::new(frame, column)?;
-    let shapes = shapes(&crop, unit);
+    let shapes: Vec<_> = shapes(&crop, unit).into_iter().filter(|s| s.rim >= 0.3).collect();
     let mut best: Option<Written> = None;
-    for plus in pluses(&shapes, row) {
+    for plus in shapes.iter().filter(|s| plus(s, row)) {
         let (mut x, middle) = plus.centre();
         // The arrow has a place of its own and belongs to what stands in the middle.
         let arrow = shapes.iter().find(|s| {
@@ -272,14 +296,16 @@ mod tests {
 
     #[test]
     fn a_number_begins_with_its_plus() {
-        let begins = |page: Page| begins(&page.frame(), COLUMN, 1.0, &LOWER);
-        assert!(begins(Page::new().plus(29)));
-        assert!(!begins(Page::new()));
+        let seen = |page: Page| place(&page.frame(), COLUMN, 1.0, &LOWER);
+        assert_eq!(seen(Page::new().plus(29)), Place::Number);
+        assert_eq!(seen(Page::new()), Place::Empty);
         // The small plus of the upper row, one pixel wider than high.
         let small = Page::new().fill([38, 7, 12, 23], [255; 3]).fill([32, 13, 24, 12], [255; 3])
             .fill([41, 10, 6, 17], INK).fill([35, 16, 18, 6], INK);
-        assert!(super::begins(&small.frame(), COLUMN, 1.0, &UPPER));
-        assert!(!begins(Page::new().drawn([29, 8, 20, 27])));
+        assert_eq!(place(&small.frame(), COLUMN, 1.0, &UPPER), Place::Number);
+        // A flash hides the plus of "+30", so the place is not empty.
+        assert_eq!(seen(Page::new().drawn([57, 8, 20, 27])), Place::Unclear);
+        assert_eq!(seen(Page::new().drawn([92, 8, 17, 27])), Place::Empty);
     }
 
     /// Without its second digit the number would not stand in the middle.

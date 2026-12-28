@@ -191,7 +191,7 @@ impl ReadingNeeds {
         {
             if at.iter().filter(|&&on| on).count() > most {
                 for slot in (0..5).filter(|&slot| at[slot]) {
-                    needs.need(&format!("tile_{}", slot + 1), "training_slot", Some(slot), true);
+                    needs.need(&format!("tile_{}", slot + 1), "training_person", Some(slot), true);
                 }
             }
         }

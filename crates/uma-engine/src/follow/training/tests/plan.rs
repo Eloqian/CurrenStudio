@@ -188,3 +188,45 @@ fn every_lobby_picture_says_anew_who_owns_the_turn() {
     assert_eq!(show(SceneId::CultivationLobby, &hud(31), None), None);
     assert_eq!(show(SceneId::Training, &tile(31, 0), None), None);
 }
+
+/// One card on two trainings: one portrait was taken for somebody else.
+#[test]
+fn a_doubled_portrait_is_looked_at_again_once_and_a_better_reading_settles_it() {
+    use uma_vision::ObservedPartner;
+    let cfg = AppConfig::default();
+    let mut rt = RuntimeController::from_config(&cfg);
+    rt.card_db = Some(uma_brain::game_data::GameData::decode(&crate::runtime_tests::game_data_files()).unwrap().cards);
+    let mut follow = FollowTraining::default();
+    let epoch = SourceEpoch(1);
+    capture(&mut follow, &mut rt, "test", epoch, SceneId::CultivationLobby, &hud(1));
+    rt.vision_tracker.deck_slots = std::array::from_fn(|slot| Some(ObservedDeckSlot {
+        slot, card_id: Some([30187, 30173, 30175, 30141, 30161, 30160][slot]), limit_break: Some(4), live_vector: None,
+    }));
+    rt.vision_tracker.uaf.deck_seen = true;
+    let mut show = |slot: usize, person: Option<usize>| {
+        let mut page = tile(1, slot);
+        page.selected_tile_detail.as_mut().unwrap().partners = person.map(|who| ObservedPartner {
+            occupied: true, deck_slot: Some(who), bond_pct: Some(50), is_rainbow: Some(false), ..Default::default()
+        }).into_iter().collect();
+        let game = capture(&mut follow, &mut rt, "test", epoch, SceneId::Training, &page);
+        let (status, _) = follow.observe(&rt, &game, SceneId::Training, &page, &cfg, None, None);
+        let doubled: Vec<_> = status.missing.iter().filter(|m| m.code == "training_person").filter_map(|m| m.slot).collect();
+        // The other gaps of this small career are no part of the question.
+        let only = FollowStatus { missing: status.missing.into_iter().filter(|m| m.code == "training_person").collect(), ..Default::default() };
+        let next = crate::follow::advice::next_step(SceneId::Training, &page, &only, follow.views.0);
+        (doubled, next.map(|step| (step.code, step.slot)))
+    };
+    let named = |code: &str, slot| Some((code.to_owned(), Some(slot)));
+    for slot in [0, 1, 2, 4] {
+        assert_eq!(show(slot, (slot == 1).then_some(1)), (vec![], None));
+    }
+    assert_eq!(show(3, Some(1)), (vec![1, 3], named("view_training", 1)));
+    assert_eq!(show(1, Some(1)), (vec![1, 3], named("view_training", 3)));
+    // Both were opened twice. The advice waits, but it does not send the player around.
+    for _ in 0..3 {
+        assert_eq!(show(3, Some(1)), (vec![1, 3], None));
+    }
+    assert_eq!(show(0, None), (vec![1, 3], None));
+    // The player opens it once more and the portrait is read rightly.
+    assert_eq!(show(3, Some(2)), (vec![], None));
+}

@@ -277,3 +277,27 @@ fn a_picture_after_the_training_page_does_not_change_what_was_trained() {
     svc.capture_state.write().unwrap().last_scene = SceneId::Unknown;
     assert_eq!(show(4, SceneId::Unknown), Some(2));
 }
+
+/// The page slides for a moment after a tap, and the old hint must not ask for the same tap again.
+#[test]
+fn a_hint_is_withdrawn_when_its_training_is_or_may_be_selected() {
+    use crate::runtime_loop::burst::tests::{mapper, picture, session};
+    let (svc, ..) = session(5);
+    svc.set_run_status(SessionRunStatus::Idle);
+    svc.capture_state.write().unwrap().connected = true;
+    svc.set_follow_enabled(true).unwrap();
+    svc.capture_state.write().unwrap().last_scene = SceneId::Training;
+    let after = |shown| {
+        svc.runtime_views.write().unwrap().follow = Some(crate::follow::FollowStatus {
+            next: Some(crate::follow::FollowStep { code: "view_training".into(), slot: Some(3) }), ..Default::default()
+        });
+        svc.runtime.lock().unwrap().follow.as_mut().unwrap().seen_ms = Some(u64::MAX);
+        svc.runtime_bridge().observe_follow(
+            &picture(shown, false), &mapper(), false, Some((SceneId::Training, None)), svc.handoff_generation(), &AppConfig::default(), None,
+        );
+        svc.runtime_views.read().unwrap().follow.as_ref().unwrap().next.clone().map(|next| (next.code, next.slot))
+    };
+    assert_eq!(after(Some(3)), Some(("hold".into(), Some(3))));
+    assert_eq!(after(None), Some(("hold".into(), None)));
+    assert_eq!(after(Some(1)), Some(("view_training".into(), Some(3))));
+}

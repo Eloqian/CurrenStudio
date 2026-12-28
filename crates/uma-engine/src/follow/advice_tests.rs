@@ -42,7 +42,7 @@ fn the_next_step_is_one_page_and_never_a_second_tap_on_the_selected_training() {
     let showing = |color_totals, scene, selected: Option<i32>, status: &FollowStatus| {
         let mut controls = ObservedControls { selected_training: selected, ..Default::default() };
         controls.uaf.lobby = Some(uma_vision::UafLobbyObservation { color_totals, ..Default::default() });
-        next_step(scene, &controls, status).map(|step| (step.code, step.slot))
+        next_step(scene, &controls, status, [1; 5]).map(|step| (step.code, step.slot))
     };
     let on = |scene, selected, status: &FollowStatus| showing([Some(158), Some(175), Some(101)], scene, selected, status);
     let named = |code: &str, slot| Some((code.to_owned(), slot));
@@ -76,7 +76,7 @@ fn a_start_after_the_first_tournament_asks_for_the_levels_once_and_then_for_noth
     let at = |turn, scene, codes: &[&str]| {
         let missing = codes.iter().map(|code| FollowMissing::new(code, None, true)).collect();
         let status = FollowStatus { turn: Some(turn), missing, ..Default::default() };
-        next_step(scene, &ObservedControls::default(), &status).map(|step| step.code)
+        next_step(scene, &ObservedControls::default(), &status, [0; 5]).map(|step| step.code)
     };
     let (lobby, trainings, overview) = (SceneId::CultivationLobby, SceneId::Training, SceneId::UafSportOverview);
     let open = ["deck_overview", "training_slot", "sport_level", "tournament_wins"];
@@ -93,4 +93,34 @@ fn a_start_after_the_first_tournament_asks_for_the_levels_once_and_then_for_noth
     let blue = ["deck_overview", "blue_factors"];
     assert_eq!(at(30, lobby, &blue).as_deref(), Some("open_formation"));
     assert_eq!(at(31, lobby, &blue), None);
+}
+
+/// 28 December, a player's video: the advice asked for the same training without end.
+#[test]
+fn a_training_is_named_twice_at_most_and_never_while_the_selected_one_is_unknown() {
+    let status = |codes: &[(&str, usize)]| FollowStatus {
+        missing: codes.iter().map(|&(code, slot)| FollowMissing::new(code, Some(slot), true)).collect(), ..Default::default()
+    };
+    let at = |scene, selected, status: &FollowStatus, views| {
+        let controls = ObservedControls { selected_training: selected, ..Default::default() };
+        next_step(scene, &controls, status, views).map(|step| (step.code, step.slot))
+    };
+    let named = |code: &str, slot| Some((code.to_owned(), slot));
+    let (lobby, trainings) = (SceneId::CultivationLobby, SceneId::Training);
+    for code in ["training_person", "training_gain", "training_slot", "training_preview", "npc_bonds"] {
+        let two = status(&[(code, 1), (code, 3)]);
+        // Any of them could be the selected one, and a second tap starts it.
+        assert_eq!(at(trainings, None, &two, [1; 5]), named("hold", None), "{code}");
+        assert_eq!(at(trainings, Some(3), &two, [1; 5]), named("view_training", Some(1)));
+        assert_eq!(at(trainings, Some(1), &two, [1, 2, 1, 1, 1]), named("view_training", Some(3)));
+        let waits = if code == "training_person" { None } else { named("hold", Some(3)) };
+        assert_eq!(at(trainings, Some(3), &two, [1, 2, 1, 2, 1]), waits);
+        // Neither page has more to show, so nobody is sent around.
+        assert_eq!(at(trainings, Some(0), &two, [2; 5]), None);
+        assert_eq!(at(lobby, None, &two, [2; 5]), None);
+        assert_eq!(at(lobby, None, &two, [1, 2, 1, 1, 1]), named("open_training", None));
+    }
+    // What another page shows is still asked for.
+    let levels = FollowStatus { missing: vec![FollowMissing::new("training_gain", Some(1), true), FollowMissing::new("sport_level", None, true)], ..Default::default() };
+    assert_eq!(at(trainings, Some(0), &levels, [2; 5]), named("back_to_lobby", None));
 }

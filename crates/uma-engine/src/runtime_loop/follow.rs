@@ -25,6 +25,7 @@ impl RuntimeFrameBridge {
             )
         };
         if !stable && self.keeps_page(frame, mapper, hint) {
+            self.drop_done_tap(frame, mapper);
             return;
         }
         let (scene, tag, controls, seen_before) = if stable {
@@ -33,6 +34,7 @@ impl RuntimeFrameBridge {
             (SceneId::Unknown, None, Arc::default(), false)
         };
         if stable && scene == SceneId::Unknown && self.keeps_page(frame, mapper, hint) {
+            self.drop_done_tap(frame, mapper);
             return;
         }
         let mut counts = stable && scene != SceneId::Unknown;
@@ -163,6 +165,20 @@ impl RuntimeFrameBridge {
         follow.selected_since = Some((slot, since));
         frame.captured_at_ms.saturating_sub(since) >= super::burst::UNSETTLED_MS
             || previous.is_some_and(|previous| uma_vision::uaf_preview_still(&previous, frame, mapper, &layout, slot))
+    }
+
+    /// The advice stays while the page moves. The training it names can be selected by then, and
+    /// a second tap would start it. Only another one on screen speaks for the tap.
+    fn drop_done_tap(&self, frame: &Frame, mapper: &ViewportMapper) {
+        let layout = self.runtime.lock().expect("runtime mutex poisoned").uaf_layout.clone();
+        let shown = layout.and_then(|layout| uma_vision::uaf_selected_training(frame, mapper, &layout));
+        let mut views = self.runtime_views.write().expect("runtime views poisoned");
+        let next = views.follow.as_mut().and_then(|follow| follow.next.as_mut())
+            .filter(|next| next.code == "view_training" && (shown.is_none() || next.slot == shown));
+        let Some(next) = next else { return };
+        (next.code, next.slot) = ("hold".into(), shown);
+        drop(views);
+        self.notify();
     }
 
     /// The trainee moves or the player turns to the next training: the page of the last reading

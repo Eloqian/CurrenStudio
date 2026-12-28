@@ -22,6 +22,7 @@ const HINTS: Record<string, Hint> = {
   stat_value: (s) => `没看清${stats(s)}的数值，回到养成主界面`,
   skill_points: "没看到技能点，回到养成主界面",
   training_restriction: "没看清哪些训练能选，打开训练页",
+  training_person: (s) => `${stats(s)}训练上认出了同一个人，有一个头像没认准。都再看过一次还是这样的话，这回合先自己选`,
   training_color: (s) => `没看清${stats(s)}训练是什么项目，打开训练页`,
   consultation_count: "没看到还能商量几次，打开训练页",
   trainee_identity: "还不知道是哪个角色，打开“编成信息”看一次，这一局都会记住",

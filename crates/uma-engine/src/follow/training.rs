@@ -20,6 +20,8 @@ pub(super) struct FollowTraining {
     /// The fans a goal still needs are printed in the lobby only.
     goal_due: Option<GoalDue>,
     read: Option<Read>,
+    /// How often each training was opened on this board, and the one opened last.
+    pub(super) views: ([u8; 5], Option<usize>),
     /// Her bond shows her stage only on some turns.
     pub(super) friend: Option<uma_brain::UafFriendState>,
 }
@@ -113,6 +115,7 @@ impl FollowTraining {
             self.plan = None;
             (self.owner, self.goal_due) = (None, None);
             self.read = None;
+            self.views = Default::default();
         }
         if scene == SceneId::UafConsultation {
             // A preview can be cancelled or applied. Collect the resulting colors and tiles
@@ -132,6 +135,7 @@ impl FollowTraining {
                     .consulted_steps_this_turn
                     .saturating_add(spent);
                 self.cached = None;
+                self.views = Default::default();
                 let seen = tracker.uaf.history.training_colors;
                 self.plan = self.plan.take().and_then(|mut plan| plan.follows(spent, seen).then_some(plan));
             } else if controls.uaf.training.as_ref().is_some_and(|t| t.consultations_remaining.is_some())
@@ -357,6 +361,9 @@ impl FollowTraining {
 impl FollowTraining {
     fn observe_slot(&mut self, tracker: &mut VisionCareerTracker, controls: &ObservedControls, refs: PartnerReferences<'_>) {
         let Some(slot) = controls.selected_training.and_then(|s| usize::try_from(s).ok()).filter(|&s| s < 5) else { return };
+        if self.views.1.replace(slot) != Some(slot) {
+            self.views.0[slot] = self.views.0[slot].saturating_add(1);
+        }
         let kept = |tracker: &VisionCareerTracker| tracker.bundle.as_ref()
             .filter(|b| b.swept_mask & (1 << slot) != 0).and_then(|b| b.tiles[slot].clone());
         let last = self.read.take().filter(|read| read.slot == slot && kept(tracker).is_some());
