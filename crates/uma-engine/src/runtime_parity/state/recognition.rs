@@ -159,7 +159,7 @@ impl RuntimeController {
     ) -> (SceneId, Option<u16>) {
         self.universal_loading = false;
         use uma_vision::UniversalScreenHit as U;
-        use uma_vision::universal_modal::{DATE_CHANGE_TAG, DOWNLOAD_TAG, FACTOR_CHOICE_TAG, GOAL_FANS_TAG, GOAL_RACE_TAG, LIMITED_SHOP_TAG, LOGIN_RECEIPT_TAG, NEWS_TAG, PASS_NOTICE_TAG, RESUME_CAREER_TAG, REWARD_ADVANCE_TAG};
+        use uma_vision::universal_modal::{DATE_CHANGE_TAG, DOWNLOAD_TAG, FACTOR_CHOICE_TAG, GOAL_FANS_TAG, GOAL_RACE_TAG, LIMITED_SHOP_TAG, LOGIN_RECEIPT_TAG, NEWS_TAG, PASS_NOTICE_TAG, RESUME_CAREER_TAG, REWARD_ADVANCE_TAG, SKIP_CONFIRM_TAG};
         let boxes = (self.ocr.is_some() || self.cached_ocr_frame.is_some() || mapper.is_full_width_landscape())
             .then(|| self.recognize_ocr_cached(frame));
         if boxes.as_ref().is_some_and(|boxes| {
@@ -197,6 +197,9 @@ impl RuntimeController {
             return self.modal_scene(hit);
         }
         if mapper.is_full_width_landscape() {
+            if let Some(hit @ U::SafeAdvance { tag: SKIP_CONFIRM_TAG, .. }) = modal {
+                return self.modal_scene(hit);
+            }
             self.universal_close_streak = 0;
             return (SceneId::Unknown, None);
         }

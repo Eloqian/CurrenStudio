@@ -17,7 +17,7 @@ fn planned(turn: u16, before: [UafSportColor; 5], count: u8) -> Game {
 }
 
 /// The whole turn was read, and this came out of it.
-fn choose(rt: &mut crate::runtime_parity::state::RuntimeController, identity: uma_core::SnapshotIdentity, action: uma_core::UafAction) {
+pub(super) fn choose(rt: &mut crate::runtime_parity::state::RuntimeController, identity: uma_core::SnapshotIdentity, action: uma_core::UafAction) {
     let turn = rt.vision_tracker.bundle.as_ref().unwrap().turn;
     rt.vision_tracker.uaf.reading.bind(&identity.run_id, turn, 0);
     rt.vision_tracker.uaf.reading.decided = Some(crate::vision_uaf_reading::Decided::fixture(identity, action));

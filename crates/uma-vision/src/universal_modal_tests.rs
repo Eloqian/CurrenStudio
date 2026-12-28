@@ -312,6 +312,18 @@ fn camp_rest_is_confirmed_without_its_exact_wording() {
     // The wording of the game, in camp and on other days. Both take one turn.
     let turn = b("消耗回合数", 0.99, [0.2, 0.55, 0.4, 0.57], w, h);
     assert!(read(&[b("是否休息并外出？", 0.99, [0.3, 0.45, 0.7, 0.48], w, h), turn.clone()]));
+    // Read from a real camp page: the red mark before a line becomes a character of it.
+    let camp = [b("休息&外出确认", 0.984, [0.346, 0.310, 0.654, 0.338], w, h),
+        b("是否休息并外出？", 0.990, [0.365, 0.488, 0.625, 0.509], w, h),
+        b("①消耗回合数", 0.876, [0.383, 0.526, 0.586, 0.548], w, h),
+        b("@回复体力，干劲提高1个段位", 0.943, [0.251, 0.551, 0.711, 0.575], w, h)];
+    assert!(read(&camp));
+    // Anything else it would cost still keeps the button untouched.
+    for cost in ["①消耗萝卜", "①消耗回合数和金币"] {
+        let mut boxes = camp.to_vec();
+        boxes[2] = b(cost, 0.876, [0.383, 0.526, 0.586, 0.548], w, h);
+        assert!(!read(&boxes), "{cost}");
+    }
     let checkbox = b("今后不再弹出该提示", 0.99, [0.35, 0.59, 0.70, 0.61], w, h);
     let rest = [b("是否休息回复体力？", 0.99, [0.3, 0.45, 0.7, 0.48], w, h), turn, checkbox,
         b("取消", 0.99, [0.22, 0.64, 0.34, 0.67], w, h), b("确定", 0.99, [0.64, 0.64, 0.78, 0.67], w, h)];
@@ -418,4 +430,37 @@ fn the_last_question_is_known_with_and_without_a_reroll() {
         boxes.remove(1);
         assert_eq!(read(&boxes), None, "{title}");
     }
+}
+
+/// 28 December: the first concert of an account cannot be passed over beforehand, and leaving it asks once more.
+#[test]
+fn leaving_a_concert_is_confirmed_in_landscape() {
+    let (w, h) = (1280, 720);
+    let read = |paints: &[([f64; 4], [u8; 4])], boxes: &[OcrTextBox]| {
+        let (frame, _) = mk_frame(w, h, paints);
+        let mapper = ViewportMapper::detect_from_rgba(w, h, &frame.bytes).unwrap();
+        assert!(mapper.is_full_width_landscape());
+        crate::structural_screen::classify_modal_ocr(&frame, &mapper, boxes)
+    };
+    let backdrop = ([0.0, 0.0, 1.0, 1.0], [70, 90, 120, 255]);
+    // The entry in the open menu of the concert, then its question. Both as read from the game.
+    let menu = [backdrop, ([0.92, 0.47, 0.975, 0.97], [253, 253, 253, 255])];
+    assert!(matches!(read(&menu, &[b("跳过", 0.95, [0.932, 0.565, 0.962, 0.59], w, h)]),
+        Some(UniversalScreenHit::SafeAdvance { tag: 25, tap: (1211, 415) })));
+    let dialog = [backdrop, ([0.224, 0.14, 0.773, 0.864], [250, 250, 250, 255]), ([0.512, 0.717, 0.732, 0.82], [120, 205, 10, 255])];
+    let mut boxes = vec![b("跳过确认", 0.999, [0.446, 0.158, 0.550, 0.215], w, h),
+        b("即将跳过演出", 0.999, [0.441, 0.361, 0.557, 0.401], w, h),
+        b("是否确认执行？", 0.996, [0.432, 0.407, 0.560, 0.447], w, h),
+        b("今后不再弹出该提示", 1.0, [0.439, 0.575, 0.612, 0.621], w, h),
+        b("该内容随时可在选项进行更改", 0.997, [0.391, 0.650, 0.606, 0.688], w, h),
+        b("取消", 1.0, [0.343, 0.744, 0.408, 0.800], w, h),
+        b("确定", 1.0, [0.591, 0.744, 0.654, 0.797], w, h)];
+    let Some(UniversalScreenHit::SafeAdvance { tag: SKIP_CONFIRM_TAG, tap }) = read(&dialog, &boxes) else { panic!("not confirmed") };
+    assert!((756..838).contains(&tap.0) && (535..575).contains(&tap.1), "{tap:?}");
+    boxes.push(b("消耗萝卜", 0.95, [0.44, 0.47, 0.56, 0.50], w, h));
+    assert_eq!(read(&dialog, &boxes), None);
+    boxes.pop();
+    // Another question in landscape stays the player's.
+    boxes[0] = b("确认", 0.999, [0.446, 0.158, 0.550, 0.215], w, h);
+    assert_eq!(read(&dialog, &boxes), None);
 }

@@ -416,4 +416,5 @@ fn a_lost_close_of_the_trainee_status_is_sent_again() {
 
 mod event;
 mod reroll;
+mod rest;
 mod swap;

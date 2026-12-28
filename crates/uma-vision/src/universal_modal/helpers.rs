@@ -108,10 +108,8 @@ impl ModalText {
             if matches!(text.trim_end_matches(['！', '!']), "训练员技能考试" | "训练员技能考试挑战中") {
                 continue;
             }
-            // A rest costs its turn, which is not a payment.
-            if text.starts_with("消耗回合") {
-                continue;
-            }
+            // A rest costs its turn, which is not a payment. The mark before it can be read as "①".
+            let text = text.replace("消耗回合", "");
             if contains(&text, DESTRUCTIVE) || contains(&text, BORROW) || text.contains(MODE) {
                 flags.manual_lines += 1;
             }

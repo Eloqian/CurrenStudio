@@ -223,6 +223,12 @@ pub(crate) fn classify_modal_frame(
     }
     let text = ModalText::read(boxes);
     if mapper.is_full_width_landscape() {
+        // "跳过" in the menu of a concert asks once more.
+        if !text.protected && text.manual_lines == 0 && any_contains(boxes, 0.85, &["跳过确认"])
+            && let Some(tap) = confirm_right(frame, boxes, &["确定"])
+        {
+            return Some(UniversalScreenHit::SafeAdvance { tap, tag: SKIP_CONFIRM_TAG });
+        }
         if text.protected || text.manual_lines != 0 || text.resume || text.choice || text.question {
             return None;
         }
@@ -244,6 +250,27 @@ pub(crate) fn classify_modal_frame(
     classify(&text)
 }
 
+fn left_white(frame: &Frame, b: &OcrTextBox, t: &str, labels: &[&str]) -> bool {
+    let cy = b.rect_px.y + b.rect_px.height / 2;
+    let cx = b.rect_px.x + b.rect_px.width / 2;
+    labels.contains(&t) && cx < frame.width * 55 / 100 && cy > frame.height * 50 / 100 && is_white_button(frame, b.rect_px)
+}
+
+/// The green answer of a dialog that also shows its white "取消".
+fn confirm_right(frame: &Frame, boxes: &[OcrTextBox], ok_labels: &[&str]) -> Option<(i32, i32)> {
+    unique_label(boxes, 0.90, |b, t| left_white(frame, b, t, &["取消"]))?;
+    boxes
+        .iter()
+        .filter(|b| {
+            let cx = b.rect_px.x + b.rect_px.width / 2;
+            b.confident_text(0.90).is_some_and(|t| {
+                ok_labels.contains(&t) && cx > frame.width * 45 / 100 && is_green_button(frame, b.rect_px)
+            })
+        })
+        .max_by_key(|b| b.rect_px.y)
+        .map(|b| box_center_i32(b.rect_px))
+}
+
 pub(crate) fn classify_dialog(
     frame: &Frame,
     mapper: &ViewportMapper,
@@ -252,25 +279,8 @@ pub(crate) fn classify_dialog(
 ) -> Option<UniversalScreenHit> {
     let w = frame.width;
     let h = frame.height;
-    let left_white = |b: &OcrTextBox, t: &str, labels: &[&str]| {
-        let cy = b.rect_px.y + b.rect_px.height / 2;
-        let cx = b.rect_px.x + b.rect_px.width / 2;
-        labels.contains(&t) && cx < w * 55 / 100 && cy > h * 50 / 100 && is_white_button(frame, b.rect_px)
-    };
-    let right_green = |b: &OcrTextBox, labels: &[&str]| {
-        let cx = b.rect_px.x + b.rect_px.width / 2;
-        b.confident_text(0.90)
-            .is_some_and(|t| labels.contains(&t) && cx > w * 45 / 100 && is_green_button(frame, b.rect_px))
-    };
-
-    let confirm_right = |ok_labels: &[&str]| -> Option<(i32, i32)> {
-        unique_label(boxes, 0.90, |b, t| left_white(b, t, &["取消"]))?;
-        boxes
-            .iter()
-            .filter(|b| right_green(b, ok_labels))
-            .max_by_key(|b| b.rect_px.y)
-            .map(|b| box_center_i32(b.rect_px))
-    };
+    let left_white = |b: &OcrTextBox, t: &str, labels: &[&str]| left_white(frame, b, t, labels);
+    let confirm_right = |ok_labels: &[&str]| confirm_right(frame, boxes, ok_labels);
 
     // Explicit career finished screen: pick left "前往主页/返回首页" (or left white "关闭" on CN "完成养成/团队编成").
     if any_contains(boxes, 0.85, &["再次养成", "完成养成", "养成完成", "团队编成"])
