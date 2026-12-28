@@ -186,18 +186,6 @@ struct GainCtx<'a> {
     min_confidence: f32,
 }
 
-const CYAN_GAIN_INK: HsvRange = HsvRange {
-    hue_deg: [182.0, 220.0],
-    saturation: [0.50, 1.0],
-    value: [0.70, 1.0],
-};
-
-const CYAN_OUTLINE_INK: HsvRange = HsvRange {
-    hue_deg: [195.0, 225.0],
-    saturation: [0.60, 1.0],
-    value: [0.18, 0.62],
-};
-
 const PINK_BONUS_PILL_INK: HsvRange = HsvRange { hue_deg: [338.0, 24.0], saturation: [0.38, 1.0], value: [0.82, 1.0] };
 const PINK_PILL_DIGIT_INK: HsvRange = HsvRange { hue_deg: [345.0, 20.0], saturation: [0.65, 1.0], value: [0.38, 0.78] };
 
@@ -209,11 +197,12 @@ fn counted(ctx: &GainCtx<'_>, seen: Option<glyphs::Written>, read: impl FnOnce()
     read().filter(fits).or_else(|| gain::at_place(ctx, seen.rect).filter(fits))
 }
 
+/// An arrow `may_lead` the number when the value can be over 1200 with it.
 fn read_gain(
     region: Option<AnchoredRegion>,
     ctx: &GainCtx<'_>,
     panel_rendered: bool,
-    allow_cyan: bool,
+    may_lead: bool,
 ) -> Option<u16> {
     let region = region?;
     let Some(ink) = ctx.gain_ink else {
@@ -230,11 +219,10 @@ fn read_gain(
     };
     let upper_top = if has_upper_band { (crect.height * 18 / 100).min(split_y.saturating_sub(1)) } else { 0 };
     let lower_h = crect.height - split_y;
-    let (mut p_count, mut pd_count, mut o_count, mut c_count, mut outline_count) = (0u32, 0u32, 0u32, 0u32, 0u32);
+    let (mut p_count, mut pd_count, mut o_count) = (0u32, 0u32, 0u32);
     let mut p_cols = vec![(0u32, split_y.max(1), 0u32); crect.width as usize];
     let mut pd_cols = vec![(0u32, split_y.max(1), 0u32); crect.width as usize];
     let mut o_cols = vec![(0u32, lower_h.max(1), 0u32); crect.width as usize];
-    let mut c_cols = vec![(0u32, lower_h.max(1), 0u32); crect.width as usize];
     let (x_min, x_max, pd_min_y) = (crect.width * 12 / 100, crect.width * 88 / 100, (crect.height * 20 / 100).min(split_y));
     for y in 0..crect.height {
         for x in 0..crect.width {
@@ -258,21 +246,12 @@ fn read_gain(
                 let col = &mut o_cols[x as usize];
                 *col = (col.0 + 1, col.1.min(ly), col.2.max(ly));
             }
-            if allow_cyan && CYAN_GAIN_INK.contains(c) {
-                c_count += 1;
-                let col = &mut c_cols[x as usize];
-                *col = (col.0 + 1, col.1.min(ly), col.2.max(ly));
-            }
-            if allow_cyan && CYAN_OUTLINE_INK.contains(c) {
-                outline_count += 1;
-            }
         }
     }
     let upper_area = crect.width.saturating_mul(split_y);
     let lower_area = crect.width.saturating_mul(if has_upper_band { lower_h } else { crect.height });
     let has_upper_pill = has_upper_band && p_count > 0 && p_count.saturating_mul(20) >= upper_area;
     let has_orange = o_count > 0 && o_count.saturating_mul(200) >= lower_area;
-    let has_cyan = allow_cyan && c_count > 0 && c_count.saturating_mul(200) >= lower_area && outline_count > 0;
 
     let upper_rect = uma_core::StageRect { x: crect.x, y: crect.y + upper_top, width: crect.width, height: split_y.saturating_sub(upper_top).max(1) };
     let lower_rect = if has_upper_band && lower_h > 0 {
@@ -280,32 +259,25 @@ fn read_gain(
     } else {
         crect
     };
-    let over1200 = |rect| allow_cyan.then(|| over1200_gold_rois(ctx.frame, rect, false)).flatten();
+    let over1200 = |rect| may_lead.then(|| over1200_gold_rois(ctx.frame, rect, false)).flatten();
     let over1200_lower = over1200(lower_rect);
-    let has_lower_ink = has_orange || has_cyan || over1200_lower.is_some();
+    let unit = ctx.mapper.stage.width as f32 / 720.0;
+    let has_plus = may_lead && glyphs::begins(ctx.frame, lower_rect, unit, &glyphs::LOWER);
+    let has_lower_ink = has_orange || has_plus || over1200_lower.is_some();
     let upper_bounds = || {
         ink_bounds(&pd_cols, pd_count, split_y)
             .or_else(|| ink_bounds(&p_cols, p_count, split_y))
             .map(|(x0, y0, x1, y1)| (x0, y0.saturating_sub(upper_top), x1, y1.saturating_sub(upper_top)))
     };
-    let lower_bounds = || match (
-        has_orange.then(|| ink_bounds(&o_cols, o_count, lower_rect.height)).flatten(),
-        has_cyan.then(|| ink_bounds(&c_cols, c_count, lower_rect.height)).flatten(),
-    ) {
-        (Some(o), None) => Some(o),
-        (None, Some(c)) => Some(c),
-        (Some(o), Some(c)) => Some((o.0.min(c.0), o.1.min(c.1), o.2.max(c.2), o.3.max(c.3))),
-        (None, None) => None,
-    };
+    let lower_bounds = || has_orange.then(|| ink_bounds(&o_cols, o_count, lower_rect.height)).flatten();
 
     let upper = || ocr_tight_band(ctx, upper_rect, upper_bounds(), true, over1200(upper_rect))
         .or_else(|| gain::at_fixed_place(ctx, upper_rect, false))
-        .or_else(|| gain::at_fixed_place(ctx, upper_rect, true).filter(|_| allow_cyan));
+        .or_else(|| gain::at_fixed_place(ctx, upper_rect, true).filter(|_| may_lead));
     let lower = || ocr_tight_band(ctx, lower_rect, lower_bounds(), true, over1200_lower)
-        .or_else(|| gain::at_fixed_place(ctx, lower_rect, true).filter(|_| allow_cyan));
-    let unit = ctx.mapper.stage.width as f32 / 720.0;
-    let upper = || counted(ctx, glyphs::written(ctx.frame, upper_rect, unit, &glyphs::UPPER, allow_cyan), upper);
-    let lower = || counted(ctx, glyphs::written(ctx.frame, lower_rect, unit, &glyphs::LOWER, allow_cyan), lower);
+        .or_else(|| gain::at_fixed_place(ctx, lower_rect, true).filter(|_| may_lead));
+    let upper = || counted(ctx, glyphs::written(ctx.frame, upper_rect, unit, &glyphs::UPPER, may_lead), upper);
+    let lower = || counted(ctx, glyphs::written(ctx.frame, lower_rect, unit, &glyphs::LOWER, may_lead), lower);
     match (has_upper_pill, has_lower_ink) {
         (true, true) => {
             let bonus = upper()?;
@@ -316,7 +288,7 @@ fn read_gain(
         (false, true) => {
             let base = lower()?;
             let bonus = if has_upper_band {
-                blue_upper_bonus(ctx, upper_rect, allow_cyan)?
+                blue_upper_bonus(ctx, upper_rect, may_lead)?
             } else {
                 0
             };
@@ -386,11 +358,11 @@ pub fn observe_selected_tile(
     let (fail_rate, facility_level) = risk::observe(&gain_ctx, refs.rows, slot, layout);
     let panel_rendered = fail_rate.is_some()
         && (layout.facility_level.is_none() || facility_level.is_some());
-    let gain = |region, allow_cyan| read_gain(region, &gain_ctx, panel_rendered, allow_cyan);
+    let gain = |region, may_lead| read_gain(region, &gain_ctx, panel_rendered, may_lead);
     let (stat_gains, skill_pt_gain) = std::thread::scope(|scope| {
         let stats: [_; 5] = std::array::from_fn(|i| {
-            let allow_cyan = refs.five_status[i].is_some_and(|v| v >= 1000);
-            scope.spawn(move || gain(layout.stat_gains[i], allow_cyan))
+            let may_lead = refs.five_status[i].is_some_and(|v| v >= 1000);
+            scope.spawn(move || gain(layout.stat_gains[i], may_lead))
         });
         let points = gain(layout.skill_pt_gain, false);
         (stats.map(|job| job.join().expect("gain reader")), points)

@@ -161,7 +161,7 @@ fn unique_parsed_handles_split_fail_rate_cn_level_and_gain_ink() {
 }
 
 #[test]
-fn cyan_overcap_ink_returns_none_and_stacked_bonus_sums() {
+fn a_blue_background_is_no_number_and_stacked_bonus_sums() {
     let mut frame = blank(720, 1280);
     let mapper = ViewportMapper::from_size(720, 1280).unwrap();
     let g0 = AnchoredRegion { corners: [0.05, 0.62, 0.19, 0.65], zone: AnchorZone::Scale };
@@ -193,12 +193,13 @@ fn cyan_overcap_ink_returns_none_and_stacked_bonus_sums() {
         ocr: None,
         five_status: [Some(139), Some(150), None, None, None],
     };
-    // Plain cyan pool water without dark-blue outline and stat <= 1100 resolves to Some(0).
+    // The heading below the gains can be blue. No number stands here.
     let obs_pool = observe_selected_tile(0, &frame, &mapper, &layout, &boxes_empty, 0.9, refs_low);
     assert_eq!(obs_pool.stat_gains[0], Some(0));
     assert_eq!(obs_pool.stat_gains[1], Some(0));
 
-    // Add dark-blue digit outline (#00558C) inside g0 with stat > 1100 -> unreadable ink returns None.
+    // 28 December, a player's three careers: with a blue heading one dark blue pixel of the hair, the
+    // clothes or the pool passed for a number from 1000 on, so no training was ever read.
     let bytes = Arc::make_mut(&mut frame.bytes);
     for x in r0.x..r0.x + 12 {
         let off = (r0.y as usize * 720 + x as usize) * 4;
@@ -209,7 +210,7 @@ fn cyan_overcap_ink_returns_none_and_stacked_bonus_sums() {
         ..refs_low
     };
     let obs = observe_selected_tile(0, &frame, &mapper, &layout, &boxes_empty, 0.9, refs_over);
-    assert_eq!(obs.stat_gains[0], None);
+    assert_eq!(obs.stat_gains[0], Some(0));
     assert_eq!(obs.stat_gains[1], Some(0));
 
     let r1 = g1.pixels(&mapper).unwrap();

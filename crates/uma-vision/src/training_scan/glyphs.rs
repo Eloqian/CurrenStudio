@@ -113,6 +113,15 @@ fn rim(piece: &[usize], white: &[bool], width: usize, height: usize, reach: usiz
     bright as f32 / all.max(1) as f32
 }
 
+fn pluses<'a>(shapes: &'a [Shape], row: &'a Row) -> impl Iterator<Item = &'a Shape> {
+    shapes.iter().filter(|s| s.cross && (s.width - row.plus).abs() <= 4.0 && (s.height - row.plus).abs() <= 4.0)
+}
+
+/// A number stands in this row, whether it can be read or not.
+pub(super) fn begins(frame: &Frame, column: StageRect, unit: f32, row: &Row) -> bool {
+    Crop::new(frame, column).is_some_and(|crop| pluses(&shapes(&crop, unit), row).next().is_some())
+}
+
 /// None when the number cannot be made out.
 ///
 /// The arrow is drawn when the value with this gain is over 1200, and a badge often covers it. A
@@ -122,7 +131,7 @@ pub(super) fn written(frame: &Frame, column: StageRect, unit: f32, row: &Row, ma
     let crop = Crop::new(frame, column)?;
     let shapes = shapes(&crop, unit);
     let mut best: Option<(u32, StageRect)> = None;
-    for plus in shapes.iter().filter(|s| s.cross && (s.width - row.plus).abs() <= 4.0 && (s.height - row.plus).abs() <= 4.0) {
+    for plus in pluses(&shapes, row) {
         let (mut x, middle) = plus.centre();
         // The arrow has a place of its own and belongs to what stands in the middle.
         let arrow = shapes.iter().find(|s| {
@@ -189,16 +198,19 @@ mod tests {
                 .fill([x + 8, 10, 6, 22], INK).fill([x, 18, 22, 6], INK)
         }
 
+        fn frame(self) -> Frame {
+            Frame {
+                width: 109, height: 45, frame_id: 1, captured_at_ms: 0,
+                format: uma_core::PixelFormat::Rgba8, bytes: self.0.into(),
+            }
+        }
+
         fn digits(self) -> Option<u32> {
             self.digits_when(false)
         }
 
         fn digits_when(self, may_lead: bool) -> Option<u32> {
-            let frame = Frame {
-                width: 109, height: 45, frame_id: 1, captured_at_ms: 0,
-                format: uma_core::PixelFormat::Rgba8, bytes: self.0.into(),
-            };
-            written(&frame, COLUMN, 1.0, &LOWER, may_lead).map(|seen| {
+            written(&self.frame(), COLUMN, 1.0, &LOWER, may_lead).map(|seen| {
                 assert!(seen.rect.x + seen.rect.width <= 86 + 12 * seen.digits, "{:?}", seen.rect);
                 seen.digits
             })
@@ -231,6 +243,14 @@ mod tests {
         let page = || Page::new().plus(31).drawn([60, 8, 13, 27]);
         assert_eq!(page().digits(), Some(1));
         assert_eq!(page().digits_when(true), None);
+    }
+
+    #[test]
+    fn a_number_begins_with_its_plus() {
+        let begins = |page: Page| begins(&page.frame(), COLUMN, 1.0, &LOWER);
+        assert!(begins(Page::new().plus(29)));
+        assert!(!begins(Page::new()));
+        assert!(!begins(Page::new().drawn([29, 8, 20, 27])));
     }
 
     /// Without its second digit the number would not stand in the middle.
