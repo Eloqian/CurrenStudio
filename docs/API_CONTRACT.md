@@ -427,6 +427,9 @@ Tauri 调用 `get_bootstrap_info()`，浏览器窗口使用片段里的单次启
 | POST /api/race-schedules/{name} | `{target_races_by_turn:Record<string,number>}`，返回 `{saved:string,schedules:...}`。 |
 | DELETE /api/race-schedules/{name} | 返回 `{deleted:string,schedules:...}`。 |
 | POST /api/update/check | 查询 `{repository}/releases/latest` 重定向，返回 `{current:string,newer:string\|null,release_url:string}`；失败返回 502 `update_check_failed`。 |
+| POST /api/update/download | `{version:string}`，在后台下载这一版的安装包，返回快照，进度见 `update`。已经下载好或正在下载同一版时没有作用。版本号不对或不比现在新返回 400 `invalid_request`，不是安装版返回 409 `update_manual_only`。 |
+| POST /api/update/cancel | 无请求体，停止下载，返回快照。 |
+| POST /api/update/install | 无请求体。启动安装程序并关闭软件，返回快照。正在养成、做日常、用小工具或跟随时返回 409 `session_conflict`；模拟器正在连接或已经在更新时返回 409 `device_busy`；还没下载好返回 409 `update_not_ready`；文件变了、写不进或启动不了时返回 409 `update_wrong_file`、`update_not_saved`、`update_not_started`。 |
 | GET /api/notices | 拉取仓库 `notice.json` 并按当前版本和链接白名单过滤，返回 `{items:AppNotice[]}`；失败返回 502 `notice_fetch_failed`。 |
 | GET /api/logs | `{events:[{ts_ms,instance_id,run_id,commit_seq,scene,action_summary,stall_level,note}],dropped_events:number}`。 |
 | POST /api/logs/clear | `{ok:true}`。 |
@@ -519,11 +522,20 @@ type EnginePublicSnapshot = {
   latest_flow_intent:FlowIntent|null,waiting:string|null,ops_decision:string|null,daily_progress:Progress[],
   watchdog_stall:{level:"healthy"|"minor"|"major"|"critical",elapsed_ms:number,scene:string,reason:string}|null,
   sidecars_ready:{ocr_engine:boolean,game_catalog:boolean,uaf_model:boolean,skill_models:boolean},
-  vision_parity:VisionStatus|null,uaf:UafTurnState|null,art_pack:ArtPackStatus
+  vision_parity:VisionStatus|null,uaf:UafTurnState|null,art_pack:ArtPackStatus,
+  update:UpdateStatus
 }
 type ArtPackStatus = {state:"none"|"loading"|"ready"|"failed"|"off", version:number|null,
   received_bytes:number, total_bytes:number, reason_code:string|null}
+type UpdateStatus = {state:"none"|"loading"|"ready"|"installing"|"installed"|"failed", version:string|null,
+  received_bytes:number, total_bytes:number, reason_code:string|null, can_install:boolean}
 ```
+
+`update` 是软件自身的更新。`version` 是这个状态说的那一版。`installed` 只在从软件里更新后第一次打开时出现；装完打开的仍是旧版时，为 `failed` 和 `update_not_installed`。`can_install` 为 false 表示这一份不是用安装程序装的，或者开在浏览器窗口里，只能手动更新。
+
+每个发行版带一份 `update.json`：`{"signed":"…","signature":"…"}`。`signed` 是一段 JSON 文本 `{"version","size","sha256"}`，`signature` 是对这段文本的 Ed25519 签名（十六进制）。公钥和下载地址写在 `crates/uma-engine/src/self_update/source.rs`。签名不对、版本对不上、大小或 SHA-256 不一致，安装包都不会留下。可以加别的下载地址，那里要有同样的文件；信不信只看签名，不看地址。
+
+安装包放在设置文件旁边的 `update`，启动前再核对一次。软件用 `/S /RESTART /D=<安装位置>` 启动它，然后自己关掉；安装程序最多等一分钟，换好文件后重新打开软件，没装成也会打开原来的版本。
 
 `art_pack` 是游戏图片包的状态。桌面端启动后在后台下载，不影响启动、识别和操作。`none` 是这个版本还没有下载地址，也没装过这一版图片包；`loading` 时看 `received_bytes` 和 `total_bytes`，下载中大约每半秒推送一次；`failed` 时 `reason_code` 说明原因；`off` 是玩家关掉了 `ops.download_pictures`。`version` 是已经装好的图片包，任何状态下都可能有值：换新版时旧图片一直能用，新的装完才换。`version` 变了，之前返回 404 的图片就可能有了，界面要重新请求。
 
@@ -665,6 +677,7 @@ slot 从 0 数。五维与训练格按速、耐、力、根、智排序（0–4�
 | veterans/candidates.items[].reason_code | `below_retention_threshold` | 当前画面的已确认属性与因子证据低于用户设置的保留条件。无法确认的文本为 null，缺少判断依据时不列入候选。 |
 | preflight.missing_hints[] | `msvc_crt_missing_or_old`, `text_recognition_missing`, `ort_missing`, `ocr_models_missing`, `game_data_missing`, `game_data_invalid`, `scene_signatures_missing`, `support_signatures_missing`, `skill_data_missing`, `uaf_solver_model_unattached` | Visual C++ 运行库缺少或太旧、文字识别没有启动，以及 ORT、OCR、目录、特征、技能数据、模型缺失或游戏数据校验失败。 |
 | art_pack.reason_code | `art_pack_unreachable`, `art_pack_wrong_file`, `art_pack_not_saved` | 连不上或下载中断、下载到的不是这一版图片包、写不进硬盘。 |
+| update.reason_code | `update_unreachable`, `update_wrong_file`, `update_not_saved`, `update_not_started`, `update_not_installed` | 连不上或下载中断、文件或签名不对、写不进硬盘、安装程序启动不了、上次没装成。 |
 | WS auth_error.code | `malformed_auth`, `auth_required`, `unauthorized`, `auth_timeout` | 首帧 JSON 无效、首帧类型错误、无效凭据、5 秒内没有认证。 |
 
 ## WebSocket

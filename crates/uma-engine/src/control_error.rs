@@ -21,6 +21,9 @@ pub enum ControlError {
     DeviceBusy,
     #[error("{0}")]
     InvalidRequest(String),
+    /// A stable code of its own.
+    #[error("{0}")]
+    Update(&'static str),
     #[error("{0}")]
     Internal(String),
 }

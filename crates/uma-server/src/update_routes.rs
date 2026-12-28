@@ -11,6 +11,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use uma_engine::EnginePublicSnapshot;
 
 use crate::ServerState;
 
@@ -20,6 +21,9 @@ type Reply = Result<Json<Value>, Error>;
 pub(crate) fn router() -> Router<Arc<ServerState>> {
     Router::new()
         .route("/api/update/check", post(check_update))
+        .route("/api/update/download", post(download_update))
+        .route("/api/update/cancel", post(cancel_update))
+        .route("/api/update/install", post(install_update))
         .route("/api/notices", get(notices))
         .route("/api/profiles/{name}/share", get(share_profile))
         .route("/api/race-schedules", get(list_schedules))
@@ -40,6 +44,33 @@ async fn check_update() -> Reply {
         .await
         .map_err(|e| Error::new(StatusCode::BAD_GATEWAY, "update_check_failed", e))?;
     Ok(Json(json!(result)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DownloadRequest {
+    version: String,
+}
+
+async fn download_update(
+    State(s): State<Arc<ServerState>>,
+    Json(body): Json<DownloadRequest>,
+) -> Result<Json<EnginePublicSnapshot>, Error> {
+    s.engine.fetch_update(&body.version)?;
+    Ok(Json(s.engine.snapshot()))
+}
+
+async fn cancel_update(State(s): State<Arc<ServerState>>) -> Json<EnginePublicSnapshot> {
+    s.engine.cancel_update();
+    Json(s.engine.snapshot())
+}
+
+async fn install_update(State(s): State<Arc<ServerState>>) -> Result<Json<EnginePublicSnapshot>, Error> {
+    blocking(move || {
+        s.engine.install_update()?;
+        Ok(Json(s.engine.snapshot()))
+    })
+    .await
 }
 
 async fn notices() -> Reply {

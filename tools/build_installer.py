@@ -23,11 +23,13 @@ class Identity:
     """The identifier in tauri.conf.json. Windows keeps the window's cache under this name."""
     data: str
     """The folder in %LOCALAPPDATA% that crates/uma-desktop/src/preflight.rs uses for settings."""
+    patience: int
+    """Seconds an update that the program started itself waits for it to close."""
 
 
-RELEASE = Identity("Curren Studio", "io.github.eloqian.currenstudio", "CurrenStudio")
+RELEASE = Identity("Curren Studio", "io.github.eloqian.currenstudio", "CurrenStudio", 60)
 # For tools/try_installer.py. Shares no folder, shortcut or registry key with a real installation.
-TRIAL = Identity("Curren Studio 安装测试", "io.github.eloqian.currenstudio.installertest", "CurrenStudioInstallerTest")
+TRIAL = Identity("Curren Studio 安装测试", "io.github.eloqian.currenstudio.installertest", "CurrenStudioInstallerTest", 4)
 
 
 def quoted(path: str) -> str:
@@ -62,6 +64,7 @@ def build_installer(
     defines = {
         "FILES": macros, "OUTPUT": output, "ICON": ICON, "VERSION": version, "REPOSITORY": repository,
         "PRODUCT": identity.product, "ID": identity.id, "DATA_NAME": identity.data, "SIZE_KB": size // 1024,
+        "PATIENCE": identity.patience,
     }
     subprocess.run(
         [nsis / "makensis.exe", "/NOCONFIG", "/WX", "/V2", "/INPUTCHARSET", "UTF8",

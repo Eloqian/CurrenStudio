@@ -27,7 +27,10 @@ import {
   postResolveTransaction,
   postRunAction,
   postTestWebhook,
+  postUpdateCancel,
   postUpdateCheck,
+  postUpdateDownload,
+  postUpdateInstall,
   requestCompactHud,
   saveProfile,
   saveRaceSchedule,
@@ -50,6 +53,8 @@ import type {
 const THEME_KEY = "curren_studio_theme";
 const GUIDE_KEY = "curren_studio_guide_done";
 const NO_UPDATE_CHECK_KEY = "curren_studio_no_update_check";
+const NO_UPDATE_DOWNLOAD_KEY = "curren_studio_no_update_download";
+const SKIPPED_UPDATE_KEY = "curren_studio_skipped_update";
 const DISMISSED_NOTICES_KEY = "curren_studio_dismissed_notices";
 const RECONNECT_MS = 2000;
 const ACTIVITY_LIMIT = 50;
@@ -110,6 +115,9 @@ interface StudioState {
   raceSchedules: RaceSchedulesMap;
   update: UpdateCheckState;
   autoCheckUpdates: boolean;
+  autoDownloadUpdates: boolean;
+  /** The version the player does not want to hear of again. */
+  skippedUpdate: string | null;
   notices: AppNotice[];
   dismissedNoticeIds: string[];
   logs: DiagnosticEvent[];
@@ -151,6 +159,13 @@ interface StudioState {
   deleteRaceSchedulePreset: (name: string) => Promise<void>;
   setAutoCheckUpdates: (enabled: boolean) => void;
   checkUpdate: (silent?: boolean) => Promise<void>;
+  setAutoDownloadUpdates: (enabled: boolean) => void;
+  downloadUpdate: (version: string) => Promise<void>;
+  /** After a failure. By now there may be an even newer version. */
+  retryUpdate: () => Promise<void>;
+  cancelUpdate: () => Promise<void>;
+  installUpdate: () => Promise<void>;
+  skipUpdate: (version: string) => void;
   refreshNotices: (silent?: boolean) => Promise<void>;
   dismissNotice: (id: string) => void;
   sendTestNotification: () => Promise<void>;
@@ -358,6 +373,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
     raceSchedules: {},
     update: { state: "idle", current: "", newer: null, releaseUrl: null },
     autoCheckUpdates: readStorage(NO_UPDATE_CHECK_KEY) !== "1",
+    autoDownloadUpdates: readStorage(NO_UPDATE_DOWNLOAD_KEY) !== "1",
+    skippedUpdate: readStorage(SKIPPED_UPDATE_KEY),
     notices: [],
     dismissedNoticeIds: readDismissedNotices(),
     logs: [],
@@ -393,6 +410,11 @@ export const useStudioStore = create<StudioState>((set, get) => {
         void loadRaceSchedules(boot);
         if (!startupChecksDone) {
           startupChecksDone = true;
+          if (snapshot.update.state === "installed") {
+            get().showToast("ok", `已经更新到 ${snapshot.update.version}`);
+          } else if (snapshot.update.state === "failed") {
+            get().showToast("warn", `没能更新到 ${snapshot.update.version}，现在还是原来的版本。原因见“设置 > 关于”`);
+          }
           if (get().autoCheckUpdates) {
             void get().checkUpdate(true);
             void get().refreshNotices(true);
@@ -657,11 +679,61 @@ export const useStudioStore = create<StudioState>((set, get) => {
             releaseUrl: res.release_url,
           },
         });
+        // Asking by hand brings a skipped version back.
+        if (!silent && get().skippedUpdate !== null) {
+          writeStorage(SKIPPED_UPDATE_KEY, "");
+          set({ skippedUpdate: null });
+        }
+        const { autoDownloadUpdates, skippedUpdate, snapshot } = get();
+        const { state, version, can_install } = snapshot.update;
+        // The start after a failed installation says so, instead of offering the same again at once.
+        const justFailed = silent && state === "failed" && version === res.newer;
+        if (res.newer && res.newer !== skippedUpdate && autoDownloadUpdates && can_install && !justFailed) {
+          await postUpdateDownload(boot, res.newer).catch((err: unknown) => {
+            if (!silent) reportError("下载更新", err);
+          });
+        }
       } catch {
         set((s) => ({
           update: { ...s.update, state: silent ? "idle" : "failed", current: boot.version },
         }));
       }
+    },
+
+    setAutoDownloadUpdates: (enabled) => {
+      writeStorage(NO_UPDATE_DOWNLOAD_KEY, enabled ? "0" : "1");
+      set({ autoDownloadUpdates: enabled });
+    },
+
+    downloadUpdate: async (version) => {
+      const boot = requireEngine();
+      if (boot) await postUpdateDownload(boot, version).catch((err: unknown) => reportError("下载更新", err));
+    },
+
+    retryUpdate: async () => {
+      await get().checkUpdate(true);
+      const { update, snapshot } = get();
+      const version = update.newer ?? snapshot.update.version;
+      if (version) await get().downloadUpdate(version);
+    },
+
+    cancelUpdate: async () => {
+      const boot = requireEngine();
+      if (boot) await postUpdateCancel(boot).catch((err: unknown) => reportError("取消下载", err));
+    },
+
+    installUpdate: async () => {
+      const boot = requireEngine();
+      if (!boot) return;
+      await postUpdateInstall(boot).catch((err: unknown) => {
+        // The program may be gone before it has answered.
+        if (err instanceof HttpError) reportError("更新", err);
+      });
+    },
+
+    skipUpdate: (version) => {
+      writeStorage(SKIPPED_UPDATE_KEY, version);
+      set({ skippedUpdate: version });
     },
 
     refreshNotices: async (silent = false) => {

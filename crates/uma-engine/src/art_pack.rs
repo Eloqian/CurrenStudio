@@ -2,7 +2,6 @@
 //! They lie in `art_pack/<version>` beside the settings. Pictures the player put into `skill_icons` and
 //! `card_art` are never touched and are shown first.
 
-mod fetch;
 mod source;
 #[cfg(test)]
 mod tests;
@@ -16,6 +15,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::EngineService;
+use crate::download::{self, Expected, Failure};
 pub use source::ArtPackSource;
 
 const FOLDER: &str = "art_pack";
@@ -42,30 +42,6 @@ pub struct ArtPackStatus {
     pub received_bytes: u64,
     pub total_bytes: u64,
     pub reason_code: Option<String>,
-}
-
-#[derive(Debug, thiserror::Error)]
-enum Failure {
-    #[error("not reachable: {0}")]
-    Unreachable(String),
-    #[error("not the expected file: {0}")]
-    WrongFile(String),
-    #[error("not saved: {0}")]
-    NotSaved(String),
-    #[error("switched off meanwhile")]
-    Stopped,
-}
-
-impl From<reqwest::Error> for Failure {
-    fn from(error: reqwest::Error) -> Self {
-        Self::Unreachable(format!("{error:?}"))
-    }
-}
-
-impl From<std::io::Error> for Failure {
-    fn from(error: std::io::Error) -> Self {
-        Self::NotSaved(error.to_string())
-    }
 }
 
 #[derive(Default)]
@@ -121,8 +97,12 @@ impl Job {
     }
 
     async fn try_address(&self, address: &str) -> Result<(), Failure> {
+        if !self.update(|status| status.received_bytes = 0) {
+            return Err(Failure::Stopped);
+        }
+        let expected = Expected { size: self.source.size, sha256: &self.source.sha256 };
         let told = std::cell::Cell::new(None::<Instant>);
-        let pack = fetch::download(address, &self.source, |received| {
+        let pack = download::download(address, expected, |received| {
             let current = self.update(|status| status.received_bytes = received);
             if current && told.get().is_none_or(|at| at.elapsed() >= PROGRESS_EVERY) {
                 told.set(Some(Instant::now()));
@@ -139,33 +119,7 @@ impl Job {
     }
 
     async fn fetch(&self) -> Result<(), Failure> {
-        let mut addresses: Vec<&String> = self.source.addresses.iter().collect();
-        let mut last = Failure::Stopped;
-        for wait in std::iter::once(Duration::ZERO).chain(self.source.retry_waits.iter().copied()) {
-            tokio::time::sleep(wait).await;
-            let mut again = Vec::new();
-            for address in addresses {
-                if !self.update(|status| status.received_bytes = 0) {
-                    return Err(Failure::Stopped);
-                }
-                match self.try_address(address).await {
-                    Err(failure @ (Failure::Unreachable(_) | Failure::WrongFile(_))) => {
-                        tracing::info!(address, %failure, "picture pack not loaded");
-                        // The same address would give the same wrong file.
-                        if matches!(failure, Failure::Unreachable(_)) {
-                            again.push(address);
-                        }
-                        last = failure;
-                    }
-                    done => return done,
-                }
-            }
-            if again.is_empty() {
-                break;
-            }
-            addresses = again;
-        }
-        Err(last)
+        download::first_good(&self.source.addresses, &self.source.retry_waits, async |address: &str| self.try_address(address).await).await
     }
 
     fn run(self) {

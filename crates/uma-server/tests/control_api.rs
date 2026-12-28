@@ -168,6 +168,25 @@ async fn the_picture_pack_is_in_the_snapshot_and_follows_its_setting() {
 }
 
 #[tokio::test]
+async fn a_copy_that_was_not_installed_is_updated_by_hand() {
+    let app = build_router_with_security(Arc::new(EngineService::new(AppConfig::default())), Arc::new(ServerSecurityConfig::with_token("control")));
+    let mut answers = Vec::new();
+    for (path, body, token) in [
+        ("download", r#"{"version":"99.0.0"}"#, "control"), ("download", r#"{"version":"x"}"#, "control"), ("download", "{}", "control"),
+        ("install", "null", "control"), ("cancel", "null", "control"), ("install", "null", "other"),
+    ] {
+        let request = Request::post(format!("/api/update/{path}")).header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {token}")).body(Body::from(body)).unwrap();
+        let answer = app.clone().oneshot(request).await.unwrap();
+        let status = answer.status().as_u16();
+        let body: Value = serde_json::from_slice(&answer.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        answers.push((status, body["code"].as_str().unwrap_or_else(|| body["update"]["state"].as_str().unwrap()).to_owned()));
+    }
+    let expected = [(409, "update_manual_only"), (400, "invalid_request"), (400, "invalid_request"), (409, "update_not_ready"), (200, "none"), (401, "unauthorized")];
+    assert_eq!(answers, expected.map(|(status, code)| (status, code.to_owned())));
+}
+
+#[tokio::test]
 async fn pictures_come_from_the_folders_beside_the_settings() {
     let dir = std::env::temp_dir().join(format!("curren-skill-icon-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("skill_icons")).unwrap();

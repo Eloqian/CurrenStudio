@@ -32,6 +32,7 @@ VIProductVersion "${VERSION}.0"
 VIFileVersion "${VERSION}.0"
 
 Var Update
+Var Restart
 Var DeleteData
 Var DeleteDataBox
 
@@ -96,13 +97,62 @@ Function ${UN}WaitUntilClosed
     ${EndIf}
   ${LoopWhile} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${PRODUCT} 还开着，或者别的程序正在用它的文件。$\r$\n$\r$\n正在养成的话，请等这一局结束。关掉以后，再点“重试”。" /SD IDCANCEL IDRETRY`
   SetErrorLevel 2
+  !if "${UN}" == ""
+    Call OpenAgain
+  !endif
   Quit
 FunctionEnd
 !macroend
 !insertmacro WAIT_UNTIL_CLOSED ""
 !insertmacro WAIT_UNTIL_CLOSED "un."
 
+; Curren Studio starts the installer with /RESTART and closes itself. Whatever comes of the update, the player gets
+; the program back.
+Function OpenAgain
+  ${If} $Restart == 1
+    ClearErrors
+    ${If} ${FileExists} "$INSTDIR\${PROGRAM}"
+      SetOutPath "$INSTDIR"
+      Exec '"$INSTDIR\${PROGRAM}"'
+    ${Else}
+      SetErrors
+    ${EndIf}
+    ${If} ${Errors}
+      Call TellBroken
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function TellBroken
+  MessageBox MB_OK|MB_ICONSTOP "更新没有装好，${PRODUCT} 打不开。可能是硬盘空间不够，或者文件被杀毒软件拦住了。设置和记录都还在。$\r$\n$\r$\n处理以后，再运行一次安装程序：$\r$\n$EXEPATH"
+FunctionEnd
+
+; Time for the program that started the update to close, and for what it started itself.
+Function WaitForRestart
+  IntOp $3 ${PATIENCE} * 4
+  ${For} $2 1 $3
+    StrCpy $0 0
+    !insertmacro EACH_FILE CHECK_IN_USE
+    ${If} $0 = 0
+      Return
+    ${EndIf}
+    Sleep 250
+  ${Next}
+FunctionEnd
+
+Function .onInstFailed
+  ${If} $Restart == 1
+    Call TellBroken
+  ${EndIf}
+FunctionEnd
+
 Function .onInit
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/RESTART" $1
+  ${IfNot} ${Errors}
+    StrCpy $Restart 1
+  ${EndIf}
   ${IfNot} ${AtLeastWin10}
   ${OrIfNot} ${IsNativeAMD64}
     MessageBox MB_OK|MB_ICONSTOP "${PRODUCT} 只能装在 64 位的 Windows 10 或 Windows 11 上。" /SD IDOK
@@ -136,6 +186,21 @@ Function CheckFolder
   ${EndIf}
 FunctionEnd
 
+; In MB: the free KB of a large disk do not fit into a number here.
+!macro NEED_SPACE FOLDER
+  ${If} $0 == ""
+    ${GetRoot} "${FOLDER}" $3
+    ClearErrors
+    ${DriveSpace} "$3\" "/D=F /S=M" $4
+    IntOp $5 ${SIZE_KB} / 1024
+    IntOp $5 $5 + 50
+    ${IfNot} ${Errors}
+    ${AndIf} $4 < $5
+      StrCpy $0 "$3 盘剩下的空间不够，要留出 $5 MB。"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; Leaves an existing folder as it was.
 Function CheckWritable
   StrCpy $0 ""
@@ -155,6 +220,9 @@ Function CheckWritable
   ${If} $2 = 1
     RMDir "$INSTDIR"
   ${EndIf}
+  ; Asked before the old version goes. The installer unpacks everything into the folder for temporary files first.
+  !insertmacro NEED_SPACE "$INSTDIR"
+  !insertmacro NEED_SPACE "$TEMP"
 FunctionEnd
 
 Function LeaveFolderPage
@@ -175,11 +243,16 @@ Function RemoveVersion
   ${If} $0 <> 0
     MessageBox MB_OK|MB_ICONEXCLAMATION "旧版还开着，或者它的文件删不掉。请关掉 ${PRODUCT}，再运行一次安装程序。$\r$\n$\r$\n$6" /SD IDOK
     SetErrorLevel 2
+    Call OpenAgain
     Quit
   ${EndIf}
 FunctionEnd
 
 Section
+  ; First of all: a program that is opened again beside itself only says that it is already running.
+  ${If} $Restart == 1
+    Call WaitForRestart
+  ${EndIf}
   ; A silent installation has not passed the folder page.
   ${If} ${Silent}
     Call CheckFolder
@@ -188,6 +261,7 @@ Section
     ${EndIf}
     ${If} $0 != ""
       SetErrorLevel 4
+      Call OpenAgain
       Quit
     ${EndIf}
   ${EndIf}
@@ -231,6 +305,7 @@ Section
 
   Call InstallRequirements
   SetOutPath "$INSTDIR"
+  Call OpenAgain
 SectionEnd
 
 Function AddDesktopShortcut

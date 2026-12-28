@@ -11,6 +11,7 @@ pub mod daily_flow;
 pub mod daily_parity;
 pub mod daily_parity_state;
 mod device_target;
+mod download;
 pub mod diagnostics;
 pub mod executor;
 pub mod frame_stream;
@@ -28,6 +29,8 @@ pub use runtime_parity::*;
 pub(crate) use runtime_parity::daily_persistence::AccountKey;
 mod runtime_solve;
 pub mod scenarios;
+mod self_update;
+pub use self_update::{InstallUpdate, UpdateSource, UpdateState, UpdateStatus};
 pub mod runtime_resources;
 pub mod vision_aptitudes;
 mod verified_deck;
@@ -150,6 +153,8 @@ pub struct EnginePublicSnapshot {
     pub uaf: Option<UafTurnState>,
     #[serde(default)]
     pub art_pack: ArtPackStatus,
+    #[serde(default)]
+    pub update: UpdateStatus,
 }
 
 pub struct EngineService {
@@ -172,6 +177,7 @@ pub struct EngineService {
     state_watch_tx: Arc<tokio::sync::watch::Sender<u64>>,
     state_rev_seq: Arc<AtomicU64>,
     art_pack: Arc<art_pack::ArtPack>,
+    self_update: Arc<self_update::SelfUpdate>,
 }
 
 impl EngineService {
@@ -204,6 +210,7 @@ impl EngineService {
             state_watch_tx: Arc::new(state_watch_tx),
             state_rev_seq: Arc::new(AtomicU64::new(0)),
             art_pack: Arc::default(),
+            self_update: Arc::default(),
         }
     }
 
@@ -305,6 +312,7 @@ impl EngineService {
             vision_parity: views.vision_parity,
             uaf,
             art_pack: self.art_pack.status(),
+            update: self.self_update.status(),
         }
     }
 

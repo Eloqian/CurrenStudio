@@ -3,6 +3,7 @@ import { profileName } from "../../lib/labels";
 import { pictureLost } from "../../lib/runSummary";
 import { useStudioStore } from "../../store/useStudioStore";
 import type { StudioTab } from "../../types/studio";
+import { Badge } from "../ui/Primitives";
 
 const NAV_ITEMS: { id: StudioTab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "主页", icon: Home },
@@ -18,7 +19,10 @@ export function SidebarRail() {
   const capture = useStudioStore((s) => s.snapshot.capture);
   const lost = pictureLost(capture);
   const profile = useStudioStore((s) => s.config.ops.active_profile);
-  const hasUpdate = useStudioStore((s) => s.update.state === "newer");
+  const updateLabel = useStudioStore(({ snapshot, update, skippedUpdate }) => {
+    if (snapshot.update.state === "ready" && snapshot.update.version !== skippedUpdate) return "可更新";
+    return update.state === "newer" && update.newer !== skippedUpdate ? "新版本" : null;
+  });
 
   return (
     <aside className="cs-rail w-[196px] shrink-0 flex flex-col px-3 pt-4 pb-3.5 select-none">
@@ -52,12 +56,10 @@ export function SidebarRail() {
                 style={{ color: active ? "var(--cs-primary)" : "var(--cs-ink-soft)" }}
               />
               {label}
-              {id === "settings" && hasUpdate && (
-                <span
-                  className="ml-auto w-2 h-2 rounded-full shrink-0"
-                  title="发现新版本"
-                  style={{ backgroundColor: "var(--cs-primary)" }}
-                />
+              {id === "settings" && updateLabel && (
+                <Badge tone="coral" className="ml-auto -mr-1.5">
+                  {updateLabel}
+                </Badge>
               )}
             </button>
           );

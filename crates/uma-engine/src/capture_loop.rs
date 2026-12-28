@@ -128,11 +128,13 @@ impl EngineService {
     // A nonblocking reservation keeps slow device discovery and worker joins
     // outside frame_step. The mutex protects no data that a panic can corrupt.
     pub(crate) fn reserve_device(&self) -> Result<MutexGuard<'_, ()>, &'static str> {
-        match self.device_lifecycle.try_lock() {
-            Ok(guard) => Ok(guard),
-            Err(TryLockError::WouldBlock) => Err(DEVICE_TRANSITION_BUSY),
-            Err(TryLockError::Poisoned(err)) => Ok(err.into_inner()),
-        }
+        let guard = match self.device_lifecycle.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::WouldBlock) => return Err(DEVICE_TRANSITION_BUSY),
+            Err(TryLockError::Poisoned(err)) => err.into_inner(),
+        };
+        // The program closes in a moment. Nothing may start that would be cut off.
+        if self.self_update.closes_program() { Err(DEVICE_TRANSITION_BUSY) } else { Ok(guard) }
     }
 
     pub(crate) fn begin_connect(&self) -> Result<MutexGuard<'_, ()>, &'static str> {

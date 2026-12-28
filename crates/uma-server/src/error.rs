@@ -38,6 +38,7 @@ impl From<uma_engine::ControlError> for ApiError {
             SessionConflict => Self::new(StatusCode::CONFLICT, "session_conflict", error.to_string()),
             DeviceUnavailable => Self::new(StatusCode::BAD_GATEWAY, "device_unavailable", error.to_string()),
             DeviceBusy => Self::new(StatusCode::CONFLICT, "device_busy", error.to_string()),
+            Update(code) => Self::new(StatusCode::CONFLICT, code, code),
             InvalidRequest(detail) => Self::bad("invalid_request", detail),
             Internal(detail) => Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", detail),
         }

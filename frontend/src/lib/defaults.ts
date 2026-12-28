@@ -229,5 +229,6 @@ export function createEmptySnapshot(): EnginePublicSnapshot {
     vision_parity: null,
     uaf: null,
     art_pack: { state: "none", version: null, received_bytes: 0, total_bytes: 0, reason_code: null },
+    update: { state: "none", version: null, received_bytes: 0, total_bytes: 0, reason_code: null, can_install: false },
   };
 }

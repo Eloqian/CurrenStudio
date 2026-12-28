@@ -17,6 +17,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import winreg
 from pathlib import Path
 
@@ -95,6 +97,73 @@ def start_check(folder: Path) -> dict:
     out = subprocess.run([folder / "CurrenStudio.exe", "--preflight-json"], cwd=folder, env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, check=True).stdout
     return json.loads(out)
+
+
+def signal_program(nsis: Path, work: Path) -> Path:
+    """Stands in for the program: it only notes that it was started, and closes."""
+    program, script = work / "signal.exe", work / "signal.nsi"
+    script.write_text(f'''Unicode true
+OutFile "{program}"
+RequestExecutionLevel user
+SilentInstall silent
+Section
+  FileOpen $0 "$EXEDIR\\started.txt" a
+  FileSeek $0 0 END
+  FileWrite $0 "x"
+  FileClose $0
+SectionEnd
+''', encoding="utf-8-sig")
+    subprocess.run([nsis / "makensis.exe", "/NOCONFIG", "/WX", "/V2", script], check=True)
+    return program
+
+
+def updates_itself(nsis: Path, work: Path) -> None:
+    """The program starts the installer with /RESTART, closes, and is opened again whatever came of it."""
+    stage = work / "signal stage"
+    (stage / "docs").mkdir(parents=True)
+    shutil.copyfile(signal_program(nsis, work), stage / "CurrenStudio.exe")
+    (stage / "docs/a.txt").write_text("a")
+    setups = {version: work / f"signal-{version}.exe" for version in ("0.0.3", "0.0.4", "0.0.5")}
+    for version, setup in setups.items():
+        build_installer(nsis, stage, setup, version, "https://example.invalid", TRIAL)
+    folder = work / "自己 更新"
+    program, started = folder / "CurrenStudio.exe", folder / "started.txt"
+
+    def update(version: str) -> int:
+        return subprocess.run(f'"{setups[version]}" /S /RESTART /D={folder}').returncode
+
+    def starts() -> int:
+        """The installer does not wait for the program it opens."""
+        for _ in range(50):
+            time.sleep(0.1)
+            if started.is_file() and started.read_text() != seen:
+                break
+        return len(started.read_text()) if started.is_file() else 0
+
+    seen = ""
+    expect("a plain silent installation opens nothing", install(setups["0.0.3"], folder) == 0 and not started.exists())
+    running = subprocess.Popen([program], creationflags=CREATE_SUSPENDED)
+    closing = threading.Timer(1.5, running.kill)
+    closing.start()
+    expect("an update waits until the program has closed", update("0.0.4") == 0 and registered("DisplayVersion") == "0.0.4"
+           and running.wait() is not None)
+    expect("and opens it again", starts() == 1)
+    seen = started.read_text()
+    with held_by_reader(folder / "docs/a.txt"):
+        expect("an update that cannot replace a file is given up", update("0.0.5") == 2 and registered("DisplayVersion") == "0.0.4")
+    expect("and opens the old version again", starts() == 2 and program.is_file())
+    # Refused for its folder: the settings of an unpacked copy lie there.
+    seen = started.read_text()
+    (folder / "uninstall.exe").rename(folder / "kept.exe")
+    (folder / "curren-studio.config.json").write_text("{}")
+    running = subprocess.Popen([program], creationflags=CREATE_SUSPENDED)
+    closed = []
+    closing = threading.Timer(1.5, lambda: (closed.append(started.read_text()), running.kill()))
+    closing.start()
+    expect("a refused update also waits for the program first", update("0.0.5") == 4 and closed == [seen] and starts() == 3)
+    (folder / "curren-studio.config.json").unlink()
+    (folder / "kept.exe").rename(folder / "uninstall.exe")
+    expect("the updated version uninstalls", uninstall(folder) == 0)
 
 
 def trial(stage: Path, work: Path) -> None:
@@ -191,6 +260,7 @@ def main() -> None:
         raise SystemExit("an earlier trial left something behind")
     work = Path(tempfile.mkdtemp(prefix="installer trial ")).resolve()
     try:
+        updates_itself(fetch_nsis(), work)
         trial(args.stage.resolve(), work)
     finally:
         for folder in (work, DATA, CACHE):

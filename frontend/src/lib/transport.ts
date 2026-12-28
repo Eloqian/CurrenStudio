@@ -195,6 +195,13 @@ export const deleteRaceSchedule = (boot: BootstrapInfo, name: string) =>
 export const postUpdateCheck = (boot: BootstrapInfo) =>
   request<{ current: string; newer: string | null; release_url: string }>(boot, "POST", "/api/update/check", null, 12000);
 
+export const postUpdateDownload = (boot: BootstrapInfo, version: string) =>
+  post(boot, "/api/update/download", { version });
+
+export const postUpdateCancel = (boot: BootstrapInfo) => post(boot, "/api/update/cancel");
+
+export const postUpdateInstall = (boot: BootstrapInfo) => post(boot, "/api/update/install");
+
 export const fetchNotices = (boot: BootstrapInfo) =>
   request<{ items: AppNotice[] }>(boot, "GET", "/api/notices", undefined, 12000);
 

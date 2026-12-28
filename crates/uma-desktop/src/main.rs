@@ -8,6 +8,7 @@ mod preflight;
 mod previous_version;
 mod startup_log;
 mod single_instance;
+mod update_install;
 mod web_shell;
 mod webview_guard;
 mod win32_dock;
@@ -374,11 +375,14 @@ fn run(args: &[String], cfg_path: PathBuf, data_root: PathBuf, kept: Option<Path
         Arc::clone(&bootstrap_gate),
     ));
     let setup_recovery = Arc::clone(&recovery_ctx);
+    let (update_engine, fallback_engine) = (Arc::clone(&engine), Arc::clone(&engine));
     let run_recovery = Arc::clone(&recovery_ctx);
     let shutdown_on_exit = Arc::clone(&shutdown_slot);
     let app = tauri::Builder::default()
         .manage(DesktopState { engine, bootstrap: bootstrap_gate })
         .setup(move |app| {
+            let handle = app.handle().clone();
+            update_install::offer(&update_engine, move || handle.exit(0));
             if let Some(win) = app.get_webview_window("main") {
                 webview_guard::install_process_failed_guard(
                     &win,
@@ -407,8 +411,10 @@ fn run(args: &[String], cfg_path: PathBuf, data_root: PathBuf, kept: Option<Path
         _ => {}
     });
     if let Some(child) = recovery_ctx.take_fallback_child() {
+        fallback_engine.end_updates();
         web_shell::wait_browser_or_ctrl_c(child);
     }
+    drop(fallback_engine);
     finish_desktop_shutdown(&shutdown_slot);
     if exit_code != 0 {
         return Err(format!("主窗口已退出，退出码为 {exit_code}。"));

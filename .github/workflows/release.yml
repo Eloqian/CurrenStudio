@@ -85,7 +85,8 @@ jobs:
           subject-path: |
             target/package/*-setup.exe
             target/package/*.zip
-      # A draft: read it, try the installer, then publish by hand.
+      # A draft: read it, try the installer, sign it with tools/sign_release.py, then publish by hand.
+      # Without the signature installed programs find the version, but do not update themselves to it.
       - run: |
           cat .github/release-footer.md >> target/package/notes.md
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Curren Studio ${GITHUB_REF_NAME#v}" \

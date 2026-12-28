@@ -560,6 +560,19 @@ export interface EnginePublicSnapshot {
   vision_parity: RecognitionStatus | null;
   uaf: UafTurnState | null;
   art_pack: ArtPackStatus;
+  update: UpdateDownload;
+}
+
+/** A new version of the program, from the download to its first start. */
+export interface UpdateDownload {
+  /** installing: the program closes now. installed: this is the first start after an update. */
+  state: "none" | "loading" | "ready" | "installing" | "installed" | "failed";
+  version: string | null;
+  received_bytes: number;
+  total_bytes: number;
+  reason_code: string | null;
+  /** False for a copy that was not installed, and in the browser window. */
+  can_install: boolean;
 }
 
 /** The pictures of the game that the program fetches by itself. */
