@@ -1,6 +1,6 @@
 //! Pages outside a career that name maintenance, updates or data without being a server state.
 use super::helpers::{ITEMS, contains};
-use super::{any_contains, box_center_i32, is_green_button, is_white_button, unique_label};
+use super::{box_center_i32, is_green_button, is_white_button, unique_label};
 use crate::{AnchoredRegion, OcrTextBox};
 use uma_core::{AnchorZone, Frame, ViewportMapper};
 
@@ -39,14 +39,16 @@ pub(crate) fn news_page(frame: &Frame, mapper: &ViewportMapper, boxes: &[OcrText
     (!other_owner).then(|| box_center_i32(exit))
 }
 
-/// The main page says that the period of the training pass is about to end and offers to buy it.
-/// Nobody has recorded it, so its two buttons must be exactly the known ones, side by side.
-pub(super) fn pass_notice(frame: &Frame, boxes: &[OcrTextBox]) -> Option<(i32, i32)> {
-    // A line break may fall between the two.
-    if !(any_contains(boxes, 0.85, &["统计期间"]) && any_contains(boxes, 0.85, &["即将重置"])) {
-        return None;
-    }
-    let shop = unique_label(boxes, 0.90, |b, t| t == "前往训练通行证" && is_green_button(frame, b.rect_px))?.rect_px;
+/// Places that belong to a flow of their own, which decides about the way there itself.
+const OWN_WAYS: &[&str] = &["赛事", "比赛", "养成", "主页", "首页", "移籍", "演出"];
+
+/// A notice that offers to go somewhere else: the training pass, exchange points that run out and
+/// whatever comes next. "关闭" costs nothing, so its text does not matter. The two buttons stand side by side.
+pub(super) fn offer_notice(frame: &Frame, boxes: &[OcrTextBox]) -> Option<(i32, i32)> {
+    let shop = unique_label(boxes, 0.90, |b, t| {
+        t.strip_prefix("前往").is_some_and(|place| !place.is_empty() && !contains(place, OWN_WAYS))
+            && is_green_button(frame, b.rect_px)
+    })?.rect_px;
     let close = unique_label(boxes, 0.90, |b, t| {
         let r = b.rect_px;
         t == "关闭" && r.x + r.width < shop.x && (r.y + r.height / 2).abs_diff(shop.y + shop.height / 2) <= shop.height / 2

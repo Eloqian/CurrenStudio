@@ -237,8 +237,8 @@ pub(crate) fn classify_modal_frame(
     if text.resume {
         return resume::classify(frame, mapper, boxes, &text);
     }
-    // Its text names a reset, which would count as a destructive line below.
-    if let Some(tap) = notice::pass_notice(frame, boxes) {
+    // Its text may name a reset or an exchange, which would count against a tap below.
+    if let Some(tap) = notice::offer_notice(frame, boxes) {
         return Some(UniversalScreenHit::SafeDismiss { tap, tag: PASS_NOTICE_TAG });
     }
     if text.manual_lines != 0 {

@@ -119,7 +119,7 @@ fn cancels_unowned_skill_confirm_modal_and_replans_after_returning() {
     cfg.skill_prefs.buy_rule = SkillBuyRule::BestValue;
     let mut router = ScenarioRouter::new(BatchPolicy::default(), Watchdog::new(5_000, 20_000, 60_000, 0));
     let g = game(0);
-    ctrl.observe_visit_phase(&g, SceneId::CultivationLobby, false);
+    ctrl.observe_visit_phase(&g, SceneId::CultivationLobby, false, false);
 
     let (f1, m1) = dummy_frame(1, 10);
     let mut scr1 = screen(SceneId::SkillPurchase);
@@ -157,7 +157,7 @@ fn resumes_on_acquired_modal_closes_and_replans() {
     cfg.skill_prefs.buy_rule = SkillBuyRule::BestValue;
     let mut router = ScenarioRouter::new(BatchPolicy::default(), Watchdog::new(5_000, 20_000, 60_000, 0));
     let g = game(0);
-    ctrl.observe_visit_phase(&g, SceneId::CultivationLobby, false);
+    ctrl.observe_visit_phase(&g, SceneId::CultivationLobby, false, false);
 
     let (f1, m1) = dummy_frame(1, 10);
     let mut scr1 = screen(SceneId::SkillPurchase);

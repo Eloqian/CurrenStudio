@@ -83,7 +83,8 @@ impl RuntimeFrameBridge {
                 && !rt.vision_tracker.is_pending_rewind()
         });
         let reading = if let Some(game) = valid.filter(|_| stable && scene != SceneId::Unknown) {
-            crate::vision_aptitudes::sync_aptitudes(&mut rt, game, scene, &controls);
+            let pending = self.executor.lock().expect("executor poisoned").as_ref().is_some_and(|ex| ex.ledger().active().is_some());
+            crate::vision_aptitudes::sync_aptitudes(&mut rt, game, scene, &controls, pending);
             let mut follow = rt.follow.take().expect("active follow session");
             let reading = follow.observe(
                 &mut rt,

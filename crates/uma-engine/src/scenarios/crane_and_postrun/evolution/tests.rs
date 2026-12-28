@@ -216,3 +216,41 @@ fn cold_resume_or_handoff_at_bottom_rewinds_to_top_before_confirming() {
         ActionIntent::Tap { x: 50, y: 100, .. }
     ));
 }
+
+/// 28 December: a trainee without an evolution of its own. The page of the scenario came first,
+/// "返回" led to the end of the career, and that opened the same page again.
+#[test]
+fn the_scenario_page_is_left_forwards_when_nothing_came_before_it() {
+    let (game, mut router) = setup();
+    let cfg = AppConfig::default();
+    let (go_on, back) = ((518, 1184), (201, 1183));
+    let evolution = screen(SceneId::SkillEvolution);
+    let end = screen(SceneId::SkillPurchase);
+    let mut page = ScenarioContext::new(&game, &evolution, &cfg, 0);
+    page.skill_list.evolution_go_on = Some(go_on);
+    page.skill_list.evolution_back = Some(back);
+    let went_on = tap(go_on, "go on without a scenario evolution");
+    let went_back = tap(back, "go back to the evolution choice");
+
+    // Started on this page, the program cannot know. It goes back once and then forwards.
+    assert_eq!(router.decide(&page).intent, went_back);
+    router.decide(&ScenarioContext::new(&game, &end, &cfg, 3_000));
+    // A picture on which nothing is read yet tells nothing.
+    router.decide(&ScenarioContext::new(&game, &evolution, &cfg, 5_000));
+    page.now_ms = 6_000;
+    assert_eq!(router.decide(&page).intent, went_on);
+    // So does the question behind it.
+    page.now_ms = 9_000;
+    page.skill_list.evolution_go_on = Some((519, 835));
+    assert_eq!(router.decide(&page).intent, tap((519, 835), "go on without a scenario evolution"));
+
+    // With a choice in front of it, that choice has to be the program's own.
+    router.decide(&ScenarioContext::new(&game, &end, &cfg, 20_000));
+    let mut choice = ScenarioContext::new(&game, &evolution, &cfg, 21_000);
+    choice.skill_list.evolution_rows.push((42, 4, (0, None), (64, 400)));
+    router.decide(&choice);
+    router.clear_uncommitted();
+    page.now_ms = 24_000;
+    page.skill_list.evolution_go_on = Some(go_on);
+    assert_eq!(router.decide(&page).intent, went_back);
+}

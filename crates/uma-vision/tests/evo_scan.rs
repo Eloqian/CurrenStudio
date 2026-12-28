@@ -5,6 +5,9 @@ use uma_vision::{
     OcrTextBox, SkillEvolutionHit, observe_skill_evolution, probe_skill_evolution, skill_scan::ScrollbarState,
 };
 
+#[path = "evo_scan/scenario.rs"]
+mod scenario;
+
 fn mk(w: u32, h: u32, rects: &[([f64; 4], [u8; 4])]) -> (Frame, ViewportMapper) {
     let mut buf = vec![30u8; (w * h * 4) as usize];
     for (n, rgba) in rects {
@@ -380,55 +383,6 @@ fn the_evolution_of_a_bought_gold_skill_is_offered_under_its_own_heading() {
     assert!(evo.confirm_tap.is_none() && evo.skip_tap.is_none());
     assert_eq!(page("技能进化选择", 0.98).options, evo.options);
     assert!(page("觉醒技能进化选择", 0.5).has_unreadable_row);
-}
-
-/// Recorded behind the page above: the skill is evolved already, so its row is grey.
-#[test]
-fn the_scenario_page_can_be_left_both_ways_without_a_choice() {
-    let (w, h) = (720, 1280);
-    let (frame, mapper) = mk(w, h, &[
-        ([0.0, 0.0, 1.0, 1.0], [241, 241, 241, 255]),
-        ([0.14, 0.095, 0.955, 0.41], [150, 150, 152, 255]),
-        ([0.08, 0.894, 0.48, 0.955], [250, 250, 250, 255]),
-        ([0.52, 0.894, 0.92, 0.955], [100, 220, 30, 255]),
-    ]);
-    let boxes = [
-        ocr("剧本技能进化选择", [0.3250, 0.0391, 0.6750, 0.0648], w, h),
-        ocr("全神贯注", [0.3417, 0.1141, 0.4778, 0.1367], w, h),
-        ocr("尽我所能！", [0.3417, 0.2758, 0.4972, 0.2984], w, h),
-        ocr("重置", [0.8500, 0.8187, 0.9333, 0.8406], w, h),
-        ocr("无法选择更多", [0.3028, 0.8203, 0.5069, 0.8430], w, h),
-        ocr("请选择进化技能", [0.3819, 0.8570, 0.6208, 0.8781], w, h),
-        ocr("确定", [0.6639, 0.9094, 0.7778, 0.9398], w, h),
-        ocr("返回", [0.2236, 0.9117, 0.3347, 0.9375], w, h),
-    ];
-    let evo = observe_skill_evolution(&frame, &mapper, &boxes).unwrap();
-    assert!(evo.is_scenario_page && evo.is_evolution_screen(), "{evo:?}");
-    assert!(evo.confirm_tap.is_some_and(|p| p.0 > 360) && evo.skip_tap.is_some_and(|p| p.0 < 360));
-    assert!(evo.options.is_empty());
-}
-
-/// Recorded after 确定 on the scenario page. The page behind it is blurred.
-#[test]
-fn the_question_about_the_scenario_evolution_is_a_page_of_the_same_way() {
-    let (w, h) = (720, 1280);
-    let (frame, mapper) = mk(w, h, &[
-        ([0.0, 0.0, 1.0, 1.0], [241, 241, 241, 255]),
-        ([0.08, 0.622, 0.48, 0.684], [250, 250, 250, 255]),
-        ([0.52, 0.622, 0.92, 0.684], [100, 220, 30, 255]),
-    ]);
-    let boxes = [
-        ocr("剧本技能进化确认", [0.3250, 0.3109, 0.6750, 0.3367], w, h),
-        ocr("尚未选择进化剧本技能，", [0.3181, 0.4242, 0.6639, 0.4445], w, h),
-        ocr("确定要完成养成吗？", [0.3542, 0.4492, 0.6458, 0.4695], w, h),
-        ocr("今后不再弹出该提示", [0.3944, 0.5422, 0.6986, 0.5680], w, h),
-        ocr("该内容随时可在选项进行更改", [0.3083, 0.5844, 499. / 720., 0.6055], w, h),
-        ocr("确定", [0.6639, 0.6375, 0.7778, 0.6680], w, h),
-        ocr("取消", [0.2250, 0.6383, 0.3361, 0.6687], w, h),
-    ];
-    let evo = observe_skill_evolution(&frame, &mapper, &boxes).unwrap();
-    assert!(evo.is_scenario_page && !evo.is_confirm_modal && !evo.is_complete_modal, "{evo:?}");
-    assert!(evo.confirm_tap.is_some_and(|p| p.0 > 360) && evo.skip_tap.is_some_and(|p| p.0 < 360));
 }
 
 /// Recorded on 25 December: two chosen skills push the scenario section over the edge.

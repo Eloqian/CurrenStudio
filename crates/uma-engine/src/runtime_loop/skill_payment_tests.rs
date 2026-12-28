@@ -265,3 +265,63 @@ fn an_unread_offer_after_the_career_costs_only_itself() {
     assert_eq!(game.receipts().len(), 1);
     assert_eq!(game.device.launches.load(Relaxed), 0);
 }
+
+/// A player's report of 28 December: the shop stood still on every visit, for turns on end.
+#[test]
+fn a_payment_settled_while_paused_does_not_hold_up_the_next_visit() {
+    for (name, later) in [("paused-turn", 34), ("paused-career", 2)] {
+        let mut game = Career::new(name);
+        game.turn = 31;
+        let lobby = ObservedControls::default();
+        game.show(0, &lobby, true, SceneId::CultivationLobby);
+        assert_eq!(game.see(1_000, &list(500, vec![offer()])), 1, "{:?}", game.svc.snapshot().latest_flow_intent);
+        assert_eq!(game.see(1_500, &cart()), 2);
+        assert_eq!(game.see(2_000, &checkout(TARGET)), 3);
+        game.svc.set_run_status(SessionRunStatus::paused("manual"));
+        game.see(3_000, &paid());
+        assert_eq!(game.receipts(), [Some("vision-skill-buy-to-140-SkillPurchase".to_owned())]);
+        // The player leaves the shop by hand and goes on.
+        game.turn = later;
+        for ms in [5_000, 6_000, 7_000] {
+            game.show(ms, &lobby, true, SceneId::CultivationLobby);
+        }
+        game.svc.set_run_status(SessionRunStatus::Running);
+        game.show(8_000, &lobby, true, SceneId::CultivationLobby);
+        let before = game.device.taps.load(Relaxed);
+        let touches = (9_000..13_000).step_by(1_000).map(|ms| game.see(ms, &list(500, vec![offer()]))).max();
+        assert!(touches > Some(before), "{name}: {:?}", game.svc.snapshot().latest_flow_intent);
+    }
+}
+
+#[test]
+fn skills_bought_by_hand_after_a_payment_lead_to_another_look() {
+    let mut game = Career::new("by-hand");
+    game.pay();
+    game.svc.set_run_status(SessionRunStatus::paused("manual"));
+    game.see(3_000, &paid());
+    assert_eq!(game.receipts(), [Some("vision-skill-buy-to-140-SkillPurchase".to_owned())]);
+    let bought = list(12, vec![card(TARGET, None, SkillPlusState::Acquired)]);
+    game.see(5_000, &bought);
+    game.svc.set_run_status(SessionRunStatus::Running);
+    let touches = (6_000..12_000).step_by(1_000).map(|ms| game.see(ms, &bought)).max();
+    assert!(touches > Some(3), "{:?}", game.svc.snapshot().latest_flow_intent);
+    assert_eq!(game.receipts().len(), 1);
+}
+
+/// The same after the career: the page behind the shop is the last one before the factors.
+#[test]
+fn a_payment_settled_while_paused_does_not_hold_up_the_end_of_the_career() {
+    let mut game = Career::new("paused-end");
+    let hub = ObservedControls { skill_open: Some((6, 7)), continue_button: Some((8, 9)), ..Default::default() };
+    game.see(0, &hub);
+    let before = game.see(1_000, &list(500, vec![offer()]));
+    assert_eq!(game.see(1_500, &cart()), before + 1);
+    assert_eq!(game.see(2_000, &checkout(TARGET)), before + 2);
+    game.svc.set_run_status(SessionRunStatus::paused("manual"));
+    game.see(3_000, &paid());
+    assert_eq!(game.receipts(), [Some("vision-skill-buy-to-140-SkillPurchase".to_owned())]);
+    game.see(5_000, &hub);
+    game.svc.set_run_status(SessionRunStatus::Running);
+    let touches = (6_000..10_000).step_by(1_000).map(|ms| game.see(ms, &hub)).max();
+    assert!(touches > Some(before + 2), "{:?}", game.svc.snapshot().latest_flow_intent);
+}

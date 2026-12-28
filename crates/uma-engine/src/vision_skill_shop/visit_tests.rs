@@ -35,14 +35,14 @@ fn lease_handoffs_require_new_evidence_before_max_turn() {
             let mut rt = svc.runtime.lock().unwrap();
             let post = scene == SHOP;
             rt.post_career_run_id = post.then(|| g.identity.run_id.clone());
-            rt.vision_skill_shop.observe_visit_phase(&g, scene, post);
+            rt.vision_skill_shop.observe_visit_phase(&g, scene, post, false);
             assert_ne!(rt.vision_skill_shop.visit_phase(), SkillVisitPhase::Unknown);
         }
         svc.set_input_lease(InputLease::HudReadOnly);
         svc.set_input_lease(InputLease::Auto);
         let mut rt = svc.runtime.lock().unwrap();
         assert!(rt.post_career_run_id.is_none());
-        rt.vision_skill_shop.observe_visit_phase(&g, SHOP, false);
+        rt.vision_skill_shop.observe_visit_phase(&g, SHOP, false, false);
         assert_eq!(rt.vision_skill_shop.visit_phase(), SkillVisitPhase::Unknown);
     }
     svc.runtime.lock().unwrap().post_career_run_id = Some(g.identity.run_id.clone());
@@ -118,7 +118,7 @@ fn legacy_dispatch_binds_the_mid_career_exit_and_rescans_at_the_final_hub() {
     v.config.skill_prefs.must_buy_skill_ids.clear();
     v.game.turn = 67;
     v.track.visit_phase = SkillVisitPhase::Unknown;
-    v.shop.observe_visit_phase(&v.game, SceneId::RaceEntry, false);
+    v.shop.observe_visit_phase(&v.game, SceneId::RaceEntry, false, false);
     let empty = || offers(0, &[(WHITE, None, SkillPlusState::Acquired)], false);
     assert_eq!(v.step(1, SHOP, empty(), None), tap_act((10, 145), "finish vision skill shop"));
     let sig = skill_policy_signature(&v.config);
@@ -183,7 +183,7 @@ fn pause_preserves_the_observed_final_hub_but_not_payment_authority() {
     g.turn = 60;
     {
         let mut rt = svc.runtime.lock().unwrap();
-        rt.vision_skill_shop.observe_visit_phase(&g, SHOP, true);
+        rt.vision_skill_shop.observe_visit_phase(&g, SHOP, true, false);
         rt.post_career_run_id = Some(g.identity.run_id.clone());
         rt.vision_skill_shop.staged.insert(200351, 100);
     }
@@ -194,10 +194,10 @@ fn pause_preserves_the_observed_final_hub_but_not_payment_authority() {
     assert!(rt.vision_skill_shop.staged.is_empty());
     assert_eq!(rt.vision_skill_shop.visit_phase(), SkillVisitPhase::PostCareer);
     g.identity.run_id.push_str("-new");
-    rt.vision_skill_shop.observe_visit_phase(&g, SHOP, false);
+    rt.vision_skill_shop.observe_visit_phase(&g, SHOP, false, false);
     assert_eq!(rt.vision_skill_shop.visit_phase(), SkillVisitPhase::Unknown);
     g.turn = g.max_turn;
-    rt.vision_skill_shop.observe_visit_phase(&g, SHOP, false);
+    rt.vision_skill_shop.observe_visit_phase(&g, SHOP, false, false);
     assert_eq!(rt.vision_skill_shop.visit_phase(), SkillVisitPhase::PostCareer);
 }
 

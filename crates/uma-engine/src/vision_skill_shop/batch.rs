@@ -240,7 +240,7 @@ mod tests {
         let (g, cat) = (vision_game(500), opt_catalog());
         let mut rt = engine.runtime.lock().unwrap();
         let ctrl = &mut rt.vision_skill_shop;
-        ctrl.observe_visit_phase(&g, g.scene, false);
+        ctrl.observe_visit_phase(&g, g.scene, false, false);
         for (id, staged) in [(1, false), (2, true)] {
             let (f, m) = blank_frame(id, 10);
             let (act, _) = ctrl.decide_with_track(
@@ -365,7 +365,7 @@ mod tests {
                 &shop,
                 Some(&opt_catalog()),
                 &cfg.skill_prefs,
-                false,
+                post == 141,
                 crate::vision_skill_shop::ShopContext { visit_phase: crate::vision_skill_shop::SkillVisitPhase::PostCareer, ..crate::vision_skill_shop::ShopContext::breeding_fixture() },
             );
         }

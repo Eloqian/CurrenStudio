@@ -269,7 +269,7 @@ impl RuntimeFrameBridge {
             let trusted = active_source == StateSource::Vision && visual_confident
                 && !pending_rewind && scope_error.is_none() && !rolled;
             if trusted && let Some(g) = game.as_ref().filter(|g| g.fresh) {
-                crate::vision_aptitudes::sync_aptitudes(&mut rt, g, screen.scene, &controls);
+                crate::vision_aptitudes::sync_aptitudes(&mut rt, g, screen.scene, &controls, awaiting_receipt);
             }
             let candidate = playback.filter(|_| career_auto && scope_error.is_none() && !rolled && controls_available
                 && ops_intent.is_none() && !dl && !flow_input.account_takeover_detected

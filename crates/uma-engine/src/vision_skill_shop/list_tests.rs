@@ -156,9 +156,9 @@ impl Game {
         g.turn = if post { 78 } else { 31 };
         let mut ctrl = VisionSkillShopController::default();
         if !post {
-            ctrl.observe_visit_phase(&g, SceneId::CultivationLobby, false);
+            ctrl.observe_visit_phase(&g, SceneId::CultivationLobby, false, false);
         }
-        ctrl.observe_visit_phase(&g, SceneId::SkillPurchase, post);
+        ctrl.observe_visit_phase(&g, SceneId::SkillPurchase, post, false);
         let (mut frame, mapper) = (blank_frame(1, 0).0, ViewportMapper::from_size(720, 1280).unwrap());
         (frame.width, frame.height, frame.bytes) = (720, 1280, vec![0; 720 * 1280 * 4].into());
         let mut known = Vec::new();
@@ -386,7 +386,7 @@ fn the_last_row_is_read_again_at_the_only_other_height_it_can_reach() {
 
 fn opened() -> VisionSkillShopController {
     let mut ctrl = VisionSkillShopController::default();
-    ctrl.observe_visit_phase(&super::opt_tests::vision_game(300), SceneId::SkillPurchase, true);
+    ctrl.observe_visit_phase(&super::opt_tests::vision_game(300), SceneId::SkillPurchase, true, false);
     ctrl
 }
 

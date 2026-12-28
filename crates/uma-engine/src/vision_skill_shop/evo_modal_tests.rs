@@ -366,3 +366,39 @@ fn a_summary_where_every_gold_skill_stays_is_confirmed_only_after_that_choice() 
         }
     }
 }
+
+/// With the data of the game: both evolutions of the scenario work on mile and medium only.
+#[test]
+fn the_evolutions_of_the_scenario_follow_the_switch_and_the_distances() {
+    use uma_core::SkillDistance::{Long, Medium, Sprint};
+    let package = uma_brain::game_data::GameData::decode(&crate::runtime_tests::game_data_files()).unwrap();
+    let game = vision_game(100);
+    let screen = crate::runtime_tests::screen(SceneId::SkillEvolution);
+    let option = |label: &str, checked| uma_vision::ObservedEvolutionOption { label: label.into(), checked, target: (62, 321) };
+    let page = ObservedControls {
+        skill_evolution: Some(ObservedSkillEvolution {
+            is_scenario_page: true, scenario_left: Some(2), confirm_tap: Some((518, 1184)), skip_tap: Some((201, 1183)),
+            options: vec![option("尽我所能！", false), option("闪耀的较量", true)], ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let wanted = |change: &dyn Fn(&mut AppConfig)| {
+        let mut cfg = AppConfig::default();
+        cfg.skill_prefs.skill_types.distances = vec![Medium];
+        change(&mut cfg);
+        let mut ctx = ScenarioContext::new(&game, &screen, &cfg, 0);
+        bind_skill_evolution(&mut ctx, &page, Some(&package.catalog));
+        let options = &ctx.skill_list.scenario_options;
+        assert_eq!(options.iter().map(|o| (o.id, o.checked)).collect::<Vec<_>>(), [(407_031, false), (407_011, true)]);
+        assert!(!ctx.skill_list.scenario_unread && ctx.skill_list.evolution_go_on.is_some());
+        [options[0].wanted, options[1].wanted]
+    };
+    assert_eq!(wanted(&|_| {}), [true; 2]);
+    assert_eq!(wanted(&|c| c.skill_prefs.skill_types.distances.clear()), [true; 2]);
+    assert_eq!(wanted(&|c| c.skill_prefs.skill_types.distances = vec![Medium, Long]), [true; 2]);
+    assert_eq!(wanted(&|c| c.skill_prefs.skill_types.distances = vec![Sprint, Long]), [false; 2]);
+    assert_eq!(wanted(&|c| c.skill_prefs.skip_skill_evolution = true), [false; 2]);
+    assert_eq!(wanted(&|c| c.skill_prefs.banned_skill_ids.push(407_031)), [false, true]);
+    // The player sees to it.
+    assert_eq!(wanted(&|c| c.prep.stop_before_skills = true), [false; 2]);
+}

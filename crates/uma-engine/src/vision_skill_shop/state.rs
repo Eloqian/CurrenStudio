@@ -141,7 +141,7 @@ use super::navigation::{ListView, wait_act};
 
 /// An event only opens from the lobby. Seen straight after the shop it is a
 /// dialog of the shop that is still opening.
-fn is_non_shop_career_scene(scene: SceneId) -> bool {
+pub(crate) fn is_non_shop_career_scene(scene: SceneId) -> bool {
     use SceneId as S;
     matches!(
         scene,

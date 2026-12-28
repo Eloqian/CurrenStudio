@@ -53,6 +53,8 @@ pub struct ObservedSkillEvolution {
     pub options: Vec<ObservedEvolutionOption>,
     pub opt_outs: Vec<EvolutionOptOut>,
     pub disabled_labels: Vec<String>,
+    /// How many more the scenario page takes: "还可选择 2 个".
+    pub scenario_left: Option<u8>,
     pub has_unreadable_row: bool,
     pub scrollbar: ScrollbarState,
     pub list_rect_px: Option<StageRect>,

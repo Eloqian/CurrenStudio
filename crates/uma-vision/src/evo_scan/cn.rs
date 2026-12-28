@@ -69,6 +69,7 @@ pub(super) fn reveal(
 }
 
 /// The page is optional: its 确定 is green although no box is ticked. 返回 leads to the first page.
+/// A pair whose gold skill has evolved already is grey and offers nothing.
 pub(super) fn scenario_page(
     frame: &Frame,
     mapper: &ViewportMapper,
@@ -77,12 +78,57 @@ pub(super) fn scenario_page(
 ) -> ObservedSkillEvolution {
     let back = panel([0.06, 0.89, 0.49, 0.96]).pixels(mapper)
         .and_then(|region| unique_button(frame, region, boxes, &["返回"], is_white_button));
-    ObservedSkillEvolution {
+    let mut obs = ObservedSkillEvolution {
         is_scenario_page: true,
         confirm_tap,
         skip_tap: back,
+        scenario_left: panel([0.02, 0.81, 0.79, 0.855]).pixels(mapper).and_then(|bar| scenario_left(bar, boxes)),
         ..Default::default()
+    };
+    if let Some(list) = LIST.pixels(mapper) {
+        for (y0, y1) in destination_rows(frame, list).unwrap_or_default() {
+            match scenario_row(frame, list, boxes, y0, y1 - y0) {
+                Some(option) => obs.options.push(option),
+                None => obs.has_unreadable_row = true,
+            }
+        }
     }
+    obs
+}
+
+fn scenario_left(bar: StageRect, boxes: &[OcrTextBox]) -> Option<u8> {
+    boxes.iter().filter(|b| b.centered_in(bar)).find_map(|b| {
+        let text: String = b.confident_text(0.80)?.split_whitespace().collect();
+        if text == "无法选择更多" {
+            return Some(0);
+        }
+        text.strip_prefix("还可选择")?.strip_suffix('个')?.parse().ok()
+    })
+}
+
+/// The box to tick stands between the gold card and the pink one that starts at `top`.
+fn scenario_row(frame: &Frame, list: StageRect, boxes: &[OcrTextBox], top: u32, height: u32) -> Option<ObservedEvolutionOption> {
+    if !(list.height * 16 / 100..=list.height * 19 / 100).contains(&height) {
+        return None;
+    }
+    let title = StageRect {
+        x: list.x + list.width * 30 / 100,
+        y: list.y + top,
+        width: list.width * 57 / 100,
+        height: height / 4,
+    };
+    let label = crate::ocr::line_label(title, boxes, TITLE_CONFIDENCE)?;
+    let half = list.width * 35 / 1000;
+    let tick = StageRect {
+        x: list.x + list.width * 87 / 1000 - half,
+        y: (list.y + top).checked_sub(height / 8 + half)?,
+        width: half * 2,
+        height: half * 2,
+    };
+    let green = crop_cov(frame, tick, GREEN_CB);
+    let checked = green >= 0.20;
+    (checked || green < 0.08 && crop_cov(frame, tick, WHITE_CB) >= 0.28)
+        .then(|| ObservedEvolutionOption { label, checked, target: rect_center(tick) })
 }
 
 /// Asks once more when the page above is left without a tick. It names no skill and no price.
@@ -116,8 +162,8 @@ pub(super) fn confirmation(
 ) -> Option<ObservedSkillEvolution> {
     // The caller has read the heading. The two sentences only repeat it.
     let list = LIST.pixels(mapper)?;
-    // Two skills and the scenario section below them do not fit. That section names the
-    // skill the player left out on the page before, so the chosen ones end at its heading.
+    // Two skills and the scenario section below them do not fit. The trainee's own skills
+    // end at its heading. Below it only cards that are whole can be read.
     let end = match probe_skill_scrollbar(frame, mapper, Some(RAIL)).effective_state() {
         ScrollbarState::NoBar => list.height,
         ScrollbarState::Bar { at_top: true, .. } => {
@@ -143,9 +189,12 @@ pub(super) fn confirmation(
         is_white_button,
     )?;
     let mut labels = Vec::new();
-    for (y0, y1) in destination_rows(frame, list)?.into_iter().filter(|&(y0, _)| y0 < end) {
+    for (y0, y1) in destination_rows(frame, list)? {
         let h = y1 - y0;
         if !(list.height * 16 / 100..=list.height * 19 / 100).contains(&h) {
+            if y0 >= end {
+                break;
+            }
             return None;
         }
         let title = StageRect {
@@ -159,6 +208,8 @@ pub(super) fn confirmation(
     // A gold skill that stays has a white field in place of the pink card.
     let keeps_all = labels.is_empty();
     if keeps_all {
+        // Without a skill of the trainee the scenario section is the first one.
+        let end = if end < list.height / 20 { list.height } else { end };
         let mut fields = white_rows(frame, list)?.into_iter().filter(|&(y0, _)| y0 < end).peekable();
         fields.peek()?;
         if !fields.all(|field| says_no_evolution(boxes, list, field)) {

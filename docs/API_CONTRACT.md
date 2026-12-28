@@ -237,7 +237,7 @@ FactorGroup
 
 `prep.stop_before_skills` 为 true 时，这些回合改为停下来等玩家买，没有点名技能也停。点继续就算买过了：停在技能列表里时程序自己退出去，购物车里还有没确认的技能时会再停一次。养成结束页和进化页各停一次，点继续后程序接着走，进化页上玩家已经勾选的保留。
 
-`skip_skill_evolution` 为 true 时，进化页上每个金技能都选“不进化”再点确定，后面的剧本进化页也不选。为 false 时，某个金技能的进化全部在 `banned_skill_ids` 里，就只给它选“不进化”。一个金技能有两种进化时，先看玩家有没有点名，再看是否适合 `skill_types.styles`、`skill_types.distances` 和 `surface`：设置的每一项都用得上的最先，只有一部分用得上的其次，全都用不上的最后，跑法或距离空着算全部。是否适合无论 `buy_rule` 和 `leftover_rule` 是什么都算；点名只在 `buy_rule` 为 `configured_only` 时算，小于 0 的优先级一直算。还分不出时留已勾选的，再取编号大的。自动养成在剧本进化页始终不勾选。
+`skip_skill_evolution` 为 true 时，进化页上每个金技能都选“不进化”再点确定，后面的剧本进化页也不选。为 false 时，某个金技能的进化全部在 `banned_skill_ids` 里，就只给它选“不进化”。一个金技能有两种进化时，先看玩家有没有点名，再看是否适合 `skill_types.styles`、`skill_types.distances` 和 `surface`：设置的每一项都用得上的最先，只有一部分用得上的其次，全都用不上的最后，跑法或距离空着算全部。是否适合无论 `buy_rule` 和 `leftover_rule` 是什么都算；点名只在 `buy_rule` 为 `configured_only` 时算，小于 0 的优先级一直算。还分不出时留已勾选的，再取编号大的。剧本进化页为 false 时也勾选：点名的，以及 `skill_types.styles`、`skill_types.distances` 和 `surface` 至少有一部分用得上的。全都用不上、优先级小于 0、写进 `banned_skill_ids` 或没有数据的不勾。`prep.stop_before_skills` 为 true 时这一页不添也不减，保留玩家勾选的。
 
 `buy_rule` 为 `configured_only` 时，中途只买 `must_buy_skill_ids` 和 `skill_priorities` 中大于 0 的技能：必买最先，再按 3、2、1 的优先级，同级先买得更多、再看价值。继承固有技能只有点名才买。旧文件里的 `buy_inherited_unique` 会被读掉，不再起作用。必买只表示最先买：商店没有、点数不够或写进了 `banned_skill_ids` 时跳过，途中和结束后都不会因此停下。养成结束后先买这些，剩下的点数按类型买其他技能，见“按类型买”。金技能和 ◎ 按下面几段处理。一个都没设置时中途不打开技能列表，`latest_skill_plan.degradation_reason` 为 `no_configured_skills`。`best_value` 始终按价值搭配，途中和结束后都不看 `must_buy_skill_ids`、大于 0 的优先级和 `end_only_skill_ids`，只有 `banned_skill_ids` 和小于 0 的优先级还有用。
 

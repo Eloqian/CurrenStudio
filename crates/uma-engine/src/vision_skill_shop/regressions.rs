@@ -308,7 +308,7 @@ fn a_shop_without_anything_to_buy_is_left_even_when_a_must_buy_skill_is_missing(
                 ..Default::default()
             };
             let mut ctrl = VisionSkillShopController::default();
-            ctrl.observe_visit_phase(&vision_game(500), SceneId::SkillPurchase, true);
+            ctrl.observe_visit_phase(&vision_game(500), SceneId::SkillPurchase, true, false);
             // 25 Dec: this stop restarted the game at the end of a career.
             let action = decide(&mut ctrl, 1, &shop, &prefs);
             assert!(matches!(&action, ActionIntent::Tap { reason, .. } if reason == "finish vision skill shop"), "{action:?}");

@@ -119,6 +119,7 @@ export function SkillsSection() {
           />
           <ToggleRow
             title="不进化技能"
+            description="关掉时，角色自己的和剧本的金技能都会进化。剧本技能进化后会限距离，你选的距离一种都用不上时就不进化"
             checked={skills.skip_skill_evolution}
             onChange={(skip_skill_evolution) => setSkills({ skip_skill_evolution })}
           />

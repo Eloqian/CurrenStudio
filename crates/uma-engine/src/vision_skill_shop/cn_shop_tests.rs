@@ -184,7 +184,7 @@ fn long_title_unknown_rows_and_acquired_truncation_preserve_obligations() {
         skip_unknown_skills: true, buy_rule: Default::default(), must_buy_skill_ids: vec![201901], ..opt_prefs()
     };
     let mut ctrl = VisionSkillShopController::default();
-    ctrl.observe_visit_phase(&vision_game(1400), SceneId::SkillPurchase, true);
+    ctrl.observe_visit_phase(&vision_game(1400), SceneId::SkillPurchase, true, false);
     let (a, _) = ctrl.decide(&f, &m, &vision_game(1400), 1, &shop, Some(&cat), &prefs, false);
     assert_eq!(ctrl.learned.as_deref(), Some(&[200652][..]));
     assert!(matches!(&a, ActionIntent::Tap { reason, .. } if reason.ends_with(title)), "{a:?}");

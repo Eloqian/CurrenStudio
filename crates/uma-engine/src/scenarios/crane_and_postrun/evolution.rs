@@ -131,6 +131,9 @@ impl ScenarioRouter {
         owner: &SnapshotIdentity,
         intent: &ActionIntent,
     ) {
+        if let Some(ticks) = &mut self.results.scenario {
+            ticks.note_dispatched(intent);
+        }
         if let Some(portfolio) = &mut self.results.evolution
             && let Some(choice) = &mut portfolio.choice
             && choice.matches_action(owner, intent)
@@ -149,7 +152,9 @@ impl RunResults {
     pub(crate) fn observe_evolution_scene(&mut self, scene: SceneId) {
         if scene != SceneId::SkillEvolution && scene != SceneId::Unknown {
             self.evolution = None;
+            self.scenario = None;
         }
+        self.no_evolution_choice |= scene == SceneId::SkillPurchase;
     }
 
     pub(super) fn evolution(&mut self, ctx: &ScenarioContext<'_>) -> ActionIntent {
@@ -160,6 +165,7 @@ impl RunResults {
             .is_some_and(|p| !same_run(&p.origin, &ctx.game.identity) || p.policy != policy)
         {
             self.evolution = None;
+            self.scenario = None;
         }
         let list = &ctx.skill_list;
         let prefs = &ctx.config.skill_prefs;
@@ -173,20 +179,34 @@ impl RunResults {
         }
         // The pages after the choice belong to it. Without one of its own, after a restart,
         // the script goes back and chooses.
-        let sent = self.evolution.as_ref().and_then(|p| p.sent.as_ref());
+        self.no_evolution_choice &= list.evolution_rows.is_empty();
+        let none = BTreeSet::new();
+        let sent = self.evolution.as_ref().and_then(|p| p.sent.as_ref())
+            .or(self.no_evolution_choice.then_some(&none));
         if sent.is_none() && let Some(back) = list.evolution_back {
             return tap(back, "go back to the evolution choice");
         }
         if let Some(point) = list.evolution_go_on {
-            return tap(point, "go on without a scenario evolution");
+            let ticks = self.scenario
+                .get_or_insert_with(|| super::scenario_evolution::Ticks::start(ctx.now_ms));
+            return ticks.decide(list, point, ctx.now_ms);
         }
         if let Some((ids, point)) = &list.evolution_confirm {
-            return if sent != Some(ids) {
-                wait("await matching evolution selection")
-            } else if ids.is_empty() {
+            // The summary names the ticked ones of the scenario too, unless they lie below its edge.
+            let ticked = self.scenario.as_mut().map_or(&none, |ticks| ticks.named_in(ids));
+            if sent.is_none_or(|own| !own.is_subset(ids) || !ids.difference(own).all(|id| ticked.contains(id))) {
+                let Some(back) = list.evolution_back.filter(|_| self.no_evolution_choice) else {
+                    return wait("await matching evolution selection");
+                };
+                // Named after that page was read, it is a choice the player made by hand.
+                self.no_evolution_choice = self.scenario.take().is_none();
+                return tap(back, "go back to the scenario evolutions");
+            }
+            let all: BTreeSet<u32> = ids | ticked;
+            return if all.is_empty() {
                 tap(*point, "confirm that every skill stays gold")
             } else {
-                spend(*point, ConsumableKind::PurchaseSkill, evolution_key(ids))
+                spend(*point, ConsumableKind::PurchaseSkill, evolution_key(&all))
             };
         }
         let portfolio = self.evolution.get_or_insert_with(|| Portfolio::start(&ctx.game.identity, policy));

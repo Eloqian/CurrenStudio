@@ -23,7 +23,7 @@ pub(crate) use visit::{
 };
 mod vision_plan;
 pub(crate) use batch::{SkillModal, expected_skill_sp, observe_skill_modal};
-pub(crate) use state::VisionSkillShopController;
+pub(crate) use state::{VisionSkillShopController, is_non_shop_career_scene};
 pub(crate) use vision_plan::{ShopContext, nothing_configured};
 pub(crate) use evo_bind::{bind_skill_evolution, resolve_evolved_skill_ids};
 use state::{
@@ -244,14 +244,16 @@ impl VisionSkillShopController {
             return (wait_act("await skill confirm modal"), false);
         }
         if matches!(self.phase, ShopPhase::AwaitingDebit) {
-            let Some((before, after)) = self.batch_opening_sp.zip(shop.skill_pt) else {
+            let Some(after) = shop.skill_pt else {
                 return (wait_act("await post-purchase skill points"), false);
             };
-            let spend: u32 = self.staged.values().sum();
-            if shop.confirm_tap.is_some() || before.checked_sub(after) != Some(spend) {
-                return (wait_act("await exact skill purchase debit"), false);
-            }
             let turn = game.valid_turn();
+            // The journal has closed the payment. Other points or a new cart mean that somebody
+            // went on by hand since that picture, so the list is read afresh.
+            if shop.confirm_tap.is_some() || self.unspent_sp() != Some(after) {
+                self.record_purchase(None);
+                return (self.start_rescan(shop, frame.height), true);
+            }
             self.record_purchase(catalog);
             let Some(cat) = catalog.filter(|_| self.one_by_one || self.rescan_rounds < MAX_RESCAN_ROUNDS) else {
                 return self.exit_shop(ShopExitOutcome::Completed, shop);
@@ -323,7 +325,7 @@ impl VisionSkillShopController {
         if ctx.screen.stable && !matches!(self.phase, ShopPhase::AwaitingDebit) {
             let post = track_ctx.visit_phase == SkillVisitPhase::PostCareer
                 || controls.skill_open.is_some() || controls.career_completion.is_some();
-            self.observe_visit_phase(g, ctx.screen.scene, post);
+            self.observe_visit_phase(g, ctx.screen.scene, post, false);
         }
         let phase = match track_ctx.visit_phase {
             SkillVisitPhase::Unknown => self.visit_phase(),

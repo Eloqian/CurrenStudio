@@ -5,7 +5,7 @@ use uma_brain::{CatalogSkill, GameCatalog, SkillFit};
 use uma_core::{SceneId, SkillPrefConfig};
 use uma_vision::skill_scan::ScrollbarState::{Bar, NoBar, Unknown};
 
-use crate::{ObservedControls, ScenarioContext};
+use crate::{ObservedControls, ScenarioContext, scenarios::ScenarioOption};
 
 #[cfg(test)]
 #[path = "evo_tests.rs"]
@@ -40,7 +40,12 @@ pub(crate) fn evolution_rank(cat: &GameCatalog, prefs: &SkillPrefConfig, id: u32
 /// trainee exclude each other and differ only in the last two digits of their id,
 /// although the data gives each its own group.
 fn choice_family(skill: &CatalogSkill) -> i32 {
-    if skill.id >= 100_000_000 { (skill.id / 100) as i32 } else { skill.group_id }
+    if !of_scenario(skill.id) { (skill.id / 100) as i32 } else { skill.group_id }
+}
+
+/// The evolutions of a trainee carry her number in front.
+pub(crate) fn of_scenario(id: u32) -> bool {
+    id < 100_000_000
 }
 
 /// Marks 不进化 among the choices of a gold skill. No skill has an id this high.
@@ -142,6 +147,9 @@ pub(crate) fn bind_skill_evolution(
     list.evolution_complete = None;
     list.evolution_go_on = None;
     list.evolution_back = None;
+    list.scenario_options.clear();
+    list.scenario_left = None;
+    list.scenario_unread = false;
     list.scroll = None;
     let Some(evo) = controls.skill_evolution.as_ref() else {
         return;
@@ -155,13 +163,27 @@ pub(crate) fn bind_skill_evolution(
         list.evolution_complete = evo.confirm_tap;
         return;
     }
-    if evo.is_scenario_page {
-        (list.evolution_go_on, list.evolution_back) = (evo.confirm_tap, evo.skip_tap);
-        return;
-    }
     let prefs = &ctx.config.skill_prefs;
     // What the player ticked before 继续 stays.
     let by_hand = ctx.config.prep.stop_before_skills;
+    if evo.is_scenario_page {
+        (list.evolution_go_on, list.evolution_back) = (evo.confirm_tap, evo.skip_tap);
+        list.scenario_left = evo.scenario_left;
+        list.scenario_unread = evo.has_unreadable_row;
+        for opt in &evo.options {
+            let Some((cat, skill)) = catalog.and_then(|cat| Some((cat, evolved_skill(cat, &opt.label)?))) else {
+                list.scenario_unread = true;
+                continue;
+            };
+            // The gold skill works everywhere, its evolution only within limits. One that is of no use
+            // to the player's distances, styles or ground would be a loss.
+            let (wish, fit) = evolution_rank(cat, prefs, skill.id);
+            let wanted = !by_hand && !prefs.skip_skill_evolution && !prefs.banned_skill_ids.contains(&skill.id)
+                && (wish > 0 || wish == 0 && fit.is_some_and(|fit| fit > SkillFit::No));
+            list.scenario_options.push(ScenarioOption { id: skill.id, checked: opt.checked, wanted, target: opt.target });
+        }
+        return;
+    }
     if evo.is_skip_confirm_modal {
         if prefs.skip_skill_evolution {
             list.evolution_skip = evo.confirm_tap;

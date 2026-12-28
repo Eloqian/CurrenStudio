@@ -53,7 +53,7 @@ fn final_exact_debit_replaces_predecessors() {
     let prior = ctrl.completed_learned(&g.identity).unwrap().to_vec();
     assert!(prior.contains(&200012) && prior.contains(&201902));
     shop.confirm_tap = None;
-    for (frame, sp, pending) in [(5, None, false), (6, Some(1), false), (7, Some(0), true)] {
+    for (frame, sp, pending) in [(5, None, false), (6, Some(1), true), (7, Some(0), true)] {
         let (f, m) = blank_frame(frame, 10);
         shop.skill_pt = sp;
         let (a, _) = ctrl.decide(&f, &m, &g, frame, &shop, Some(&cat), &prefs, pending);

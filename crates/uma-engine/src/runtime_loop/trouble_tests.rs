@@ -404,3 +404,15 @@ fn the_training_pass_notice_on_the_main_page_is_closed() {
     let tap = game.see(2_000, &page);
     assert!(tap.is_some_and(|(x, y)| x.abs_diff(50) <= 2 && y.abs_diff(209) <= 3), "{tap:?} {:?}", game.svc.snapshot().latest_flow_intent);
 }
+
+/// 28 December, from the picture of a player.
+#[test]
+fn a_notice_about_exchange_points_on_the_main_page_is_closed() {
+    let mut game = Session::new(true);
+    game.see(0, &home());
+    let mut page = dialog("兑换积分到期通知", "您持有至少200协助卡兑换积分").button(LEFT, WHITE, "关闭").button(RIGHT, GREEN, "前往招募");
+    page.text.push(("招募开放期间结束后，兑换积分会转换为三叶草", [0.19, 0.52, 0.81, 0.545]));
+    page.text.extend(home().text);
+    let tap = game.see(2_000, &page);
+    assert!(tap.is_some_and(|(x, y)| x.abs_diff(50) <= 2 && y.abs_diff(209) <= 3), "{tap:?} {:?}", game.svc.snapshot().latest_flow_intent);
+}

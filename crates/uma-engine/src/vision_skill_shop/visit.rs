@@ -28,9 +28,15 @@ pub(crate) fn skill_policy_signature(config: &AppConfig) -> u64 {
 impl VisionSkillShopController {
     /// Only positive evidence survives within the current session. A cold shop or
     /// a handoff cannot establish MidCareer from a missing final-hub marker.
-    pub(crate) fn observe_visit_phase(&mut self, game: &CommittedSnapshot, scene: SceneId, post: bool) {
+    pub(crate) fn observe_visit_phase(&mut self, game: &CommittedSnapshot, scene: SceneId, post: bool, left_paid: bool) {
         if matches!(self.phase, super::state::ShopPhase::AwaitingDebit) {
-            return;
+            if !left_paid {
+                return;
+            }
+            // The journal closed the payment on a picture this shop did not act on.
+            self.record_purchase(None);
+            self.phase = Default::default();
+            self.drop_cart();
         }
         use SkillVisitPhase::*;
         let phase = match scene {

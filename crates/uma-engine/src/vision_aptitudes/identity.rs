@@ -14,6 +14,7 @@ pub(crate) fn sync_aptitudes(
     game: &CommittedSnapshot,
     scene: SceneId,
     controls: &ObservedControls,
+    pending: bool,
 ) {
     if rt.post_career_run_id.as_deref() != Some(game.identity.run_id.as_str())
         || matches!(
@@ -41,7 +42,9 @@ pub(crate) fn sync_aptitudes(
         rt.post_career_run_id = Some(game.identity.run_id.clone());
     }
     let post = rt.post_career_run_id.as_deref() == Some(game.identity.run_id.as_str());
-    rt.vision_skill_shop.observe_visit_phase(game, scene, post);
+    // The page behind the shop after the career counts as a shop scene too.
+    let left_paid = !pending && (controls.skill_open.is_some() || crate::vision_skill_shop::is_non_shop_career_scene(scene));
+    rt.vision_skill_shop.observe_visit_phase(game, scene, post, left_paid);
     let trainee_id = observed_trainee_id(rt, controls);
     rt.aptitudes
         .invalidate_on_run_or_handoff(&game.identity, trainee_id, false);

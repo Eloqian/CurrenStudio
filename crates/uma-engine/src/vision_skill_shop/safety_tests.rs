@@ -201,7 +201,7 @@ fn unread_or_wrong_post_sp_keeps_ledger_and_visit_pending() {
         )
         .is_some();
         assert_eq!(settled, post == Some(270));
-        let (act, _) = ctrl.decide(&f, &m, &g, 1, &shop, Some(&cat), &breeder_prefs(), false);
+        let (act, _) = ctrl.decide(&f, &m, &g, 1, &shop, Some(&cat), &breeder_prefs(), !settled);
         if !settled {
             assert!(matches!(act, ActionIntent::Wait { .. }));
             assert_eq!(ctrl.spent_this_visit, 0);

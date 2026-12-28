@@ -42,11 +42,25 @@ pub struct SkillListObservation {
     /// On the pages behind the choice: the way on, and the way back to it.
     pub evolution_go_on: Option<Point>,
     pub evolution_back: Option<Point>,
+    pub(crate) scenario_options: Vec<ScenarioOption>,
+    /// How many more the page takes.
+    pub(crate) scenario_left: Option<u8>,
+    pub(crate) scenario_unread: bool,
+}
+
+/// An evolution of the scenario that can be ticked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ScenarioOption {
+    pub id: u32,
+    pub checked: bool,
+    pub wanted: bool,
+    pub target: Point,
 }
 
 mod evolution;
 mod factors;
 mod order;
+mod scenario_evolution;
 pub(crate) use factors::RerollOffer;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,6 +78,10 @@ impl SkillVisitPurpose {
 #[derive(Default)]
 pub(crate) struct RunResults {
     evolution: Option<evolution::Portfolio>,
+    /// The end of the career was on the screen and no choice of evolutions since. A trainee without
+    /// one gets the page of the scenario first, and going back from there only opens it again.
+    no_evolution_choice: bool,
+    scenario: Option<scenario_evolution::Ticks>,
     asked: Option<factors::Asked>,
     /// Career in which the price of a reroll was refused or never read.
     rerolls_over: Option<RunKey>,
@@ -134,6 +152,7 @@ impl RunResults {
 
     pub(crate) fn clear_uncommitted(&mut self) {
         self.evolution = None;
+        self.scenario = None;
         self.asked = None;
     }
 

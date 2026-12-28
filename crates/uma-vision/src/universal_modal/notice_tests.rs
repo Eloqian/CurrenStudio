@@ -154,14 +154,24 @@ fn the_notice_of_the_training_pass_is_closed_and_its_shop_is_not_opened() {
     ];
     let (frame, mapper) = page(&[left, right]);
     everywhere(&frame, &mapper, &boxes, Some(Hit::SafeDismiss { tap: (201, 836), tag: PASS_NOTICE_TAG }));
-    for missing in [1, 3, 4] {
+    for missing in [3, 4] {
         let mut boxes = boxes.clone();
         boxes.remove(missing);
         everywhere(&frame, &mapper, &boxes, None);
     }
-    let mut factors = boxes.clone();
-    factors[4].text = "购买因子通行证".into();
-    everywhere(&frame, &mapper, &factors, None);
+    for owned in ["购买因子通行证", "前往", "前往赛事", "前往养成"] {
+        let mut boxes = boxes.clone();
+        boxes[4].text = owned.into();
+        assert_ne!(classify_modal_ocr(&frame, &mapper, &boxes), Some(Hit::SafeDismiss { tap: (201, 836), tag: PASS_NOTICE_TAG }), "{owned}");
+    }
+    // Seen on the main page on 28 December. It asks nothing and names an exchange.
+    let points = [
+        read("兑换积分到期通知", [0.325, 0.3094, 0.677, 0.3383]), read("“3周年庆典 协助卡招募”中", [0.290, 0.430, 0.718, 0.453]),
+        read("您持有至少200协助卡兑换积分", [0.264, 0.456, 0.733, 0.479]),
+        read("招募开放期间结束后，兑换积分会转换为三叶草", [0.194, 0.575, 0.805, 0.594]), read("无法再兑换协助卡", [0.383, 0.596, 0.616, 0.614]),
+        read("关闭", [0.2250, 0.6383, 0.3361, 0.6687]), read("前往招募", [0.6400, 0.6383, 0.8000, 0.6687]),
+    ];
+    everywhere(&frame, &mapper, &points, Some(Hit::SafeDismiss { tap: (201, 836), tag: PASS_NOTICE_TAG }));
     let (both_green, mapper) = page(&[(left.0, GREEN), right]);
     everywhere(&both_green, &mapper, &boxes, None);
 }
