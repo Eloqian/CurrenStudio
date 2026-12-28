@@ -238,8 +238,16 @@ Function LeaveFolderPage
 FunctionEnd
 
 ; In: $6 folder of an installed version. It removes the files it brought and nothing else.
+; A virus scanner that reads a program for a moment keeps it from being deleted, though not from being written to. Up to
+; 0.1.3 the uninstaller had removed everything else by then, so it is asked again until the old version is gone.
 Function RemoveVersion
-  ExecWait '"$6\uninstall.exe" /S /UPDATE _?=$6' $0
+  ${For} $7 1 12
+    ExecWait '"$6\uninstall.exe" /S /UPDATE _?=$6' $0
+    ${If} $0 = 0
+      Return
+    ${EndIf}
+    Sleep 500
+  ${Next}
   ${If} $0 <> 0
     MessageBox MB_OK|MB_ICONEXCLAMATION "旧版还开着，或者它的文件删不掉。请关掉 ${PRODUCT}，再运行一次安装程序。$\r$\n$\r$\n$6" /SD IDOK
     SetErrorLevel 2
@@ -351,12 +359,14 @@ FunctionEnd
 
 Section Uninstall
   Call un.WaitUntilClosed
-  !insertmacro REMOVE_FILES
+  ; The program goes first. If it cannot be deleted, everything else stays and it still works.
+  Delete "$INSTDIR\${PROGRAM}"
   ${If} ${FileExists} "$INSTDIR\${PROGRAM}"
     SetErrorLevel 2
     MessageBox MB_OK|MB_ICONEXCLAMATION "软件的文件删不掉。请重启电脑再试一次。" /SD IDOK
     Quit
   ${EndIf}
+  !insertmacro REMOVE_FILES
   ${If} $Update == 1
     Return
   ${EndIf}

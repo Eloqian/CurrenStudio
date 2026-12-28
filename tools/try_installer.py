@@ -31,7 +31,7 @@ START_MENU = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Program
 DATA = LOCAL / TRIAL.data
 CACHE = LOCAL / TRIAL.id
 CREATE_SUSPENDED = 0x4
-GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING = 0x80000000, 1, 3
+GENERIC_READ, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING = 0x80000000, 1, 2, 3
 
 
 def registered(name: str) -> str | None:
@@ -53,11 +53,11 @@ def expect(what: str, ok: bool) -> None:
 
 
 @contextlib.contextmanager
-def held_by_reader(file: Path):
-    """Another program reads the file and lets nobody write to it meanwhile."""
+def held_by_reader(file: Path, share: int = FILE_SHARE_READ):
+    """Another program reads the file and lets nobody write to it meanwhile, or nobody delete it."""
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateFileW.restype = ctypes.c_void_p
-    handle = ctypes.c_void_p(kernel.CreateFileW(str(file), GENERIC_READ, FILE_SHARE_READ, None, OPEN_EXISTING, 0, None))
+    handle = ctypes.c_void_p(kernel.CreateFileW(str(file), GENERIC_READ, share, None, OPEN_EXISTING, 0, None))
     try:
         yield
     finally:
@@ -226,6 +226,15 @@ def trial(stage: Path, work: Path) -> None:
     expect("the update removed the old file and kept the player's",
            files(folder) == shipped | {"uninstall.exe", "resources/models/my own.txt"} and own.read_text() == "file of the player")
     expect("installs over itself", install(setups["0.0.2"], folder) == 0 and files(folder) == shipped | {"uninstall.exe", "resources/models/my own.txt"})
+
+    # A virus scanner reads the new program for a moment. It can be written to then, but not deleted.
+    complete = files(folder)
+    with held_by_reader(folder / "CurrenStudio.exe", FILE_SHARE_READ | FILE_SHARE_WRITE):
+        expect("no uninstall while the program cannot be deleted", uninstall(folder) == 2 and files(folder) == complete)
+    scan = held_by_reader(folder / "CurrenStudio.exe", FILE_SHARE_READ | FILE_SHARE_WRITE)
+    scan.__enter__()
+    threading.Timer(1.5, lambda: scan.__exit__(None, None, None)).start()
+    expect("an update waits for a virus scanner", install(setups["0.0.2"], folder) == 0 and files(folder) == complete)
 
     # A virus scanner took the program. Running the installer again brings it back.
     (folder / "CurrenStudio.exe").unlink()
