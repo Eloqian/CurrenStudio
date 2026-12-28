@@ -74,8 +74,7 @@ export const GOAL_DUE: Record<NonNullable<FollowStatus["goal_due"]>, string> = {
   places: "名次目标剩下能跑的日期不多了。要不要比赛由你定",
 };
 
-/** All four recorded visits cured her and gave 20 energy, or what was left to a full bar. */
-export const INFIRMARY = "身上有坏状态，保健室能治，还会回 20 体力，但要用掉这回合。去不去由你定";
+export const INFIRMARY = "身上有坏状态，可以去保健室治，最多回 20 体力，但要用掉这回合。去不去由你定";
 
 const REASONS: Record<string, string | ((value: number) => string)> = {
   stat_gain: (v) => `五维 +${v}`,

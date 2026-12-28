@@ -27,8 +27,8 @@ fn row(id: u32, answer: usize) -> &'static CatalogEventChoice {
 fn an_answer_that_ends_the_outings_loses_even_at_full_energy_and_best_mood() {
     for id in [809_005_004, 809_008_004, 809_043_004, 809_044_004] {
         for turn in [5, 20, 40] {
-            let chosen = answer(id, turn, 100, 5).unwrap() as usize + 1;
-            assert!(row(id, chosen).opens_outings, "{id} on turn {turn}");
+            let chosen = row(id, answer(id, turn, 100, 5).unwrap() as usize + 1);
+            assert!(chosen.opens_outings && chosen.failure.as_ref().is_none_or(|f| f.opens_outings), "{id} on turn {turn}");
         }
     }
     let outings = [
@@ -61,6 +61,24 @@ fn an_answer_that_ends_a_card_story_loses_to_the_one_that_continues_it() {
         assert!(row(id, n).ends_chain, "{id} answer {n}");
     }
     assert!(row(830_112_001, 1).failure.as_ref().unwrap().ends_chain);
+}
+
+/// A gold hint nobody asked for is no reason to end her story either.
+#[test]
+fn an_unasked_gold_hint_does_not_end_a_story() {
+    for id in [830_174_002, 830_187_002] {
+        assert!(row(id, 2).ends_chain && row(id, 2).has_skill_hint);
+        for turn in [30, 70] {
+            assert_eq!(answer(id, turn, 50, 3), Some(0), "{id} on turn {turn}");
+        }
+    }
+}
+
+/// Two levels of mood are only one when a single one is left.
+#[test]
+fn mood_counts_as_far_as_it_can_still_rise() {
+    assert_eq!((row(830_098_002, 1).energy_delta, row(830_098_002, 2).mood_delta), (25, 2));
+    assert_eq!([3, 4, 5].map(|mood| answer(830_098_002, 30, 50, mood)), [Some(1), Some(0), Some(0)]);
 }
 
 #[test]
@@ -96,7 +114,7 @@ fn a_story_counts_in_full_until_the_last_year_and_then_by_the_turns_left() {
         score(&choice, packaged_catalog(), true, &query, false).1
     };
     for (turn, worth) in [(None, 90), (Some(1), 90), (Some(54), 90), (Some(66), 45), (Some(74), 15), (Some(78), 0)] {
-        assert_eq!((points("opens_outings", turn), points("ends_chain", turn)), (worth, -worth), "{turn:?}");
+        assert_eq!((points("opens_outings", turn), points("ends_chain", turn)), (100 * worth, -100 * worth), "{turn:?}");
     }
     // Near the end the reward in hand wins over outings and events that can hardly still come.
     for (id, vital, mood, early, late) in
@@ -109,7 +127,9 @@ fn a_story_counts_in_full_until_the_last_year_and_then_by_the_turns_left() {
 
 #[test]
 fn answers_that_had_no_recorded_effect_are_weighed_by_it() {
-    assert_eq!(answer(820_060_002, 50, 50, 3), Some(1));
+    for turn in [30, 50] {
+        assert_eq!(answer(820_060_002, turn, 50, 3), Some(1), "turn {turn}");
+    }
     assert_eq!(answer(801_103_002, 30, 100, 3), Some(0));
     assert_eq!(answer(830_189_002, 30, 50, 3), Some(1));
     assert_eq!(answer(830_174_002, 30, 50, 3), Some(0));

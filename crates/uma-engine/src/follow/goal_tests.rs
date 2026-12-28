@@ -101,11 +101,11 @@ fn a_goal_that_runs_out_of_days_leaves_the_turn_to_the_trainings() {
 fn an_illness_is_a_reminder_that_leaves_the_turn_to_the_trainings() {
     let mut session = Session::new();
     let controls = || ObservedControls { infirmary_button: Some((90, 1100)), ..Default::default() };
-    session.page(23, SceneId::CultivationLobby, controls());
+    let healthy = session.page(23, SceneId::CultivationLobby, controls());
     session.rt.vision_tracker.bundle.as_mut().unwrap().illness = Some(true);
     let status = session.page(23, SceneId::CultivationLobby, controls());
-    assert_eq!((status.infirmary, status.advice, status.goal_due), (true, None, Some(GoalDue::Places)));
-    assert!(status.missing.iter().any(|m| m.blocking), "the trainings are asked for");
+    assert_eq!((status.infirmary, status.goal_due), (true, Some(GoalDue::Places)));
+    assert_eq!(status, FollowStatus { infirmary: true, ..healthy }, "nothing else changes");
     let trainings = session.page(23, SceneId::Training, ObservedControls::default());
     assert_eq!((trainings.infirmary, trainings.advice), (true, None));
     assert!(!session.page(23, SceneId::EventChoice, ObservedControls::default()).infirmary);

@@ -9,9 +9,9 @@ const STORY_TURNS: i64 = 24;
 
 /// What a point of energy and of bond is worth, in hundredths of a point of score. A stat point is
 /// worth 90 at the lowest priority. R9's search judged up to 865 boards again with 20 energy, 5
-/// bond, one mood level, 40 skill points or 25 stat points more. In stat points, energy is worth 0.8
-/// in the first year, 1.2 in the second and 2 in the third, bond 1.35, 0.55 and 0.3, a mood level
-/// 17 (126 boards) and a skill point 0.45.
+/// bond on every card, one mood level, 40 skill points or 25 stat points more. In stat points,
+/// energy is worth about 0.8 in the first year, 1.2 in the second and 2 in the third, bond 1.4, 0.7
+/// and 0.4, a mood level 17 (126 boards) and a skill point 0.45.
 struct Worth {
     energy: i64,
     bond: i64,
@@ -22,11 +22,11 @@ const MOOD: i64 = 1600;
 impl Worth {
     fn on(turn: Option<u16>, turns_left: Option<u16>) -> Self {
         let (energy, bond) = match turn {
-            Some(t) if t <= 24 => (75, 120),
-            Some(t) if t <= 48 => (110, 50),
-            Some(t) if t <= 60 => (180, 30),
+            Some(t) if t <= 24 => (75, 125),
+            Some(t) if t <= 48 => (110, 60),
+            Some(t) if t <= 60 => (180, 35),
             Some(_) => (180, 0),
-            None => (110, 50),
+            None => (110, 60),
         };
         // The last trainings need little of it.
         Self { energy: if turns_left.is_some_and(|n| n <= 2) { 70 } else { energy }, bond }
@@ -77,8 +77,6 @@ fn score_hint(skill: &CatalogSkill, hint_lv: i64, catalog: &GameCatalog, query: 
     } else if query.curated_skill_ids.contains(&skill.id) {
         let base = if skill.rarity >= 2 { 70 } else { 45 };
         base + 8 * hint_lv.max(1)
-    } else if skill.rarity >= 2 {
-        35 + 6 * hint_lv.max(1)
     } else if query.curated_skill_ids.iter().any(|id| {
         !query.banned_skill_ids.contains(id)
             && catalog.skill_by_id(*id).is_some_and(|gold| {
@@ -115,11 +113,10 @@ fn score_outcome(
     } else {
         out.energy_delta
     };
-    let eff_mood = if out.mood_delta > 0 && query.mood == Some(5) {
-        0
-    } else {
-        out.mood_delta
-    };
+    let eff_mood = query.mood.map_or(out.mood_delta, |mood| {
+        let mood = i32::from(mood);
+        (mood + out.mood_delta).clamp(1, 5) - mood
+    });
     let worth = Worth::on(query.turn, rem_turns);
     // An unread turn counts as the middle of the career.
     let turns_left = i64::from(rem_turns.unwrap_or(max_turn / 2));
@@ -199,11 +196,8 @@ fn score_outcome(
     };
     // A breeder buys more skills with them, and every skill can become a factor.
     let skill_points = i64::from(out.skill_pt) * if query.is_breeder { 54 } else { 40 };
-    let measured = skill_points + worth.bond * i64::from(out.bond_delta) + recovery;
-    let total = score_stats(out, query)
-        .saturating_add(measured + 50)
-        .div_euclid(100)
-        .saturating_add(hint_score)
+    let measured = score_stats(out, query) + skill_points + worth.bond * i64::from(out.bond_delta) + recovery;
+    let rated = hint_score
         .saturating_add(buff_bonus)
         .saturating_add(if learns_harm { HARM } else { 0 })
         .saturating_add(if out.cures_illness && query.has_illness == Some(true) {
@@ -214,6 +208,8 @@ fn score_outcome(
         .saturating_add(if out.ends_chain { -story } else { 0 })
         .saturating_add(if out.opens_outings { story } else { 0 })
         .saturating_add(if out.unique_lv_up { 30 } else { 0 });
+    // Whole points would make different answers equal.
+    let total = measured + 100 * rated;
     let avoids_loss = out.energy_delta >= 0
         && out.mood_delta >= 0
         && out.stats_sum >= 0
