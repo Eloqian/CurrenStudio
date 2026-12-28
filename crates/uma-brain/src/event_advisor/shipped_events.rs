@@ -27,7 +27,8 @@ fn row(id: u32, answer: usize) -> &'static CatalogEventChoice {
 fn an_answer_that_ends_the_outings_loses_even_at_full_energy_and_best_mood() {
     for id in [809_005_004, 809_008_004, 809_043_004, 809_044_004] {
         for turn in [5, 20, 40] {
-            assert_eq!(answer(id, turn, 100, 5), Some(0), "{id} on turn {turn}");
+            let chosen = answer(id, turn, 100, 5).unwrap() as usize + 1;
+            assert!(row(id, chosen).opens_outings, "{id} on turn {turn}");
         }
     }
     let outings = [
@@ -108,13 +109,13 @@ fn a_story_counts_in_full_until_the_last_year_and_then_by_the_turns_left() {
 
 #[test]
 fn answers_that_had_no_recorded_effect_are_weighed_by_it() {
-    assert_eq!(answer(820_060_002, 30, 50, 3), Some(1));
+    assert_eq!(answer(820_060_002, 50, 50, 3), Some(1));
     assert_eq!(answer(801_103_002, 30, 100, 3), Some(0));
     assert_eq!(answer(830_189_002, 30, 50, 3), Some(1));
     assert_eq!(answer(830_174_002, 30, 50, 3), Some(0));
     for id in [501_073_102, 501_076_102, 501_078_102, 501_083_102, 501_087_102, 501_115_102, 501_131_102] {
-        assert_eq!(answer(id, 48, 100, 3), Some(2), "{id}");
-        assert_eq!(answer(id, 48, 50, 3), Some(0), "{id}");
+        assert_eq!(answer(id, 49, 100, 3), Some(1), "{id}");
+        assert_eq!(answer(id, 49, 50, 3), Some(0), "{id}");
         assert_eq!((row(id, 1).energy_delta, row(id, 2).stats, row(id, 3).skill_pt), (30, [8; 5], 35));
     }
 }

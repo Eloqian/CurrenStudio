@@ -92,6 +92,8 @@ pub struct FollowStatus {
     /// The goal that counts finishes, while it runs.
     pub goal: Option<FollowGoal>,
     pub goal_due: Option<GoalDue>,
+    /// She has a bad condition and the infirmary takes her. Whether to go is the player's decision.
+    pub infirmary: bool,
     /// The trainings in stat order, while the turn is still to be played.
     pub board: Option<[FollowTile; 5]>,
 }
@@ -189,6 +191,7 @@ impl FollowSession {
             done: open.done(), deadline: open.goal.deadline,
         });
         status.goal_due = self.training.goal_due(scene, turn.goal_due);
+        status.infirmary = turn.infirmary;
         pages::observe(game, scene, controls, cfg, rt, &mut status, self.training.race_day(), self.training.goes_out());
         if status.next.is_none() {
             status.next = advice::next_step(scene, controls, &status);

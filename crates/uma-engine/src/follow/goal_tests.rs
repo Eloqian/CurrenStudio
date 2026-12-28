@@ -96,15 +96,20 @@ fn a_goal_that_runs_out_of_days_leaves_the_turn_to_the_trainings() {
     assert_eq!(session.page(24, SceneId::EventChoice, ObservedControls::default()).goal_due, None);
 }
 
-/// The race would have come first, but the player may not run it.
+/// A lit infirmary used to take the whole turn, and the trainings went unjudged until she was cured.
 #[test]
-fn an_illness_is_named_beside_the_reminder() {
+fn an_illness_is_a_reminder_that_leaves_the_turn_to_the_trainings() {
     let mut session = Session::new();
     let controls = || ObservedControls { infirmary_button: Some((90, 1100)), ..Default::default() };
     session.page(23, SceneId::CultivationLobby, controls());
     session.rt.vision_tracker.bundle.as_mut().unwrap().illness = Some(true);
     let status = session.page(23, SceneId::CultivationLobby, controls());
-    assert_eq!((status.advice.map(|advice| advice.kind), status.goal_due), (Some(FollowKind::Infirmary), Some(GoalDue::Places)));
+    assert_eq!((status.infirmary, status.advice, status.goal_due), (true, None, Some(GoalDue::Places)));
+    assert!(status.missing.iter().any(|m| m.blocking), "the trainings are asked for");
+    let trainings = session.page(23, SceneId::Training, ObservedControls::default());
+    assert_eq!((trainings.infirmary, trainings.advice), (true, None));
+    assert!(!session.page(23, SceneId::EventChoice, ObservedControls::default()).infirmary);
+    assert!(!session.page(24, SceneId::CultivationLobby, ObservedControls::default()).infirmary, "a new turn is read anew");
 }
 
 /// 玉藻十字 needs four finishes by turn 49. Nobody knows her fans before the list is opened.

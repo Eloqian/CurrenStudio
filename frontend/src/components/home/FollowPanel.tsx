@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { ArrowRight, Compass, Flag, Hand, LoaderCircle } from "lucide-react";
-import { GOAL_DUE, adviceTitle, behindText, closeOptions, goalText, isClose, raceLoss, reasonText, stepText } from "../../lib/followAdvice";
+import { ArrowRight, Compass, Flag, Hand, HeartPulse, LoaderCircle } from "lucide-react";
+import { GOAL_DUE, INFIRMARY, adviceTitle, behindText, closeOptions, goalText, isClose, raceLoss, reasonText, stepText } from "../../lib/followAdvice";
 import { missingHints } from "../../lib/followHints";
 import { UAF_COLORS } from "../../lib/labels";
 import { NO_PICTURE, pictureLost } from "../../lib/runSummary";
@@ -159,6 +159,12 @@ export function FollowPanel({ follow }: { follow: FollowStatus }) {
             {follow.goal && <p>{goalText(follow.goal)}</p>}
             {follow.goal_due && <p className="font-bold">{GOAL_DUE[follow.goal_due]}</p>}
           </div>
+        </div>
+      )}
+      {follow.infirmary && (
+        <div className="flex items-start gap-2 text-[12.5px] font-bold" style={{ color: "var(--cs-ink-soft)" }}>
+          <HeartPulse className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--cs-primary)" }} aria-hidden="true" />
+          <p>{INFIRMARY}</p>
         </div>
       )}
       {follow.event && <FollowEvent event={follow.event} traineeUnknown={blocking.some(({ code }) => code === "trainee_identity")} />}

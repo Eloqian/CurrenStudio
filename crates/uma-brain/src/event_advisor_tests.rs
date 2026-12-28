@@ -285,7 +285,5 @@ fn new_year_energy_capped_at_full_vital_with_observed_choice() {
     };
     assert_eq!(EventAdvisor::advise(&cat, &q_low, &EventChoiceConfig::default()).select_index, Some(1));
     let q_full = EventQuery { vital: Some(98), ..q_low };
-    assert_eq!(EventAdvisor::advise(&cat, &q_full, &EventChoiceConfig::default()).select_index, Some(2));
-
-
+    assert_eq!(EventAdvisor::advise(&cat, &q_full, &EventChoiceConfig::default()).select_index, Some(0));
 }

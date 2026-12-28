@@ -1,7 +1,6 @@
 //! The one thing to do now, why, and what the other choices are worth.
 use super::{FollowMissing, FollowStatus};
 use crate::ObservedControls;
-use crate::scenarios::turn_priority::TurnOwner;
 use serde::{Deserialize, Serialize};
 use uma_brain::{UafDecision, UafTurnInput};
 use uma_core::{SceneId, UafAction, UafConsultationKind, UafSportColor};
@@ -14,7 +13,6 @@ pub enum FollowKind {
     Consult,
     Rest,
     Outing,
-    Infirmary,
     Race,
     /// The running style, named in `label`: front, pace, late, end or runaway.
     Style,
@@ -92,12 +90,7 @@ impl FollowAdvice {
         self
     }
 
-    pub(super) fn of_owner((owner, code): &super::pages::Owner) -> Self {
-        let kind = match owner {
-            TurnOwner::GoalRace | TurnOwner::PlannedRace => FollowKind::Race,
-            TurnOwner::Tournament => FollowKind::Tournament,
-            TurnOwner::Infirmary => FollowKind::Infirmary,
-        };
+    pub(super) fn of_owner(&(kind, code): &super::pages::Owner) -> Self {
         Self::new(kind).because(code, None)
     }
 

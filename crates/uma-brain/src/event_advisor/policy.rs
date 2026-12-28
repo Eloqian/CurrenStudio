@@ -115,8 +115,11 @@ impl ObservedEvent {
         matched_event_id: Option<u32>,
     ) -> Option<EventDecision> {
         let (count, threshold, low, high) = match (title, self.race_result) {
-            ("新年的抱负", None) => (3, 85, 1, 2),
-            ("新年参拜" | "新年祈福", None) => (3, 80, 0, 2),
+            // Skill points are the weakest answer of both. 20 energy is worth less than 25 stat
+            // points in the second year, unless so little is left that trainings fail. 30 in the
+            // third year is worth more than 40, as long as most of it fits.
+            ("新年的抱负", None) => (3, 30, 1, 0),
+            ("新年参拜" | "新年祈福", None) => (3, 80, 0, 1),
             ("比赛胜利", Some(RaceResult::Placing)) => return None,
             ("比赛胜利", _) | (_, Some(RaceResult::Win)) => (2, 15, 1, 0),
             // The CN page prints no place, only one of these titles.

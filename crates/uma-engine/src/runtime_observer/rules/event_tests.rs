@@ -117,10 +117,10 @@ fn catalog_free_safety_and_vitality_use_verified_turn_and_ordinals() {
     cfg.events.vitality_rules = true;
     for cap in [None, Some(120)] {
         c.observed_max_vital = cap;
-        game.vital = 85;
+        game.vital = 30;
         assert_eq!(decide(&game, &c, &cfg).select_index, Some(1));
-        game.vital = 86;
-        assert_eq!(decide(&game, &c, &cfg).select_index, Some(2));
+        game.vital = 31;
+        assert_eq!(decide(&game, &c, &cfg).select_index, Some(0));
     }
     c.observed_max_vital = None;
     c.choice_buttons[1].0 = 2;

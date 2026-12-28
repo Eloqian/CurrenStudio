@@ -116,7 +116,7 @@ def report(run, out):
             break
         top = max(top, turn)
     rows = [r for r in rows if r["ms"] <= end]
-    actions = [a for a in turns_of([a for a in actions if a[0] <= end], turn_at) if a[2][0] != "event"]
+    actions = [a for a in turns_of([a for a in actions if a[0] <= end], turn_at) if a[2][0] not in ("event", "infirmary")]  # the advice only reminds of the infirmary
     pages = ("training", "cultivation_lobby")
     same, differ, silent, delays, left = [], [], [], [], []
     for turn in sorted({a[1] for a in actions}):

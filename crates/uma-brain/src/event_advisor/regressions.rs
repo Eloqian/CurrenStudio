@@ -159,9 +159,9 @@ fn vitality_boundaries_use_percent_and_verified_result() {
     use ScenarioKind::Uaf;
     let cfg = EventChoiceConfig::default();
     for (title, result, scenario, rows, threshold, low, high) in [
-        ("新年的抱负", None, Uaf, 3, 85, 1, 2),
-        ("新年参拜", None, Uaf, 3, 80, 0, 2),
-        ("新年祈福", None, Uaf, 3, 80, 0, 2),
+        ("新年的抱负", None, Uaf, 3, 30, 1, 0),
+        ("新年参拜", None, Uaf, 3, 80, 0, 1),
+        ("新年祈福", None, Uaf, 3, 80, 0, 1),
         ("比赛胜利！", None, Uaf, 2, 15, 1, 0),
         ("比赛胜利！", Some(RaceResult::Win), Uaf, 2, 15, 1, 0),
         ("", Some(RaceResult::Placing), Uaf, 2, 20, 1, 0),

@@ -436,7 +436,7 @@ export interface MissingItem {
 
 /** Advice while the user plays. The script never taps in this state. */
 export type FollowKind =
-  | "train" | "consult" | "rest" | "outing" | "infirmary" | "race" | "tournament"
+  | "train" | "consult" | "rest" | "outing" | "race" | "tournament"
   | "outing_friend" | "outing_alone" | "style" | "retry" | "give_up" | "close";
 export interface FollowSwap {
   from: UafColor;
@@ -493,6 +493,8 @@ export interface FollowStatus {
   goal: FollowGoal | null;
   /** The goal that few days are left for. The player decides whether to race for it. */
   goal_due: "first_win" | "fans" | "places" | null;
+  /** She has a bad condition and the infirmary takes her. The player decides whether to go. */
+  infirmary: boolean;
   /** Speed, stamina, power, guts and wit, on the pages where a turn is chosen. */
   board: FollowTile[] | null;
 }

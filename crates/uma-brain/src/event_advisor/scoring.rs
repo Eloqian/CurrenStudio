@@ -7,6 +7,33 @@ const MAX_HINT_LV: i64 = 5;
 /// A card's story and its outings can all still come while a whole year is left.
 const STORY_TURNS: i64 = 24;
 
+/// What a point of energy and of bond is worth, in hundredths of a point of score. A stat point is
+/// worth 90 at the lowest priority. R9's search judged up to 865 boards again with 20 energy, 5
+/// bond, one mood level, 40 skill points or 25 stat points more. In stat points, energy is worth 0.8
+/// in the first year, 1.2 in the second and 2 in the third, bond 1.35, 0.55 and 0.3, a mood level
+/// 17 (126 boards) and a skill point 0.45.
+struct Worth {
+    energy: i64,
+    bond: i64,
+}
+
+const MOOD: i64 = 1600;
+
+impl Worth {
+    fn on(turn: Option<u16>, turns_left: Option<u16>) -> Self {
+        let (energy, bond) = match turn {
+            Some(t) if t <= 24 => (75, 120),
+            Some(t) if t <= 48 => (110, 50),
+            Some(t) if t <= 60 => (180, 30),
+            Some(_) => (180, 0),
+            None => (110, 50),
+        };
+        // The last trainings need little of it.
+        Self { energy: if turns_left.is_some_and(|n| n <= 2) { 70 } else { energy }, bond }
+    }
+}
+
+/// In hundredths of a point of score.
 fn score_stats(out: &CatalogEventOutcome, query: &EventQuery) -> i64 {
     let mut attributed = 0i64;
     let mut score = 0i64;
@@ -39,9 +66,9 @@ fn score_stats(out: &CatalogEventOutcome, query: &EventQuery) -> i64 {
         } else {
             delta
         };
-        score = score.saturating_add(i64::from(eff) * weight / 100);
+        score = score.saturating_add(i64::from(eff) * weight);
     }
-    score.saturating_add(out.stats_sum.saturating_sub(attributed))
+    score.saturating_add(100 * out.stats_sum.saturating_sub(attributed))
 }
 
 fn score_hint(skill: &CatalogSkill, hint_lv: i64, catalog: &GameCatalog, query: &EventQuery) -> i64 {
@@ -61,8 +88,13 @@ fn score_hint(skill: &CatalogSkill, hint_lv: i64, catalog: &GameCatalog, query: 
         // A prerequisite discounts part of the curated purchase path.
         30 + 5 * hint_lv.max(1)
     } else {
-        15 + 3 * hint_lv
+        unasked_hint(hint_lv)
     }
+}
+
+/// A skill nobody asked for only gets cheaper. An estimate: about 15 skill points for a hint.
+fn unasked_hint(hint_lv: i64) -> i64 {
+    6 + hint_lv
 }
 
 fn score_outcome(
@@ -88,35 +120,17 @@ fn score_outcome(
     } else {
         out.mood_delta
     };
-    let energy_weight = if rem_turns.is_some_and(|r| r <= 2) {
-        1
-    } else if rem_turns.is_some_and(|r| r <= 8) {
-        2
-    } else if query
-        .turn
-        .is_some_and(|t| matches!(t, 33..=36) || (max_turn >= 72 && matches!(t, 57..=60)))
-        && query.vital.is_some_and(|v| v < 80)
-    {
-        5
-    } else {
-        4
-    };
+    let worth = Worth::on(query.turn, rem_turns);
     // An unread turn counts as the middle of the career.
     let turns_left = i64::from(rem_turns.unwrap_or(max_turn / 2));
     // A higher maximum fills nothing now but helps at every later rest. A point is worth half
-    // a point of energy at the start (2 points of score) and nothing at the end.
-    let max_energy = i64::from(out.max_energy_delta) * turns_left / 39;
+    // of what energy is worth over the career at the start, and nothing at the end.
+    let max_energy = 60 * i64::from(out.max_energy_delta) * turns_left / 78;
     let story = 90 * turns_left.min(STORY_TURNS) / STORY_TURNS;
     let recovery = if prefer_energy {
-        energy_weight * i64::from(eff_energy) + max_energy + 25 * i64::from(eff_mood)
+        worth.energy * i64::from(eff_energy) + max_energy + MOOD * i64::from(eff_mood)
     } else {
         0
-    };
-    let bond_weight = match query.turn {
-        Some(t) if t <= 24 => 3,
-        Some(t) if t <= 48 => 2,
-        Some(t) if t > 60 => 0,
-        _ => 1,
     };
     let buff_bonus = match out.buff_tier {
         BuffTier::Cutler => {
@@ -170,7 +184,7 @@ fn score_outcome(
             .max()
             .unwrap_or_else(|| {
                 if out.has_skill_hint {
-                    15 + 3 * hint_lv
+                    unasked_hint(hint_lv)
                 } else {
                     0
                 }
@@ -183,16 +197,13 @@ fn score_outcome(
                     .sum(),
             )
     };
-    let sp_score = if query.is_breeder {
-        i64::from(out.skill_pt) * 135 / 100
-    } else {
-        i64::from(out.skill_pt)
-    };
+    // A breeder buys more skills with them, and every skill can become a factor.
+    let skill_points = i64::from(out.skill_pt) * if query.is_breeder { 54 } else { 40 };
+    let measured = skill_points + worth.bond * i64::from(out.bond_delta) + recovery;
     let total = score_stats(out, query)
-        .saturating_add(sp_score)
+        .saturating_add(measured + 50)
+        .div_euclid(100)
         .saturating_add(hint_score)
-        .saturating_add(bond_weight * i64::from(out.bond_delta))
-        .saturating_add(recovery)
         .saturating_add(buff_bonus)
         .saturating_add(if learns_harm { HARM } else { 0 })
         .saturating_add(if out.cures_illness && query.has_illness == Some(true) {

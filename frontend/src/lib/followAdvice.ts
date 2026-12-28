@@ -25,8 +25,6 @@ export function adviceTitle({ kind, slot, label }: Pick<FollowAdvice, "kind" | "
       return "休息";
     case "outing":
       return "外出";
-    case "infirmary":
-      return "去保健室";
     case "race":
       return label ? `参加${label}` : "参加比赛";
     case "tournament":
@@ -76,6 +74,9 @@ export const GOAL_DUE: Record<NonNullable<FollowStatus["goal_due"]>, string> = {
   places: "名次目标剩下能跑的日期不多了。要不要比赛由你定",
 };
 
+/** All four recorded visits cured her and gave 20 energy, or what was left to a full bar. */
+export const INFIRMARY = "身上有坏状态，保健室能治，还会回 20 体力，但要用掉这回合。去不去由你定";
+
 const REASONS: Record<string, string | ((value: number) => string)> = {
   stat_gain: (v) => `五维 +${v}`,
   failure_rate: (v) => `失败率 ${v}%`,
@@ -90,7 +91,6 @@ const REASONS: Record<string, string | ((value: number) => string)> = {
   mood: (v) => `干劲${MOOD_LABELS[v] ?? ""}`,
   goal_race: "目标比赛",
   tournament: "大会回合",
-  illness: "身上有坏状态",
   no_consultation: "这回合不用商量",
   free_retry: "这次免费",
   stored_clock: "用库存闹钟",

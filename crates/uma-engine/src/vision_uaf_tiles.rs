@@ -156,7 +156,7 @@ mod tests {
         }
         let low = UafTrainingContext { levels: [Some(1); 5], ..ctx };
         assert_eq!(bonus(30148, 0, &ctx) - bonus(30148, 0, &low), 8);
-        assert!(one(30207, 0, false, &ctx).is_some());
+        assert_eq!(one(30207, 0, false, &ctx), None, "no values on record");
     }
 
     /// Fans, learned skills and earlier friendship trainings follow the turn, as in training.

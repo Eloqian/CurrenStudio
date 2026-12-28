@@ -1,7 +1,6 @@
 use super::advice::{FollowAdvice, FollowKind};
 use super::{FollowMissing, FollowPhase, FollowStatus, GoalDue};
 use crate::runtime_parity::state::RuntimeController;
-use crate::scenarios::turn_priority::TurnOwner;
 use crate::vision_career::VisionCareerTracker;
 use crate::{CommittedSnapshot, DecisionAdvice, ObservedControls, PartnerReferences};
 use std::sync::Arc;
@@ -320,7 +319,7 @@ impl FollowTraining {
 
     /// The game leaves nothing but the race of a goal today.
     pub(super) fn race_day(&self) -> bool {
-        matches!(self.owner, Some((TurnOwner::GoalRace, _)))
+        matches!(self.owner, Some((FollowKind::Race, _)))
     }
 
     /// The turn was judged and going out came first.

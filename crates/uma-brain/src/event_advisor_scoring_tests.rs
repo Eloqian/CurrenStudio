@@ -170,20 +170,23 @@ fn turn_aware_buffs_energy_decay_and_breeder_sp_alignment() {
     let q_charm_late = EventQuery { turn: Some(65), ..q_charm_early };
     assert_eq!(EventAdvisor::advise(&cat, &q_charm_late, &EventChoiceConfig::default()).select_index, Some(0));
 
-    // Pre-summer camp (Turn 35, vital 50): +15 energy (weight 5 -> 75) beats +15/+20 (35).
-    let q_camp = EventQuery {
+    // In the third year +15 energy beats 15 stat points with 20 skill points.
+    let q_third = EventQuery {
         event_id: Some(903),
         available_choices: vec![0, 1],
         scenario: Some(ScenarioKind::Uaf),
-        turn: Some(35),
+        turn: Some(55),
         vital: Some(50),
         max_vital: Some(100),
+        is_breeder: true,
         ..Default::default()
     };
-    assert_eq!(EventAdvisor::advise(&cat, &q_camp, &EventChoiceConfig::default()).select_index, Some(0));
-    // Final turns (Turn 76): energy weight decays to 1 (+15 < +15 + 27 SP breeder).
-    let q_final = EventQuery { turn: Some(76), is_breeder: true, ..q_camp };
-    assert_eq!(EventAdvisor::advise(&cat, &q_final, &EventChoiceConfig::default()).select_index, Some(1));
+    assert_eq!(EventAdvisor::advise(&cat, &q_third, &EventChoiceConfig::default()).select_index, Some(0));
+    // It is worth less in the first year, and again on the last turns.
+    for turn in [8, 76] {
+        let query = EventQuery { turn: Some(turn), ..q_third.clone() };
+        assert_eq!(EventAdvisor::advise(&cat, &query, &EventChoiceConfig::default()).select_index, Some(1), "turn {turn}");
+    }
 }
 
 #[test]

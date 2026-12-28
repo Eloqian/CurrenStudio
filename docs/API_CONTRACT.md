@@ -443,7 +443,7 @@ type Identity = {instance_id:string, run_id:string, source_epoch:number, commit_
 type StateSource = "vision"|"none"
 type MissingItem = {code:string, slot?:number, blocking:boolean}
 type SportColor = "blue"|"red"|"yellow"
-type FollowKind = "train"|"consult"|"rest"|"outing"|"infirmary"|"race"|"tournament"
+type FollowKind = "train"|"consult"|"rest"|"outing"|"race"|"tournament"
   |"outing_friend"|"outing_alone"|"style"|"retry"|"give_up"|"close"
 type FollowSwap = {from:SportColor, to:SportColor}
 type FollowReason = {code:string, value?:number}
@@ -454,7 +454,7 @@ type FollowStep = {code:string, slot?:number}
 type FollowStatus = {phase:"waiting"|"collecting"|"searching"|"ready", turn:number|null,
   advice:FollowAdvice|null, next:FollowStep|null, missing:MissingItem[],
   event:FollowEvent|null, goal:FollowGoal|null,
-  goal_due:"first_win"|"fans"|"places"|null, board:FollowTile[]|null}
+  goal_due:"first_win"|"fans"|"places"|null, infirmary:boolean, board:FollowTile[]|null}
 // 正在进行的名次目标：到第 deadline 回合为止，在 grade 以上的比赛里进前 rank 名 count 次。done 是已经达成的次数，有回合没看到时为 null
 type FollowGoal = {grade:RaceGrade, rank:number, count:number, done:number|null, deadline:number}
 // 画面上的事件，只列选项，不替玩家选。每一行都在，没读清时 label 是读到的部分，可能为空；answer 是这个选项在 CatalogEvent.choices 里的位置
@@ -539,7 +539,7 @@ advice 适用于所有页面，turn 是它所属的回合。`latest_ai_advice` �
 |---|---|---|
 | `train` | 进行这项训练 | slot 为训练格。options 每项训练、休息、外出各一行，选中的排第一，behind 为推演到终局比选中的约少多少评分，选中的为 0，一开始就排除、没有推演的为 null |
 | `consult` | 先商量，再练 slot | swaps 为要换的颜色，按顺序，最多两步。其余同上 |
-| `rest`、`outing`、`infirmary` | 休息、外出、保健室 | options 同上；由规则决定时为空 |
+| `rest`、`outing` | 休息、外出 | options 同上 |
 | `race`、`tournament` | 这回合去比赛、参加大会 | label 为比赛名，不知道时为 null |
 | `outing_friend`、`outing_alone` | 外出名单里选友人、选担当。名单上有都留岐凉花时指她；没有她、只有一位别的友人时指那位；有团队卡、或有几位别的友人时选担当 | |
 | `style` | 更改跑法 | label 为 front、pace、late、end、runaway |
@@ -548,9 +548,9 @@ advice 适用于所有页面，turn 是它所属的回合。`latest_ai_advice` �
 
 卡组带友人时，`outing` 之后的名单页再给出跟谁去。商量和训练是一次选定的：换完颜色后，只要回合、剩余次数和五格颜色都和预计的一样，就直接建议原定的训练，不用重新看，和自动养成一样；此时 options 为空，reasons 带 `chosen_with_swap`。有任何一项不同，就重新看一遍训练再给建议。behind 取每一项最后参加的那轮推演，和选中的一项在同一轮里比。同一局面换一批随机数，分差会变动十几到三十几分，界面把 30 分以内写成“差不多”。能参加比赛的回合多一行 `race`，按当天级别最高的比赛推演，behind 就是比赛亏损，比建议的还好时为负。它不参与建议，也没有算进粉丝和养成目标。
 
-跟随不读设置里的角色、赛程、自选 G1、刷粉丝和按回合指定的休息、外出。角色和卡组只认画面：开局的编成页和最终确认页、养成里的「编成信息」，事件标题旁的头像也能认出角色。重开程序、重新连接或重新打开跟随之后，如果训练里出现不在卡组里的卡，或者事件标题旁是别的角色，会报 `career_changed`，请玩家打开「编成信息」；那一页和记住的不同，就按新的一局从头记。只有游戏当天只让比赛的回合（目标比赛、U.A.F. 大会）会直接建议比赛。其他回合照常给训练建议，要不要为养成目标比赛由玩家决定，比赛列表里也不指定选哪场。主界面和训练页的 `goal_due` 只是提醒：`first_win` 还没赢过，`fans` 粉丝可能赶不上目标，`places` 名次目标剩下能跑的日期不多了（没读到粉丝数时，按所有比赛都能参加来算，这样也不够才提醒）。
+跟随不读设置里的角色、赛程、自选 G1、刷粉丝和按回合指定的休息、外出。角色和卡组只认画面：开局的编成页和最终确认页、养成里的「编成信息」，事件标题旁的头像也能认出角色。重开程序、重新连接或重新打开跟随之后，如果训练里出现不在卡组里的卡，或者事件标题旁是别的角色，会报 `career_changed`，请玩家打开「编成信息」；那一页和记住的不同，就按新的一局从头记。只有游戏当天只让比赛的回合（目标比赛、U.A.F. 大会）会直接建议比赛。其他回合照常给训练建议，要不要为养成目标比赛由玩家决定，比赛列表里也不指定选哪场。主界面和训练页的 `goal_due` 只是提醒：`first_win` 还没赢过，`fans` 粉丝可能赶不上目标，`places` 名次目标剩下能跑的日期不多了（没读到粉丝数时，按所有比赛都能参加来算，这样也不够才提醒）。`infirmary` 也只是提醒：身上有坏状态，保健室亮着，去不去由玩家决定，训练建议照常给。
 
-reasons 是画面上与这个选择有关的事实，不是模型的解释。code：`stat_gain`（五维合计）、`failure_rate`（%）、`friendship`、`linked`（同色训练数，含商量后）、`heat`、`consultations_left`、`chosen_with_swap`（和商量一起选定）、`vitality`（%）、`least_failure_rate`（各训练中最低 %，0 时不给）、`rested_gain`（休息后的下一回合每项训练多升 3 级）、`mood`（1–5）、`goal_race`、`tournament`、`illness`、`no_consultation`、`free_retry`、`stored_clock`。give_up 用闹钟规则的原因码：`alarm_disabled`、`alarm_race_date_unknown`、`alarm_race_usage_unknown`、`alarm_race_cap_reached`、`alarm_not_a_g1`、`alarm_denied_by_phase`、`alarm_no_retry_left`、`paid_prompt`、`alarm_no_retry_button`、`alarm_run_cap_reached`、`alarm_denied_by_date_or_stage`、`alarm_allowlist_empty`、`alarm_not_in_allowlist`。
+reasons 是画面上与这个选择有关的事实，不是模型的解释。code：`stat_gain`（五维合计）、`failure_rate`（%）、`friendship`、`linked`（同色训练数，含商量后）、`heat`、`consultations_left`、`chosen_with_swap`（和商量一起选定）、`vitality`（%）、`least_failure_rate`（各训练中最低 %，0 时不给）、`rested_gain`（休息后的下一回合每项训练多升 3 级）、`mood`（1–5）、`goal_race`、`tournament`、`no_consultation`、`free_retry`、`stored_clock`。give_up 用闹钟规则的原因码：`alarm_disabled`、`alarm_race_date_unknown`、`alarm_race_usage_unknown`、`alarm_race_cap_reached`、`alarm_not_a_g1`、`alarm_denied_by_phase`、`alarm_no_retry_left`、`paid_prompt`、`alarm_no_retry_button`、`alarm_run_cap_reached`、`alarm_denied_by_date_or_stage`、`alarm_allowlist_empty`、`alarm_not_in_allowlist`。
 
 next 只给一步，是补齐缺项或完成建议最近的一次点击：
 

@@ -222,7 +222,7 @@ async fn follow_control_is_authenticated_idempotent_and_exclusive_with_automatic
         assert_eq!(code, StatusCode::OK);
         assert_eq!(state["run_status"]["state"], "idle");
         assert_eq!(state["follow"], json!({"phase":"waiting","turn":null,"advice":null,"next":null,
-            "missing":[],"event":null,"goal":null,"goal_due":null,"board":null}));
+            "missing":[],"event":null,"goal":null,"goal_due":null,"infirmary":false,"board":null}));
         assert_eq!(state["latest_ai_advice"], Value::Null);
     }
     for _ in 0..2 {

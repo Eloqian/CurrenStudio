@@ -6,14 +6,16 @@ use uma_brain::race_planner::GoalRace;
 use uma_core::ActionIntent;
 use uma_vision::ScreenSnapshot;
 
-/// The owner of a turn and why it owns it.
-pub(super) type Owner = (TurnOwner, &'static str);
+/// What the game leaves on a day without a choice, and why.
+pub(super) type Owner = (Kind, &'static str);
 
 #[derive(Default)]
 pub(super) struct TurnReading {
     pub owner: Option<Owner>,
     /// The goal that is running out of days. The player decides, so it never owns the turn.
     pub goal_due: Option<GoalDue>,
+    /// She has a bad condition and the infirmary takes her. The player decides here too.
+    pub infirmary: bool,
 }
 
 /// The rules that come before the trainings, on the page the automatic career reads them from.
@@ -57,14 +59,13 @@ pub(super) fn read_turn(
         (rt.vision_tracker.known_fans.is_some() || ctx.goal_places_short).then_some(GoalDue::Places)
     };
     ctx.skipped_optional_race_turn = true;
-    let owner = ctx.turn_owner().and_then(|owner| Some((owner, match owner {
-        TurnOwner::GoalRace => "goal_race",
-        TurnOwner::Tournament => "tournament",
-        TurnOwner::Infirmary => "illness",
-        TurnOwner::PlannedRace => return None,
-    })));
-    let race_day = matches!(owner, Some((TurnOwner::GoalRace | TurnOwner::Tournament, _)));
-    TurnReading { owner, goal_due: goal_due.filter(|_| !race_day) }
+    let owner = match ctx.turn_owner() {
+        Some(TurnOwner::GoalRace) => Some((Kind::Race, "goal_race")),
+        Some(TurnOwner::Tournament) => Some((Kind::Tournament, "tournament")),
+        Some(TurnOwner::PlannedRace | TurnOwner::Infirmary) | None => None,
+    };
+    let free = owner.is_none();
+    TurnReading { owner, goal_due: goal_due.filter(|_| free), infirmary: free && ctx.rule_turn.illness == Some(true) }
 }
 
 fn settled(scene: SceneId) -> ScreenSnapshot {

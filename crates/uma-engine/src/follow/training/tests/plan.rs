@@ -32,7 +32,7 @@ fn a_turn_that_belongs_to_a_race_needs_no_training_and_keeps_its_owner_on_every_
     let mut rt = RuntimeController::from_config(&cfg);
     let mut follow = FollowTraining::default();
     let epoch = SourceEpoch(1);
-    let owner = (crate::scenarios::turn_priority::TurnOwner::GoalRace, "goal_race");
+    let owner = (FollowKind::Race, "goal_race");
     let game = capture(&mut follow, &mut rt, "test", epoch, SceneId::CultivationLobby, &hud(31));
     let (status, _) = follow.observe(&rt, &game, SceneId::CultivationLobby, &hud(31), &cfg, None, Some(owner));
     let game = capture(&mut follow, &mut rt, "test", epoch, SceneId::Training, &tile(31, 0));
@@ -173,7 +173,7 @@ fn the_advice_stays_until_the_search_has_judged_the_new_reading() {
     }
 }
 
-/// One lobby picture was taken for illness. The next one shows that nothing is due.
+/// One lobby picture was taken for a tournament. The next one shows that nothing is due.
 #[test]
 fn every_lobby_picture_says_anew_who_owns_the_turn() {
     let cfg = AppConfig::default();
@@ -182,9 +182,9 @@ fn every_lobby_picture_says_anew_who_owns_the_turn() {
         let game = capture(&mut board.follow, &mut board.rt, "test", SourceEpoch(1), scene, controls);
         board.follow.observe(&board.rt, &game, scene, controls, &cfg, None, owner).0.advice.map(|advice| advice.kind)
     };
-    let ill = Some((crate::scenarios::turn_priority::TurnOwner::Infirmary, "illness"));
-    assert_eq!(show(SceneId::CultivationLobby, &hud(31), ill), Some(FollowKind::Infirmary));
-    assert_eq!(show(SceneId::Training, &tile(31, 0), None), Some(FollowKind::Infirmary));
+    let due = Some((FollowKind::Tournament, "tournament"));
+    assert_eq!(show(SceneId::CultivationLobby, &hud(31), due), Some(FollowKind::Tournament));
+    assert_eq!(show(SceneId::Training, &tile(31, 0), None), Some(FollowKind::Tournament));
     assert_eq!(show(SceneId::CultivationLobby, &hud(31), None), None);
     assert_eq!(show(SceneId::Training, &tile(31, 0), None), None);
 }
