@@ -17,12 +17,21 @@ pub(crate) struct Card {
     pub(crate) levels: [Level; 5],
 }
 
+impl Card {
+    /// What the card has at this limit break. `None` while its unique effect is locked.
+    fn unique_at(&self, limit_break: u8) -> Option<&UniqueEffect> {
+        self.unique.as_ref().filter(|u| limit_break >= u.from)
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct UniqueEffect {
     #[serde(rename = "type")]
     pub(crate) kind: u8,
     pub(crate) params: [i32; 6],
+    /// The first limit break whose level cap reaches the level that unlocks it.
+    pub(crate) from: u8,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -88,10 +97,11 @@ impl CardDatabase {
         out[24] = level.specialty * 0.02;
         out[25] = level.failure_down * 0.04;
         out[26] = level.energy_down * 0.05;
-        let kind = card.unique.as_ref().map_or(0, |u| u.kind);
+        let unique = card.unique_at(limit_break);
+        let kind = unique.map_or(0, |u| u.kind);
         let tag = match kind {
             1 | 2 => {
-                let [_, bond, k1, v1, k2, v2] = card.unique.as_ref()?.params;
+                let [_, bond, k1, v1, k2, v2] = unique?.params;
                 effect(&mut out, k1, v1 as f32);
                 effect(&mut out, k2, v2 as f32);
                 if id == 30137 {
@@ -105,12 +115,12 @@ impl CardDatabase {
                 }
             }
             6 => {
-                let p = card.unique.as_ref()?.params;
+                let p = unique?.params;
                 effect(&mut out, 1, p[1] as f32 * p[3] as f32);
                 6
             }
             16 => {
-                let [_, category, key, value, count, _] = card.unique.as_ref()?.params;
+                let [_, category, key, value, count, _] = unique?.params;
                 effect(&mut out, key, value as f32 * count as f32);
                 match (category, count) {
                     (1, 5) => 16,
@@ -121,7 +131,7 @@ impl CardDatabase {
                 }
             }
             17 => {
-                effect(&mut out, 8, card.unique.as_ref()?.params[3] as f32);
+                effect(&mut out, 8, unique?.params[3] as f32);
                 17
             }
             20 | 21 => {
@@ -135,7 +145,7 @@ impl CardDatabase {
                         out[64 + i] = f32::from(counts[i].min(2)) * 0.5;
                     }
                 } else {
-                    let [_, min_types, key, value, ..] = card.unique.as_ref()?.params;
+                    let [_, min_types, key, value, ..] = unique?.params;
                     if (counts.iter().filter(|&&n| n > 0).count() as i32) < min_types {
                         return Some((out, level.race_bonus));
                     }

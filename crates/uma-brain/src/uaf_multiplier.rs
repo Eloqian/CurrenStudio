@@ -74,8 +74,9 @@ impl CardDatabase {
                 8 => bonus += value as f32,
                 _ => {}
             };
-            let args = card.unique.as_ref().map(|u| u.params);
-            match card.unique.as_ref().map_or(0, |u| u.kind) {
+            let unique = card.unique_at(member.limit_break);
+            let args = unique.map(|u| u.params);
+            match unique.map_or(0, |u| u.kind) {
                 // Stat, initial value, event, skill point or bond bonuses do not enter this factor.
                 0 | 5 | 12 | 15 | 18..=20 | 22 => {}
                 1 | 2 => {

@@ -16,7 +16,7 @@ permissions:
 
 env:
   # The only switch for a tagged release. "false" leaves the training AI out.
-  # Its files are attached to the release "ai-r9" of this repository; package_release.py checks each by SHA-256.
+  # Its files are attached to the release "ai-r9-2" of this repository; package_release.py checks each by SHA-256.
   TRAINING_AI: ${{ github.event_name == 'workflow_dispatch' && inputs.training_ai || github.event_name == 'push' }}
 
 jobs:
@@ -44,8 +44,8 @@ jobs:
       - name: Fetch the training AI
         if: env.TRAINING_AI == 'true'
         run: |
-          gh release download ai-r9 --pattern uaf-r9.zip --dir target/ai
-          python -m zipfile -e target/ai/uaf-r9.zip target/ai/uaf-r9
+          gh release download ai-r9-2 --pattern uaf-r9-2.zip --dir target/ai
+          python -m zipfile -e target/ai/uaf-r9-2.zip target/ai/uaf-r9
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Build the installer and the source archive

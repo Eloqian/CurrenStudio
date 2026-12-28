@@ -54,9 +54,9 @@ AI_PROGRAM_FOLDER = "uaf-search-r9"
 AI_SHA256 = {
     AI_NETWORK: "54a1dd8a7210d7c9c2ad8a13d64bc5e9de571a538fc9dbac6432338f537dc27d",
     "rollout.weights": "c504429d29c3d0dab6becf09b73fcb811e9a1d581c4a52a569aa37537f524dae",
-    "uaf-search.exe": "4186e987027b024df3d75c169ae8b61007235e06dfa920d19cee8c09222edb54",
-    "data-hashes.json": "7bc9ffb41f4d534d01d08113f9ec532b7419e26efaa40c7acfdf29e654f5da09",
-    "db/cardDB.json": "ea14fbdcba3029d2f77103351c7b7d0f685dc2a613e1e322d2340ae08b258530",
+    "uaf-search.exe": "9e7b11d137b24c6894badd16df7997503247191fa60520b1947c59937db975a7",
+    "data-hashes.json": "adee6076867333ddc9facf09c8a4c57005b7b12c87128732d0d5ee885c8e12c7",
+    "db/cardDB.json": "d1be7d36ba6a6cf8cc0177a74b531ef6b03d348da3d184c4a36e8296b58a48fc",
     "db/umaDB.json": "4f92ca14ca3398c6e91b9331acba69fd519c3eed40e768983a52a3bc36cefdb3",
 }
 AI_NOTICES = ROOT / "licenses/training-ai"

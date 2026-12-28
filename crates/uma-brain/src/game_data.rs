@@ -253,6 +253,9 @@ impl GameData {
                 if effects.levels.iter().any(|level| !level.valid()) {
                     return Err(format!("invalid effect value for card {id}"));
                 }
+                if effects.unique.as_ref().is_some_and(|u| u.from > 4) {
+                    return Err(format!("invalid unlock of the unique effect for card {id}"));
+                }
                 if effects.source.trim().is_empty() {
                     return Err(format!("missing effects source for card {id}"));
                 }

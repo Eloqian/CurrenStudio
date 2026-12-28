@@ -6,6 +6,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 use uma_brain::game_data::{GameData, TABLES};
+use uma_brain::{UafTrainingContext, UafTrainingMember};
 
 fn bundled() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/game_data")
@@ -73,6 +74,42 @@ fn game_data_loads_the_published_cn_tables_and_distinguishes_missing_effects() {
         data.catalog.skills_len(),
         load("skills.json")["entries"].as_array().unwrap().len()
     );
+}
+
+#[test]
+fn a_unique_effect_counts_only_once_the_level_cap_unlocks_it() {
+    let cards = read_data(&bundled()).unwrap().cards;
+    let deck = [Some(0), Some(1), Some(2), Some(3), Some(4), Some(4)];
+    let ctx = UafTrainingContext {
+        deck_types: deck, mood: 3, turn: 30, vital: Some(80), vital_after: Some(60), max_vital: 100,
+        total_bond: Some(480), levels: [Some(1); 5],
+    };
+    // 30212 is a wit SSR: 10% training from bond 80 on, unlocked at level 40.
+    // The network reads "no unique effect", "from bond 80 on" and the training bonus.
+    let input = |limit_break| {
+        let input = cards.uaf_card_features(30212, limit_break, &deck).unwrap().0;
+        (input[29], input[30], input[72])
+    };
+    // On another training nothing shines, so only the unique effect sees the bond.
+    let speed = |limit_break, bond| {
+        let member = UafTrainingMember { id: 30212, limit_break, bond: Some(bond), shining: Some(false) };
+        cards.uaf_training_multiplier(&[member], 0, &ctx).unwrap().0
+    };
+    for lb in [0, 1] {
+        assert_eq!(speed(lb, 79), speed(lb, 80), "LB {lb}");
+        assert_eq!(input(lb), (1.0, 0.0, 0.0), "LB {lb}");
+    }
+    for lb in 2..5 {
+        assert!(speed(lb, 80) > speed(lb, 79), "LB {lb}");
+        assert_eq!(input(lb), (0.0, 1.0, 0.5), "LB {lb}");
+    }
+    // 30062 has its 5% training written into the levels, 30081's group training waits for bond 80.
+    let table = load("cards.json");
+    let row = |id: u64| table["entries"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap()["effects"].clone();
+    let training: Vec<_> = (0..5).map(|lb| row(30062)["levels"][lb]["training"].as_f64().unwrap()).collect();
+    assert_eq!((training[0], training[1]), (0.0, 0.0));
+    assert!(training[2] >= 5.0);
+    assert_eq!((row(30081)["unique"]["from"].as_u64(), row(30212)["unique"]["from"].as_u64()), (Some(2), Some(2)));
 }
 
 struct Local(PathBuf);

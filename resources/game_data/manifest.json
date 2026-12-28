@@ -6,7 +6,7 @@
       "kind": "catalog",
       "scenario": null,
       "relative_path": "cards.json",
-      "sha256": "e7f75ffe76f304a5bd510178e2ec613eecd95edeca4a2751885a3e33e89e4e91",
+      "sha256": "1f35bb534fbbc9fcd6bccfbbe17fd159392892b7f351d1821001be85b01bbb54",
       "source": "国服客户端数据；简称来自 UmamusumeResponseAnalyzer",
       "license": "see THIRD_PARTY_NOTICES.md"
     },

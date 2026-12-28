@@ -36,7 +36,7 @@ cargo run --release -p uma-desktop
 
 # 打安装包和源码包（结果在 target/package）
 python tools/package_release.py --without-ai
-# 带预编译养成 AI（从 Releases 的 ai-r9 解压）
+# 带预编译养成 AI（从 Releases 的 ai-r9-2 解压）
 python tools/package_release.py --ai 放着预编译AI的文件夹
 ```
 
