@@ -3994,7 +3994,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "uma-assets"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hex",
  "serde",
@@ -4006,7 +4006,7 @@ dependencies = [
 
 [[package]]
 name = "uma-brain"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ort",
  "serde",
@@ -4017,7 +4017,7 @@ dependencies = [
 
 [[package]]
 name = "uma-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4027,7 +4027,7 @@ dependencies = [
 
 [[package]]
 name = "uma-desktop"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "getrandom 0.2.17",
@@ -4050,7 +4050,7 @@ dependencies = [
 
 [[package]]
 name = "uma-device"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hex",
  "libloading 0.8.9",
@@ -4065,7 +4065,7 @@ dependencies = [
 
 [[package]]
 name = "uma-engine"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "bytes",
@@ -4088,7 +4088,7 @@ dependencies = [
 
 [[package]]
 name = "uma-server"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "futures-util",
@@ -4109,7 +4109,7 @@ dependencies = [
 
 [[package]]
 name = "uma-vision"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ab_glyph",
  "ort",
