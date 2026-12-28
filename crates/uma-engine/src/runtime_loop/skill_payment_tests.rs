@@ -311,17 +311,22 @@ fn skills_bought_by_hand_after_a_payment_lead_to_another_look() {
 /// The same after the career: the page behind the shop is the last one before the factors.
 #[test]
 fn a_payment_settled_while_paused_does_not_hold_up_the_end_of_the_career() {
-    let mut game = Career::new("paused-end");
-    let hub = ObservedControls { skill_open: Some((6, 7)), continue_button: Some((8, 9)), ..Default::default() };
-    game.see(0, &hub);
-    let before = game.see(1_000, &list(500, vec![offer()]));
-    assert_eq!(game.see(1_500, &cart()), before + 1);
-    assert_eq!(game.see(2_000, &checkout(TARGET)), before + 2);
-    game.svc.set_run_status(SessionRunStatus::paused("manual"));
-    game.see(3_000, &paid());
-    assert_eq!(game.receipts(), [Some("vision-skill-buy-to-140-SkillPurchase".to_owned())]);
-    game.see(5_000, &hub);
-    game.svc.set_run_status(SessionRunStatus::Running);
-    let touches = (6_000..10_000).step_by(1_000).map(|ms| game.see(ms, &hub)).max();
-    assert!(touches > Some(before + 2), "{:?}", game.svc.snapshot().latest_flow_intent);
+    // The page behind the shop, and its question whether the career may end.
+    let question = ObservedControls { career_completion: Some((8, 9)), continue_button: Some((8, 9)), dismiss_notice: Some((3, 9)), ..Default::default() };
+    for (name, behind) in [("paused-end", None), ("paused-question", Some(question))] {
+        let mut game = Career::new(name);
+        let hub = ObservedControls { skill_open: Some((6, 7)), continue_button: Some((8, 9)), ..Default::default() };
+        game.see(0, &hub);
+        let before = game.see(1_000, &list(500, vec![offer()]));
+        assert_eq!(game.see(1_500, &cart()), before + 1);
+        assert_eq!(game.see(2_000, &checkout(TARGET)), before + 2);
+        game.svc.set_run_status(SessionRunStatus::paused("manual"));
+        game.see(3_000, &paid());
+        assert_eq!(game.receipts(), [Some("vision-skill-buy-to-140-SkillPurchase".to_owned())]);
+        let behind = behind.unwrap_or(hub);
+        game.see(5_000, &behind);
+        game.svc.set_run_status(SessionRunStatus::Running);
+        let touches = (6_000..10_000).step_by(1_000).map(|ms| game.see(ms, &behind)).max();
+        assert!(touches > Some(before + 2), "{name}: {:?}", game.svc.snapshot().latest_flow_intent);
+    }
 }

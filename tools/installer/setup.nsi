@@ -95,7 +95,7 @@ Function ${UN}WaitUntilClosed
     ${If} $0 = 0
       Return
     ${EndIf}
-  ${LoopWhile} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${PRODUCT} 还开着，或者别的程序正在用它的文件。$\r$\n$\r$\n正在养成的话，请等这一局结束。关掉以后，再点“重试”。" /SD IDCANCEL IDRETRY`
+  ${LoopWhile} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${PRODUCT} 还开着，或者别的程序正在用它的文件。$\r$\n$\r$\n正在养成的话，请等这一局结束。窗口缩到了右下角的话，请右键那里的图标，点“退出”。关掉以后，再点“重试”。" /SD IDCANCEL IDRETRY`
   SetErrorLevel 2
   !if "${UN}" == ""
     Call OpenAgain

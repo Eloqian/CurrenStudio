@@ -247,9 +247,9 @@ impl EngineService {
         self.profile_store()?.list()
     }
 
-    /// The picture download belongs to the program. No profile switches it.
-    fn downloads_pictures(&self) -> bool {
-        self.config.read().expect("config rwlock poisoned").ops.download_pictures
+    /// No profile switches what belongs to the program.
+    fn keep_program_settings(&self, profile: &mut AppConfig) {
+        profile.ops.keep_program_settings(&self.config.read().expect("config rwlock poisoned").ops);
     }
 
     /// Reading a named profile is side-effect free. Saving it with its own active name selects it.
@@ -258,9 +258,14 @@ impl EngineService {
             .config_write_lock
             .lock()
             .expect("config write lock poisoned");
+        self.load_profile_locked(name)
+    }
+
+    fn load_profile_locked(&self, name: &str) -> Result<AppConfig, ControlError> {
         let mut cfg = self.profile_store()?.load(name)?;
         cfg.ops.active_profile = name.into();
-        cfg.ops.download_pictures = self.downloads_pictures();
+        cfg.fill_shared_profile(&self.config.read().expect("config rwlock poisoned"));
+        self.keep_program_settings(&mut cfg);
         Ok(cfg)
     }
 
@@ -273,7 +278,7 @@ impl EngineService {
         let activate =
             config.ops.active_profile == name || self.config_snapshot().ops.active_profile == name;
         config.ops.active_profile = name.into();
-        config.ops.download_pictures = self.downloads_pictures();
+        self.keep_program_settings(&mut config);
         config.veteran_retain.normalize().map_err(|e| ControlError::InvalidConfig(e.into()))?;
         let prev_saved = if activate {
             match store.load(name) {
@@ -322,13 +327,13 @@ impl EngineService {
             let mut cfg = crate::runtime_observer::parse_config(&value.to_string())
                 .map_err(|e| ControlError::InvalidConfig(format!("{name}.{e}")))?;
             cfg.ops.active_profile = name.clone();
-            cfg.ops.download_pictures = self.downloads_pictures();
+            self.keep_program_settings(&mut cfg);
             configs.insert(name, cfg);
         }
         store.write_profiles(&configs)?;
         let active = self.config_snapshot().ops.active_profile;
         if configs.contains_key(&active) {
-            self.apply_config_locked(store.load(&active)?)?;
+            self.apply_config_locked(self.load_profile_locked(&active)?)?;
         }
         store.list()
     }

@@ -196,6 +196,7 @@ export function createDefaultConfig(): AppConfig {
 
 export function createEmptySnapshot(): EnginePublicSnapshot {
   return {
+    config_rev: 0,
     active_source: "none",
     source_epoch: 0,
     target_instance_index: -1,

@@ -171,6 +171,7 @@ impl EngineService {
         self.check_new_mode(&status, &cfg.ops, false)?;
         if let Some(next) = override_cfg {
             cfg.daily = next;
+            self.config_rev.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         }
         let mut runner = DailyRunner::with_parity(&cfg.daily, &cfg.parity.daily);
         runner.set_mode(mode);

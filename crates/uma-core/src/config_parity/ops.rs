@@ -61,6 +61,18 @@ pub struct OpsConfig {
     /// Fetch the pictures of the game once, as a pack of their own.
     #[serde(default = "default_download_pictures")]
     pub download_pictures: bool,
+    /// Closing the window hides it behind an icon in the notification area.
+    /// Written only when it is on. Older versions refuse a setting they do not know.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub close_to_tray: bool,
+}
+
+impl OpsConfig {
+    /// What belongs to the program and not to a profile stays as `current` has it.
+    pub fn keep_program_settings(&mut self, current: &Self) {
+        self.download_pictures = current.download_pictures;
+        self.close_to_tray = current.close_to_tray;
+    }
 }
 
 fn default_download_pictures() -> bool {
@@ -84,6 +96,7 @@ impl Default for OpsConfig {
             active_profile: default_profile_name(),
             periodic_break: PeriodicBreakConfig::default(),
             download_pictures: default_download_pictures(),
+            close_to_tray: false,
         }
     }
 }

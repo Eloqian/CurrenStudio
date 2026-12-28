@@ -346,11 +346,10 @@ impl EngineService {
                 *self.executor.lock().expect("executor mutex poisoned") = Some(next);
             }
         }
-        let fps = {
-            let mut cfg = self.config.write().expect("config rwlock poisoned");
+        let fps = self.edit_config(|cfg| {
             cfg.device.instance_index = instance_index;
             cfg.device.capture_fps
-        };
+        });
         let ctx = self.capture_worker_context();
         let worker = spawn_capture_worker(instance_index, instance_tag.clone(), device, ctx);
         *self.capture_worker.lock().expect("capture_worker mutex poisoned") = Some(worker);

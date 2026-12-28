@@ -5,6 +5,7 @@ import { DiagnosticsCard } from "./DiagnosticsCard";
 import { DockButton, EmulatorPicker } from "./EmulatorPicker";
 import { PicturesCard } from "./PicturesCard";
 import { ProfilesCard } from "./ProfilesCard";
+import { WindowCard } from "./WindowCard";
 import { Card, SectionTitle } from "../ui/Primitives";
 
 export function SettingsTab() {
@@ -16,6 +17,7 @@ export function SettingsTab() {
           <EmulatorPicker />
         </Card>
         <RestCard />
+        <WindowCard />
       </div>
       <div className="flex flex-col gap-4 min-w-0">
         <ProfilesCard />

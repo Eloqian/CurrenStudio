@@ -105,6 +105,15 @@ impl EngineService {
         self.apply_config_locked(next)
     }
 
+    /// Refuses settings that were read before the last change. Two pages can be open at a time.
+    pub fn update_config_since(&self, next: AppConfig, rev: u64) -> Result<AppConfig, crate::ControlError> {
+        let _save_guard = self.config_write_lock.lock().expect("config write lock poisoned");
+        if self.config_rev.load(std::sync::atomic::Ordering::Acquire) != rev {
+            return Err(crate::ControlError::ConfigOutdated);
+        }
+        self.apply_config_locked(next)
+    }
+
     pub(crate) fn apply_config_locked(&self, mut next: AppConfig) -> Result<AppConfig, crate::ControlError> {
         let _step = self.interrupt_input();
         crate::validate_ops_config(&next.ops).map_err(|e| crate::ControlError::InvalidConfig(e.into()))?;
@@ -127,7 +136,7 @@ impl EngineService {
         }
         let new_instance = next.device.instance_index;
         {
-            *self.config.write().expect("config rwlock poisoned") = next.clone();
+            self.edit_config(|config| config.clone_from(&next));
             let mut cap = self.capture_state.write().expect("capture state poisoned");
             if !cap.connected {
                 cap.instance_index = new_instance;

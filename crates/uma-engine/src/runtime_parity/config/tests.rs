@@ -139,26 +139,45 @@ fn a_career_without_the_chosen_network_is_refused_before_it_starts() {
 }
 
 #[test]
-fn no_profile_switches_the_picture_download() {
+fn no_profile_switches_what_belongs_to_the_program() {
     let dir = std::env::temp_dir().join(format!("curren-profile-pictures-{}", std::process::id()));
     let service = EngineService::new(AppConfig::default());
     service.set_config_path(dir.join("config.json"));
     let mut off = AppConfig::default();
-    off.ops.download_pictures = false;
+    (off.ops.download_pictures, off.ops.close_to_tray) = (false, true);
     service.update_config(off.clone()).unwrap();
     // Written before the switch existed.
     let mut old = serde_json::to_value(AppConfig::default()).unwrap();
     old["ops"].as_object_mut().unwrap().remove("download_pictures").unwrap();
     std::fs::create_dir_all(dir.join("profiles")).unwrap();
     std::fs::write(dir.join("profiles/old.json"), old.to_string()).unwrap();
-    let still_off = || !service.config_snapshot().ops.download_pictures;
+    let kept = |ops: &uma_core::OpsConfig| !ops.download_pictures && ops.close_to_tray;
     let loaded = service.load_profile("old").unwrap();
-    assert!(!loaded.ops.download_pictures);
-    service.save_profile("old", AppConfig { ops: uma_core::OpsConfig { download_pictures: true, ..loaded.ops.clone() }, ..loaded }).unwrap();
-    assert!(still_off() && service.config_snapshot().ops.active_profile == "old");
+    assert!(kept(&loaded.ops));
+    service.save_profile("old", AppConfig { ops: uma_core::OpsConfig { download_pictures: true, close_to_tray: false, ..loaded.ops.clone() }, ..loaded }).unwrap();
+    assert!(kept(&service.config_snapshot().ops) && service.config_snapshot().ops.active_profile == "old");
+    let file = std::fs::read_to_string(dir.join("profiles/old.json")).unwrap();
+    assert!(!file.contains("close_to_tray"), "0.1.3 has to read it");
     service.import_profiles(&serde_json::json!({ "old": old }).to_string()).unwrap();
-    assert!(still_off());
+    assert!(kept(&service.config_snapshot().ops));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn every_change_of_the_settings_is_told_to_the_open_pages() {
+    let service = EngineService::new(AppConfig::default());
+    let changes = service.subscribe_state_changes();
+    let before = service.snapshot().config_rev;
+    let mut config = AppConfig::default();
+    config.policy.max_runs = 3;
+    service.update_config(config).unwrap();
+    assert!(changes.has_changed().unwrap() && service.snapshot().config_rev > before);
+    // A refused setting is none.
+    let before = service.snapshot().config_rev;
+    let mut refused = AppConfig::default();
+    refused.ops.sleep_after_minutes = Some(0);
+    service.update_config(refused).unwrap_err();
+    assert_eq!(service.snapshot().config_rev, before);
 }
 
 #[test]

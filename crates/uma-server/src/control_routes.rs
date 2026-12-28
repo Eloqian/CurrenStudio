@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::Value;
@@ -39,13 +39,24 @@ pub(crate) async fn get_config_handler(
     Json(state.engine.config_snapshot())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SettingsBase {
+    /// `config_rev` of the settings that were edited.
+    rev: Option<u64>,
+}
+
 pub(crate) async fn update_config_handler(
     State(state): State<Arc<ServerState>>,
+    Query(base): Query<SettingsBase>,
     Json(raw): Json<Value>,
 ) -> Result<Json<EnginePublicSnapshot>, ApiError> {
     let config = AppConfig::from_value(raw).map_err(|error| ApiError::bad("invalid_config", error))?;
     let writer = Arc::clone(&state);
-    tokio::task::spawn_blocking(move || writer.engine.update_config(config))
+    tokio::task::spawn_blocking(move || match base.rev {
+        Some(rev) => writer.engine.update_config_since(config, rev),
+        None => writer.engine.update_config(config),
+    })
         .await
         .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", e.to_string()))?
         .map_err(ApiError::from)?;
@@ -130,5 +141,35 @@ mod tests {
         raw["skill_prefs"]["pre_race_min_sp"] = Value::Null;
         assert_eq!(save(&raw).await.unwrap().status(), StatusCode::OK);
         assert_eq!(service.config_snapshot().skill_prefs.pre_race_min_sp, None);
+    }
+
+    /// The program window and a browser both start from the same settings.
+    #[tokio::test]
+    async fn a_save_from_old_settings_cannot_undo_the_other_page() {
+        use http_body_util::BodyExt;
+        let service = Arc::new(EngineService::new(AppConfig::default()));
+        let app = crate::build_router_with_security(service.clone(), Arc::new(crate::ServerSecurityConfig::with_token("ctrl-123")));
+        let save = async |config: &AppConfig, rev: u64| {
+            let request = Request::post(format!("/api/config?rev={rev}"))
+                .header("authorization", "Bearer ctrl-123").header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(config).unwrap())).unwrap();
+            let answer = app.clone().oneshot(request).await.unwrap();
+            let status = answer.status();
+            (status, serde_json::from_slice::<Value>(&answer.into_body().collect().await.unwrap().to_bytes()).unwrap())
+        };
+        let rev = service.snapshot().config_rev;
+        let (mut window, mut browser) = (service.config_snapshot(), service.config_snapshot());
+        window.policy.max_runs = 7;
+        let (status, answer) = save(&window, rev).await;
+        assert_eq!((status, answer["config_rev"].as_u64()), (StatusCode::OK, Some(rev + 1)));
+        browser.skill_prefs.min_pt_to_buy = 400;
+        let (status, answer) = save(&browser, rev).await;
+        assert_eq!((status, &answer["code"]), (StatusCode::CONFLICT, &json!("config_outdated")));
+        // Built again on the present settings, both changes stay.
+        let mut browser = service.config_snapshot();
+        browser.skill_prefs.min_pt_to_buy = 400;
+        assert_eq!(save(&browser, rev + 1).await.0, StatusCode::OK);
+        let saved = service.config_snapshot();
+        assert_eq!((saved.policy.max_runs, saved.skill_prefs.min_pt_to_buy), (7, 400));
     }
 }

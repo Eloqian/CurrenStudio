@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CheckCircle2, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { describeReason } from "../../lib/messages";
-import { openReleasePage } from "../../lib/transport";
+import { hasTauriRuntime, openReleasePage } from "../../lib/transport";
 import { useStudioStore } from "../../store/useStudioStore";
 import type { UpdateDownload } from "../../types/studio";
 
@@ -199,11 +199,13 @@ export function UpdateBox() {
       <div className="flex flex-col gap-2" aria-live="polite">
         {body()}
       </div>
-      <label className="inline-flex items-center gap-2 cursor-pointer text-[12px]">
-        <input type="checkbox" checked={autoCheck} onChange={(e) => setAutoCheck(e.target.checked)} />
-        打开软件时自动检查新版本和公告
-      </label>
-      {download.can_install && (
+      {hasTauriRuntime() && (
+        <label className="inline-flex items-center gap-2 cursor-pointer text-[12px]">
+          <input type="checkbox" checked={autoCheck} onChange={(e) => setAutoCheck(e.target.checked)} />
+          打开软件时自动检查新版本和公告
+        </label>
+      )}
+      {hasTauriRuntime() && download.can_install && (
         <label className="inline-flex items-center gap-2 cursor-pointer text-[12px]">
           <input type="checkbox" checked={autoDownload} onChange={(e) => setAutoDownload(e.target.checked)} />
           发现新版本后自动下载，装不装由你点

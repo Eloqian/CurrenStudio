@@ -110,8 +110,11 @@ impl ProfileStore {
         cfg.prep.stop_before_start = false;
         Ok(cfg)
     }
+    /// The tray is a matter of the program. Left out, so that older versions can read the file.
     pub fn save(&self, name: &str, config: &AppConfig) -> Result<(), ControlError> {
-        save_config_file(&self.path(name)?, config)
+        let mut config = config.clone();
+        config.ops.close_to_tray = false;
+        save_config_file(&self.path(name)?, &config)
     }
     pub fn delete(&self, name: &str) -> Result<(), ControlError> {
         fs::remove_file(self.path(name)?).map_err(profile_io_error)

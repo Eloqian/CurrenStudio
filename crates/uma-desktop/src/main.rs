@@ -9,6 +9,7 @@ mod previous_version;
 mod save_file;
 mod startup_log;
 mod single_instance;
+mod tray;
 mod update_install;
 mod web_shell;
 mod webview_guard;
@@ -46,6 +47,13 @@ struct BootstrapInfo {
 struct DesktopState {
     engine: Arc<EngineService>,
     bootstrap: Arc<WebBootstrapGate>,
+    base_url: String,
+}
+
+/// The same page in the player's own browser. The link works once, on this computer only.
+#[tauri::command]
+fn open_in_browser(state: State<'_, DesktopState>) -> Result<(), String> {
+    native_message::open_url(&format!("{}/#launch={}", state.base_url, state.bootstrap.issue_launch_code()))
 }
 
 #[tauri::command]
@@ -203,6 +211,11 @@ fn finish_desktop_shutdown(slot: &Mutex<Option<ShutdownResources>>) {
     }
 }
 
+/// One program for each user, whatever folder holds the settings.
+fn instance_root(data_root: &Path) -> PathBuf {
+    preflight::user_data_dir().unwrap_or_else(|| data_root.to_owned())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let diagnostic = args.iter().any(|arg| arg == "--preflight-json" || arg == "--check-init");
@@ -214,8 +227,13 @@ fn main() {
         startup_log::init(None);
         (None, None)
     } else {
-        let instance_root = preflight::user_data_dir().unwrap_or_else(|| data_root.clone());
+        let instance_root = instance_root(&data_root);
         let lock = match single_instance::acquire(&instance_root) {
+            Ok(None) if single_instance::call_owner(&instance_root) => return,
+            Ok(None) => single_instance::acquire_soon(&instance_root),
+            taken => taken,
+        };
+        let lock = match lock {
             Ok(Some(lock)) => lock,
             Ok(None) => {
                 native_message::show("Curren Studio 已经在运行", false);
@@ -372,18 +390,29 @@ fn run(args: &[String], cfg_path: PathBuf, data_root: PathBuf, kept: Option<Path
     }
 
     let recovery_ctx = Arc::new(WebViewRecoveryContext::new(
-        base_url,
+        base_url.clone(),
         Arc::clone(&bootstrap_gate),
     ));
     let setup_recovery = Arc::clone(&recovery_ctx);
-    let (update_engine, fallback_engine) = (Arc::clone(&engine), Arc::clone(&engine));
+    let (update_engine, fallback_engine, window_engine) = (Arc::clone(&engine), Arc::clone(&engine), Arc::clone(&engine));
     let run_recovery = Arc::clone(&recovery_ctx);
     let shutdown_on_exit = Arc::clone(&shutdown_slot);
+    let listener: Arc<Mutex<Option<single_instance::Listener>>> = Arc::default();
+    let setup_listener = Arc::clone(&listener);
     let app = tauri::Builder::default()
-        .manage(DesktopState { engine, bootstrap: bootstrap_gate })
+        .manage(DesktopState { engine, bootstrap: bootstrap_gate, base_url })
         .setup(move |app| {
             let handle = app.handle().clone();
             update_install::offer(&update_engine, move || handle.exit(0));
+            let handle = app.handle().clone();
+            let called = move || {
+                let app = handle.clone();
+                let _ = handle.run_on_main_thread(move || tray::show(&app));
+            };
+            match single_instance::on_second_start(&instance_root(&data_root), called) {
+                Ok(listener) => *setup_listener.lock().unwrap_or_else(|e| e.into_inner()) = Some(listener),
+                Err(err) => warn!(%err, "A second start cannot bring this window back"),
+            }
             if let Some(win) = app.get_webview_window("main") {
                 webview_guard::install_process_failed_guard(
                     &win,
@@ -393,7 +422,17 @@ fn run(args: &[String], cfg_path: PathBuf, data_root: PathBuf, kept: Option<Path
             }
             Ok(())
         })
+        .on_window_event(move |window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event && window_engine.config_snapshot().ops.close_to_tray {
+                api.prevent_close();
+                if let Err(err) = tray::hide(window) {
+                    warn!(%err, "No icon in the notification area, minimising instead");
+                    let _ = window.minimize();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            open_in_browser,
             get_bootstrap_info,
             set_hud_compact_mode,
             dock_window,
@@ -407,8 +446,11 @@ fn run(args: &[String], cfg_path: PathBuf, data_root: PathBuf, kept: Option<Path
         tauri::RunEvent::ExitRequested { api, .. } if run_recovery.is_recreating() => {
             api.prevent_exit();
         }
-        tauri::RunEvent::Exit if !run_recovery.has_fallback_child() => {
-            finish_desktop_shutdown(&shutdown_on_exit);
+        tauri::RunEvent::Exit => {
+            drop(listener.lock().unwrap_or_else(|e| e.into_inner()).take());
+            if !run_recovery.has_fallback_child() {
+                finish_desktop_shutdown(&shutdown_on_exit);
+            }
         }
         _ => {}
     });

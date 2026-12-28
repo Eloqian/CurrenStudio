@@ -47,7 +47,7 @@ fn first_launch_training_and_daily_settings_match_the_public_contract() {
     assert!(!cfg.policy.allow_free_factor_reroll && cfg.factor_targets.max_tp_per_reroll.is_none());
     assert!(!cfg.parity.official_auto && !cfg.parity.alarm_date_policy.enabled);
     assert_eq!(cfg.policy.max_runs, 1);
-    assert!(cfg.ops.download_pictures);
+    assert!(cfg.ops.download_pictures && !cfg.ops.close_to_tray);
     assert!(!cfg.races.enable_optional_g1 && !cfg.races.enable_fan_farming);
     let daily = &cfg.daily;
     assert!(!daily.team_trials && !daily.daily_races && !daily.legend_race && !daily.club_shoes);

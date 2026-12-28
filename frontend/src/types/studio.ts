@@ -227,6 +227,8 @@ export interface AppConfig {
     active_profile: string;
     /** The pictures of the game, fetched once in the background. */
     download_pictures: boolean;
+    /** Closing the window hides it behind an icon beside the clock. Left out while it is off. */
+    close_to_tray?: boolean;
   };
   veteran_retain: {
     keep_blue_stats: number[];
@@ -531,6 +533,8 @@ export interface FactorChoice {
 }
 
 export interface EnginePublicSnapshot {
+  /** Goes up with every change of the settings, whoever made it. */
+  config_rev: number;
   active_source: "vision" | "none";
   source_epoch: number;
   target_instance_index: number;

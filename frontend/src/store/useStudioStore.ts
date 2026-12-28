@@ -18,6 +18,7 @@ import {
   fetchProfileShare,
   fetchProfiles,
   fetchRaceSchedules,
+  hasTauriRuntime,
   importProfilesBundle,
   openAuthedWebSocket,
   postConfig,
@@ -204,6 +205,10 @@ let toastSeq = 0;
 
 /** Last config the engine accepted. Failed edits roll back to it. */
 let confirmedConfig: AppConfig | null = null;
+/** The revision that `confirmedConfig` belongs to, and the newest one this page has asked for. */
+let configRev = -1;
+let askedRev = -1;
+const SAVE_TRIES = 4;
 let saveQueue: Promise<void> = Promise.resolve();
 let pendingSaves = 0;
 let lastSaveFailed = false;
@@ -223,6 +228,12 @@ export const useStudioStore = create<StudioState>((set, get) => {
       snapshot: next,
       activity: entries.length ? [...entries, ...s.activity].slice(0, ACTIVITY_LIMIT) : s.activity,
     }));
+    const { connection, bootstrap } = get();
+    if (next.config_rev > Math.max(configRev, askedRev) && connection === "live" && bootstrap) {
+      // Changed by the other window or by the program.
+      askedRev = next.config_rev;
+      void reloadConfig(bootstrap, () => (askedRev = -1));
+    }
   };
 
   const reportError = (what: string, err: unknown): UserError => {
@@ -291,20 +302,50 @@ export const useStudioStore = create<StudioState>((set, get) => {
     return control(action === "pause" ? "暂停" : "停止", (boot) => postRunAction(boot, action));
   };
 
+  /** The revision comes first: settings that are newer than it only cost one more reading. */
+  const readConfig = async (boot: BootstrapInfo): Promise<AppConfig> => {
+    const { config_rev } = await fetchEngineState(boot);
+    confirmedConfig = await fetchConfig(boot);
+    configRev = config_rev;
+    return confirmedConfig;
+  };
+
+  /** Two pages can be open. A save based on older settings is refused and made again on the present ones. */
+  const writeConfig = async (boot: BootstrapInfo, change: (base: AppConfig) => AppConfig): Promise<void> => {
+    for (let attempt = 1; ; attempt++) {
+      const next = change(confirmedConfig ?? (await readConfig(boot)));
+      const base = configRev;
+      try {
+        const answer = await postConfig(boot, next, base);
+        confirmedConfig = next;
+        configRev = base + 1;
+        applySnapshot(answer);
+        return;
+      } catch (err) {
+        if (attempt === SAVE_TRIES || !(err instanceof HttpError && err.code === "config_outdated")) throw err;
+        await readConfig(boot);
+      }
+    }
+  };
+
+  /** The queue goes on after a failure, so it is handled inside the task. */
+  const reloadConfig = (boot: BootstrapInfo, onError?: (err: unknown) => void): Promise<void> =>
+    enqueueSave(async () => {
+      try {
+        const config = await readConfig(boot);
+        if (pendingSaves === 1) set({ config });
+      } catch (err) {
+        onError?.(err);
+      }
+    });
+
   /** A missing emulator is explained on the settings page and in the first-run guide, not as an error. */
   const loadInstances = async (boot: BootstrapInfo): Promise<void> => {
     set({ searching: true });
     try {
       set({ instances: await fetchInstances(boot), instancesError: null });
       // The search may have found and saved the folder MuMu is installed in.
-      await enqueueSave(async () => {
-        try {
-          confirmedConfig = await fetchConfig(boot);
-          if (pendingSaves === 1) set({ config: confirmedConfig });
-        } catch (err) {
-          reportError("读取设置", err);
-        }
-      });
+      await reloadConfig(boot, (err) => void reportError("读取设置", err));
     } catch (err) {
       if (!(err instanceof HttpError && err.code === "device_unavailable")) throw err;
       set({ instances: [], instancesError: err.detail });
@@ -360,7 +401,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     activeTab: "home",
     cultivationSection: "team",
     compactHud: false,
-    guideOpen: readStorage(GUIDE_KEY) === null,
+    guideOpen: hasTauriRuntime() && readStorage(GUIDE_KEY) === null,
     guideSeen: readStorage(GUIDE_KEY) !== null,
     connection: "connecting",
     connectError: null,
@@ -392,9 +433,12 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (!wasLost) set({ connection: "connecting", connectError: null });
       try {
         const boot = await fetchBootstrapInfo();
-        const [snapshot, config] = await Promise.all([fetchEngineState(boot), fetchConfig(boot)]);
+        const snapshot = await fetchEngineState(boot);
+        const config = await fetchConfig(boot);
         if (attempt !== connectAttempt) return;
         confirmedConfig = config;
+        configRev = snapshot.config_rev;
+        askedRev = -1;
         lastSaveFailed = false;
         set((s) => ({
           connection: "live",
@@ -416,7 +460,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
           } else if (snapshot.update.state === "failed") {
             get().showToast("warn", `没能更新到 ${snapshot.update.version}，现在还是原来的版本。原因见“设置 > 关于”`);
           }
-          if (get().autoCheckUpdates) {
+          // A browser keeps choices of its own. The window looks after versions and notices.
+          if (get().autoCheckUpdates && hasTauriRuntime()) {
             void get().checkUpdate(true);
             void get().refreshNotices(true);
           }
@@ -481,10 +526,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (!boot) return false;
       let saved = false;
       await enqueueSave(async () => {
-        const next = updater(confirmedConfig ?? get().config);
         try {
-          applySnapshot(await postConfig(boot, next));
-          confirmedConfig = next;
+          await writeConfig(boot, updater);
           lastSaveFailed = false;
           saved = true;
           clearError();
@@ -551,15 +594,16 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (!boot) return;
       await enqueueSave(async () => {
         try {
+          await readConfig(boot);
           await storeActiveProfile(boot);
           const loaded = await fetchProfile(boot, name);
-          // The download of pictures belongs to the program and stays as it is.
-          const { download_pictures } = get().config.ops;
-          const next = { ...loaded, ops: { ...loaded.ops, active_profile: name, download_pictures } };
-          applySnapshot(await postConfig(boot, next));
-          confirmedConfig = next;
+          await writeConfig(boot, ({ ops: { download_pictures, close_to_tray } }) => ({
+            ...loaded,
+            // These belong to the program and stay as they are.
+            ops: { ...loaded.ops, active_profile: name, download_pictures, close_to_tray },
+          }));
           lastSaveFailed = false;
-          set({ config: next });
+          if (confirmedConfig) set({ config: confirmedConfig });
           await loadProfiles(boot);
           get().showToast("ok", `已换成方案“${name}”`);
         } catch (err) {
@@ -573,13 +617,13 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (!boot) return;
       await enqueueSave(async () => {
         try {
+          const base = await readConfig(boot);
           await storeActiveProfile(boot);
-          const base = confirmedConfig ?? get().config;
-          const next = { ...base, ops: { ...base.ops, active_profile: name } };
-          const { profiles } = await saveProfile(boot, name, next);
-          applySnapshot(await postConfig(boot, next));
-          confirmedConfig = next;
-          set({ profiles, config: next });
+          const named = (config: AppConfig): AppConfig => ({ ...config, ops: { ...config.ops, active_profile: name } });
+          const { profiles } = await saveProfile(boot, name, named(base));
+          await writeConfig(boot, named);
+          set({ profiles });
+          if (confirmedConfig) set({ config: confirmedConfig });
           get().showToast("ok", `已存为方案“${name}”`);
         } catch (err) {
           reportError("保存方案", err);
@@ -618,9 +662,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
             ? (parsed.bundle as Record<string, unknown>)
             : parsed;
         const { profiles } = await importProfilesBundle(boot, bundle);
-        const refreshed = await fetchConfig(boot);
-        confirmedConfig = refreshed;
-        set({ profiles, config: refreshed });
+        set({ profiles });
+        await reloadConfig(boot, (err) => void reportError("读取设置", err));
         get().showToast("ok", "方案已导入");
         return true;
       } catch (err) {
@@ -682,7 +725,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         const { state, version, can_install } = snapshot.update;
         // The start after a failed installation says so, instead of offering the same again at once.
         const justFailed = silent && state === "failed" && version === res.newer;
-        if (res.newer && res.newer !== skippedUpdate && autoDownloadUpdates && can_install && !justFailed) {
+        if (res.newer && res.newer !== skippedUpdate && autoDownloadUpdates && hasTauriRuntime() && can_install && !justFailed) {
           await postUpdateDownload(boot, res.newer).catch((err: unknown) => {
             if (!silent) reportError("下载更新", err);
           });

@@ -120,6 +120,9 @@ pub use watchdog::{StallLevel, StallReport, Watchdog};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnginePublicSnapshot {
+    /// Goes up with every change of the settings. A page that shows an older one reads them again.
+    #[serde(default)]
+    pub config_rev: u64,
     pub active_source: StateSource,
     pub source_epoch: SourceEpoch,
     pub target_instance_index: i32,
@@ -159,6 +162,7 @@ pub struct EnginePublicSnapshot {
 
 pub struct EngineService {
     config: Arc<RwLock<AppConfig>>,
+    config_rev: AtomicU64,
     config_write_lock: Mutex<()>,
     device_lifecycle: Mutex<()>,
     frame_step: Arc<Mutex<()>>,
@@ -189,6 +193,7 @@ impl EngineService {
         let (state_watch_tx, _) = tokio::sync::watch::channel(0u64);
         Self {
             config: Arc::new(RwLock::new(config)),
+            config_rev: AtomicU64::new(0),
             config_write_lock: Mutex::new(()),
             device_lifecycle: Mutex::new(()),
             frame_step: Arc::default(),
@@ -225,6 +230,13 @@ impl EngineService {
 
     pub fn frame_broadcaster(&self) -> &Arc<FrameBroadcaster> {
         &self.frame_broadcaster
+    }
+
+    /// Changes the settings and tells every open page that its own are old.
+    pub(crate) fn edit_config<T>(&self, edit: impl FnOnce(&mut AppConfig) -> T) -> T {
+        let mut config = self.config.write().expect("config rwlock poisoned");
+        self.config_rev.fetch_add(1, Ordering::AcqRel);
+        edit(&mut config)
     }
 
     pub fn config_snapshot(&self) -> AppConfig {
@@ -288,6 +300,7 @@ impl EngineService {
         let run_status = self.run_status.read().expect("run_status poisoned").clone();
 
         EnginePublicSnapshot {
+            config_rev: self.config_rev.load(Ordering::Acquire),
             active_source: committer.active_source(),
             source_epoch: committer.current_epoch(),
             target_instance_index: capture.instance_index,

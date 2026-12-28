@@ -31,6 +31,7 @@ impl EngineService {
         };
         cfg.ops.active_profile = name.to_owned();
         cfg.ops.notifications = Default::default();
+        cfg.ops.keep_program_settings(&Default::default());
         cfg.device = Default::default();
         Ok(cfg)
     }
@@ -82,17 +83,53 @@ mod tests {
         cfg.device.mumu_root = r"C:\secret\MuMu".into();
         cfg.device.instance_player_name = Some("PlayerSecret".into());
         cfg.races.target_races_by_turn.insert(22, 1001);
+        let mut tray = AppConfig::default();
+        tray.ops.close_to_tray = true;
+        svc.update_config(tray).unwrap();
         svc.save_profile("种马长距离", cfg).unwrap();
+        assert!(svc.load_profile("种马长距离").unwrap().ops.close_to_tray);
 
         let shared = svc.export_profile_for_share("种马长距离").unwrap();
         let default_device = uma_core::DeviceSettings::default();
-        assert!(!shared.ops.notifications.notify_3star_factor);
+        assert!(!shared.ops.notifications.notify_3star_factor && !shared.ops.close_to_tray);
+        assert!(serde_json::to_value(&shared).unwrap().pointer("/ops/close_to_tray").is_none(), "0.1.3 has to read it");
         assert!(shared.ops.notifications.pushplus_token.is_none());
         assert!(shared.ops.notifications.webhook_url.is_none());
         assert_eq!(shared.device.mumu_root, default_device.mumu_root);
         assert!(shared.device.instance_player_name.is_none());
         assert_eq!(shared.races.target_races_by_turn.get(&22), Some(&1001));
         assert_eq!(shared.ops.active_profile, "种马长距离");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_shared_profile_takes_the_emulator_and_the_notifications_in_use() {
+        let dir = std::env::temp_dir().join(format!("curren-share-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let svc = EngineService::new(AppConfig::default());
+        svc.set_config_path(dir.join("config.json"));
+        let player = |instance_index: i32, token: &str| {
+            let mut cfg = AppConfig::default();
+            (cfg.device.instance_index, cfg.device.instance_player_name) = (instance_index, Some(token.into()));
+            cfg.ops.notifications.pushplus_token = Some(token.into());
+            cfg.ops.notifications.notify_lifecycle = true;
+            cfg
+        };
+        let seen = |cfg: AppConfig| (cfg.device.instance_index, cfg.ops.notifications.pushplus_token.unwrap_or_default(), cfg.policy.max_runs);
+        svc.save_profile("自己的", player(5, "own")).unwrap();
+        svc.update_config(player(2, "mine")).unwrap();
+        // What the export of another player holds.
+        let mut shared = AppConfig::default();
+        shared.policy.max_runs = 9;
+        let bundle = |name: &str| serde_json::json!({ name: shared }).to_string();
+        svc.import_profiles(&bundle("别人的")).unwrap();
+        assert_eq!(seen(svc.load_profile("别人的").unwrap()), (2, "mine".into(), 9));
+        // Over the profile in use, which applies it at once.
+        svc.import_profiles(&bundle("default")).unwrap();
+        assert_eq!(seen(svc.config_snapshot()), (2, "mine".into(), 9));
+        // A profile with an emulator of its own keeps it.
+        assert_eq!(seen(svc.load_profile("自己的").unwrap()), (5, "own".into(), 1));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

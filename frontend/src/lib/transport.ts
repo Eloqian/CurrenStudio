@@ -29,6 +29,9 @@ export function hasTauriRuntime(): boolean {
 
 type WindowCommand = "minimize" | "toggle_maximize" | "close" | "start_dragging" | "is_maximized";
 
+/** The same page in the player's own browser, on this computer only. */
+export const openInBrowser = (): Promise<void> => invokeTauri<void>("open_in_browser");
+
 /** Acts on the desktop window that shows this page. */
 export const windowCommand = <T = void>(command: WindowCommand): Promise<T> =>
   invokeTauri<T>(`plugin:window|${command}`);
@@ -81,7 +84,7 @@ export async function fetchBootstrapInfo(): Promise<BootstrapInfo> {
   if (hasTauriRuntime()) return invokeTauri<BootstrapInfo>("get_bootstrap_info");
   if (pendingLaunchExchange) return pendingLaunchExchange;
 
-  // Fallback shell: the desktop app opens a browser window with a one-time launch code.
+  // In a browser: the program opens the page with a one-time launch code.
   const { hash, origin, pathname, search } = window.location;
   const launchCode = new URLSearchParams(hash.slice(1)).get("launch");
   if (launchCode) {
@@ -222,8 +225,9 @@ export async function openAllowedUrl(url: string): Promise<void> {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-export const postConfig = (boot: BootstrapInfo, config: AppConfig) =>
-  post(boot, "/api/config", config);
+/** Refused with `config_outdated` when the settings have changed since revision `rev`. */
+export const postConfig = (boot: BootstrapInfo, config: AppConfig, rev: number) =>
+  post(boot, `/api/config?rev=${rev}`, config);
 
 export const postRunAction = (boot: BootstrapInfo, action: "start" | "pause" | "stop") =>
   post(boot, "/api/control/run", { action });

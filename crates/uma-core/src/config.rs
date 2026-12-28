@@ -133,7 +133,7 @@ impl ScenarioKind {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceSettings {
     pub mumu_root: String,
@@ -210,6 +210,18 @@ where
 }
 
 impl AppConfig {
+    /// A shared profile names no emulator and carries no notification settings. It takes those in use here.
+    pub fn fill_shared_profile(&mut self, current: &Self) {
+        if self.device != DeviceSettings::default() {
+            return;
+        }
+        self.device = current.device.clone();
+        self.ops.device_backend = current.ops.device_backend;
+        if self.ops.notifications == Default::default() {
+            self.ops.notifications = current.ops.notifications.clone();
+        }
+    }
+
     pub fn from_json_str(raw: &str) -> Result<Self, String> {
         Self::from_value(serde_json::from_str(raw).map_err(|error| error.to_string())?)
     }

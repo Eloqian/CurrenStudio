@@ -127,6 +127,8 @@ fn recreate_window(app: &AppHandle, ctx: &Arc<WebViewRecoveryContext>, dead_labe
         return;
     };
     cfg.label = REPLACEMENT_LABEL.into();
+    // One that is hidden behind its icon stays hidden.
+    cfg.visible = app.get_webview_window(dead_label).is_none_or(|old| old.is_visible().unwrap_or(true));
     match WebviewWindowBuilder::from_config(app, &cfg).and_then(|b| b.build()) {
         Ok(window) => {
             install_process_failed_guard(&window, app.clone(), Arc::clone(ctx));

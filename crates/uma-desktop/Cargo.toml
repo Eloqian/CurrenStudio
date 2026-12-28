@@ -21,7 +21,7 @@ getrandom.workspace = true
 hex.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-tauri = { version = "2" }
+tauri = { version = "2", features = ["tray-icon"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

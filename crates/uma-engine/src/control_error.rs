@@ -5,6 +5,8 @@ use thiserror::Error;
 pub enum ControlError {
     #[error("{0}")]
     InvalidConfig(String),
+    #[error("The settings have changed since they were read")]
+    ConfigOutdated,
     #[error("{0}")]
     InvalidProfile(String),
     #[error("Profile does not exist")]

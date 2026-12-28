@@ -326,6 +326,7 @@ ops
     notify_lifecycle          bool           = false
   active_profile              string         = "default"
   download_pictures           bool           = true    # 自动下载游戏图片包（旧配置文件缺少时按 true 处理）。关掉会停下正在进行的下载，已经装好的图片照常显示。它属于软件，不属于方案：读取、导入和切换方案都保持现在的值，只能用 /api/config 改
+  close_to_tray               bool           = false   # 点窗口的 × 时收进任务栏右下角的图标，不关软件（旧配置文件缺少时按 false 处理，关着时不写进文件）。和 download_pictures 一样属于软件，不属于方案
 veteran_retain
   keep_blue_stats             u8[]           = []     # 0–4
   min_blue_stars              u8             = 3      # 0–3
@@ -383,9 +384,9 @@ parity
 
 ## 连接与生命周期
 
-桌面端每个用户只运行一个实例。首个实例监听 `127.0.0.1`，使用 `server.control_api_port`。端口为 0 时由系统分配，指定端口被占用时显示提示并结束启动。前端始终使用启动信息中的 URL。打开窗口和连接设备后，运行状态初始为 `idle`。用户按开始才启动养成或日常。
+桌面端每个用户只运行一个实例。再次启动时，已经打开的那个会显示窗口，联系不上它才提示已经在运行。首个实例监听 `127.0.0.1`，使用 `server.control_api_port`。端口为 0 时由系统分配，指定端口被占用时显示提示并结束启动。前端始终使用启动信息中的 URL。打开窗口和连接设备后，运行状态初始为 `idle`。用户按开始才启动养成或日常。
 
-Tauri 调用 `get_bootstrap_info()`，浏览器窗口使用片段里的单次启动码请求 `POST /_ui/bootstrap`，请求体是 `{code:string}`。两者返回 `{api_base_url:string, ws_control_url:string, ws_frames_url:string, control_token:string, version:string, preflight:PreflightReport}`，`version` 是软件版本。受保护的 HTTP 请求发送 `Authorization: Bearer <control_token>` 或 `X-Uma-Token`。WebSocket 用首帧认证。查询参数携带凭据返回 401。HTTP 和 WebSocket 升级均校验本机 Host 和浏览器 Origin。
+Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打开同一个界面，地址是 `http://127.0.0.1:<端口>/#launch=<启动码>`，启动码 60 秒内有效，只能用一次。浏览器窗口使用片段里的单次启动码请求 `POST /_ui/bootstrap`，请求体是 `{code:string}`。两者返回 `{api_base_url:string, ws_control_url:string, ws_frames_url:string, control_token:string, version:string, preflight:PreflightReport}`，`version` 是软件版本。受保护的 HTTP 请求发送 `Authorization: Bearer <control_token>` 或 `X-Uma-Token`。WebSocket 用首帧认证。查询参数携带凭据返回 401。HTTP 和 WebSocket 升级均校验本机 Host 和浏览器 Origin。
 
 预检的 `elevated_admin, dpi_pmv2_enabled, webview2_detected, msvc_crt_loadable, ort_dll_found, ocr_models_found, game_data_found, scene_signatures_found, support_signatures_found, skill_models_found, uaf_model_found` 均为布尔值。`webview2_version` 是字符串或 null，`resolved_paths` 是本机诊断用的字符串字典，`missing_hints` 是缺失组件代码数组。`msvc_crt_loadable` 表示 Visual C++ 运行库齐全，并且不低于 14.40；太旧时不加载 ONNX Runtime，因为它会让整个软件直接退出。`ocr_models_found` 表示文字识别已经启动，只有文件不算；为 false 时养成、日常和小工具都不能开始，返回 409 `text_recognition_missing`。`skill_models_found` 表示养成技能资源通过清单校验。`uaf_model_found` 表示所选的网络（以及所选档位的推演程序）已经通过校验并装入。game_data_found 表示随包的五张游戏数据表已全部校验并装入引擎。小窗使用 `set_hud_compact_mode({compact:boolean})`。桌面停靠使用 `dock_window({mode:"split"|"attach"})`。
 
@@ -401,7 +402,7 @@ Tauri 调用 `get_bootstrap_info()`，浏览器窗口使用片段里的单次启
 | GET /api/bootstrap | 本机已认证请求，返回与启动信息相同结构的预检与连接信息。 |
 | GET /api/state | 返回快照。 |
 | GET /api/config | 返回完整 AppConfig。 |
-| POST /api/config | 提交完整 AppConfig，持久化后返回快照。缺少顶层或嵌套字段、出现未知字段或字段值非法均返回 400。可空字段须显式提交 null。 |
+| POST /api/config | 提交完整 AppConfig，持久化后返回快照。可以带 `?rev=<config_rev>`，说明是在哪一版设置上改的；设置在那之后变过就返回 409 `config_outdated`，什么也不存，重新读取后再改一次。缺少顶层或嵌套字段、出现未知字段或字段值非法均返回 400。可空字段须显式提交 null。 |
 | GET /api/instances | 本机模拟器列表。每项含 `index,name,player_name,root_permission,android_version,is_main,is_process_started,is_android_started,pid,main_wnd,render_wnd,adb_host_ip,adb_port`。窗口句柄为十六进制字符串，可选值为 null。`device.mumu_root` 下没有 MuMuManager.exe 时，用正在运行的 MuMu 的安装文件夹，并写回 `device.mumu_root`，界面需要重新读取设置。连接模拟器时同样处理。 |
 | POST /api/control/device | `{action:"connect"|"disconnect", instance_index?:number}`。连接可指定实例，返回快照。 |
 | POST /api/control/follow | `{enabled:boolean}`。返回完整快照。运行养成、日常、小工具或任务暂停期间返回 409 `session_conflict`。未连接设备返回 502 `device_unavailable`。设备已连接且空闲时重复启关无副作用。 |
@@ -417,7 +418,7 @@ Tauri 调用 `get_bootstrap_info()`，浏览器窗口使用片段里的单次启
 | GET /api/catalog/art/{kind}/{id} | kind 为 `trainees` 或 `supports`。返回 WebP，先读设置文件旁边由玩家自己放的 `card_art/<kind>/<id>.webp`，没有再读下载的图片包，仓库和发行包都不带。都没有时返回 404 `catalog_art_missing`，界面用名字的第一个字代替。 |
 | POST /api/catalog/art-pack/retry | 无请求体。下载失败后重新开始，返回快照。正在下载、已经装好、已关闭或没有下载地址时没有作用。 |
 | GET /api/profiles | `{active:string,profiles:string[]}`。 |
-| GET /api/profiles/{name} | 读取命名方案，返回 AppConfig。 |
+| GET /api/profiles/{name} | 读取命名方案，返回 AppConfig。`device` 全是默认值的方案（别人分享的）没有选过模拟器，返回时 `device`、`ops.device_backend` 和没设过的 `ops.notifications` 沿用现在的。导入正在使用的方案时也一样。 |
 | POST /api/profiles/{name} | AppConfig，返回 `{saved:string,profiles:string[]}`。 |
 | DELETE /api/profiles/{name} | `{deleted:string,profiles:string[]}`。 |
 | GET /api/profiles/{name}/share | 返回 `{name:string,bundle:Record<string,AppConfig>}`，自动重置 `ops.notifications` 与 `device`，适合分享给他人。 |
@@ -514,6 +515,7 @@ type VisionStatus = {solver_tier:string,swept_slots:number,target_slots:number,d
 type ConsumableTx = {tx_id:number,kind:string,action_key:string,commit_seq:number,
   state:"intended"|"dispatched"|"reconciled",receipt_note:string|null}
 type EnginePublicSnapshot = {
+  config_rev:number,
   active_source:StateSource,source_epoch:number,target_instance_index:number,
   active_tool:"story"|"club_audit"|null,follow:FollowStatus|null,run_status:SessionRunStatus,capture:CaptureSessionState,game:Game|null,
   active_consumable:ConsumableTx|null,active_consumable_instance_id?:string,
@@ -530,6 +532,8 @@ type ArtPackStatus = {state:"none"|"loading"|"ready"|"failed"|"off", version:num
 type UpdateStatus = {state:"none"|"loading"|"ready"|"installing"|"installed"|"failed", version:string|null,
   received_bytes:number, total_bytes:number, reason_code:string|null, can_install:boolean}
 ```
+
+`config_rev` 在设置每次变化后加 1。软件窗口和浏览器可以同时开着，数字比自己手里的大就重新读一次 `/api/config`。要先读快照里的数字，再读设置。
 
 `update` 是软件自身的更新。`version` 是这个状态说的那一版。`installed` 只在从软件里更新后第一次打开时出现；装完打开的仍是旧版时，为 `failed` 和 `update_not_installed`。`can_install` 为 false 表示这一份不是用安装程序装的，或者开在浏览器窗口里，只能手动更新。
 
@@ -651,6 +655,7 @@ slot 从 0 数。五维与训练格按速、耐、力、根、智排序（0–4�
 | HTTP 状态 | code | 适用位置 |
 |---|---|---|
 | 400 | `invalid_request` | 未知操作、查询参数或请求体结构错误。 |
+| 409 | `config_outdated` | 设置在 `rev` 之后变过，没有保存。 |
 | 400 | `invalid_config` | 配置或方案字段缺失、多余、类型错误、数值越界、交叉约束非法；detail 给出字段路径。 |
 | 400 | `invalid_profile` | 非法方案名称或导入包。 |
 | 400 | `invalid_transaction_review` | 账本复核字段或证据不完整。 |
