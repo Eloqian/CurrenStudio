@@ -264,6 +264,55 @@ fn an_action_waits_for_the_totals_over_any_number_of_restarts() {
     }
 }
 
+/// The list or two totals have settled her part of the turn before, and one total is still unread.
+#[test]
+fn what_a_turn_has_shown_about_her_outlasts_a_restart() {
+    for by_list in [true, false] {
+        for restart in [false, true] {
+            for next_turn in [false, true] {
+                let name = format!("{by_list} {restart} {next_turn}");
+                let dir = Temp::new();
+                let mut e = first_turn(&dir, false);
+                feed(&e, SceneId::CultivationLobby, None, totals(35, [Some(155); 3]));
+                {
+                    let mut rt = e.runtime.lock().unwrap();
+                    rt.vision_tracker.deck_slots[0].as_mut().unwrap().card_id = Some(30188);
+                    let history = &mut rt.vision_tracker.uaf.history;
+                    (history.friend_stage, history.friend_outings_used) = (Some(2), Some(3));
+                }
+                let (reason, train, raised, used) = if by_list { ("select turn option", 6, 155, 3) }
+                    else { (crate::scenarios::uaf::PICK_FRIEND, 9, 160, 4) };
+                act(&e, reason, train);
+                e.runtime.lock().unwrap().invalidate_selections();
+                feed(&e, SceneId::CultivationLobby, None, totals(36, [Some(raised), Some(raised), None]));
+                if by_list {
+                    let mut list = hud(36);
+                    list.outing = uma_vision::ObservedOutingModal { friend_done: Some(3), friend_listed: Some(true), ..Default::default() };
+                    feed(&e, SceneId::Outing, None, list);
+                }
+                let known = |e: &EngineService, turn| {
+                    let rt = e.runtime.lock().unwrap();
+                    (rt.vision_tracker.uaf.history.friend_outings_used, rt.vision_tracker.friend_unproven(turn))
+                };
+                assert_eq!(known(&e, 36), (Some(used), false), "{name}");
+                if next_turn {
+                    act(&e, "select turn option", 6);
+                    e.runtime.lock().unwrap().invalidate_selections();
+                }
+                if restart {
+                    drop(e);
+                    e = dir.engine();
+                }
+                // Neither page shows a total that could settle it anew.
+                let turn = if next_turn { 37 } else { 36 };
+                feed(&e, SceneId::CultivationLobby, None, totals(turn, [None; 3]));
+                assert_eq!(known(&e, turn).0, Some(used), "{name}");
+                assert!(next_turn || !known(&e, turn).1, "{name}");
+            }
+        }
+    }
+}
+
 /// The same, but the player goes on without the program before any total was read.
 #[test]
 fn an_action_that_was_never_confirmed_is_a_turn_nobody_saw() {

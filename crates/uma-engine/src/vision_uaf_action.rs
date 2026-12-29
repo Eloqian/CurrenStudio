@@ -156,7 +156,8 @@ impl VisionCareerTracker {
 }
 
 /// What this turn has shown about the one before it.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct TurnEvidence {
     /// An effect can hide a different total in every picture.
     totals: [Option<u16>; 3],
@@ -165,6 +166,10 @@ pub(crate) struct TurnEvidence {
 }
 
 impl TurnEvidence {
+    pub(crate) fn valid(&self) -> bool {
+        self.listed.is_none_or(|done| done <= 5) && self.totals.iter().flatten().all(|&total| total <= 500)
+    }
+
     /// Whether she came along on the turn that began with `before`.
     fn company(&self, before: &VisionUafHistory) -> Option<bool> {
         self.listed.zip(before.friend_outings_used).map(|(done, used)| done > used)

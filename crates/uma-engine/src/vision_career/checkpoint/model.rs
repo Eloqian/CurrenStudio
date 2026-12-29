@@ -2,7 +2,7 @@
 //! solver requests, live vectors or a training sweep.
 use super::super::{VisionCareerTracker, alarm::RaceUsage};
 use crate::vision_aptitudes::AptitudeTracker;
-use crate::vision_uaf_state::{PendingUafAction, PendingUafActionKind, VisionUafHistory};
+use crate::vision_uaf_state::{PendingUafAction, PendingUafActionKind, TurnEvidence, VisionUafHistory};
 use crate::{ObservedControls, VerifiedDeck};
 use serde::{Deserialize, Serialize};
 use uma_core::{AptitudeProvenance, ObservedFullAptitudes, ScenarioKind, SceneId, SnapshotIdentity};
@@ -110,6 +110,9 @@ pub(super) struct VisionCareerCheckpoint {
     /// The history before the action that no total of this turn has confirmed yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     before_action: Option<Box<VisionUafHistory>>,
+    /// What this turn has shown about that action so far.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    action_evidence: Option<TurnEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) uaf_finish: Option<crate::vision_uaf_state::UafRaceResult>,
     aptitudes: Option<Grades>,
@@ -173,6 +176,7 @@ impl VisionCareerCheckpoint {
             uaf_history: v.uaf.history.checkpoint(v.last_turn),
             before_action: v.uaf.before_restored_action.as_ref()
                 .map(|before| Box::new(before.checkpoint(v.last_turn.saturating_sub(1)))),
+            action_evidence: v.uaf.before_restored_action.as_ref().map(|_| v.uaf.evidence),
             aptitudes: aptitudes
                 .current()
                 .filter(|r| {
@@ -217,6 +221,7 @@ impl VisionCareerCheckpoint {
             && self.uaf_history.valid_checkpoint(self.last_turn)
             && self.before_action.as_ref()
                 .is_none_or(|before| self.last_turn > 1 && before.valid_checkpoint(self.last_turn - 1))
+            && self.action_evidence.is_none_or(|evidence| evidence.valid())
     }
 
     /// Whether the live stats can follow from the saved ones. An event can take a little away.
@@ -253,6 +258,7 @@ impl VisionCareerCheckpoint {
         }
         tracker.uaf.history = self.uaf_history.clone();
         tracker.uaf.before_restored_action.clone_from(&self.before_action);
+        tracker.uaf.evidence = self.action_evidence.unwrap_or_default();
         let history = &mut tracker.uaf.history;
         if exact {
             tracker.alarm_race = self.alarm_race;
