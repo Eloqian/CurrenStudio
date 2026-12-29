@@ -449,4 +449,43 @@ fn every_gold_skill_of_the_picker_offers_to_stay_as_it_is() {
     let [(first, false, (64, y1)), (second, true, (64, y2))] = seen[..] else { panic!("{evo:?}") };
     assert_eq!((first, second), ("一刀两断", "饿狼獠牙"));
     assert!((408..=416).contains(&y1) && (959..=967).contains(&y2), "{seen:?}");
+    // The titles are not needed for that, the rows and their words are.
+    let without = |text: &str| {
+        let boxes: Vec<_> = boxes.iter().filter(|b| b.text != text).cloned().collect();
+        observe_skill_evolution(&frame, &mapper, &boxes).unwrap()
+    };
+    assert_eq!(evo.evolution_ticked, Some(false));
+    let untitled = without("一刀两断");
+    assert!(untitled.evolution_ticked == Some(false) && untitled.has_unreadable_row && untitled.options.len() == 1, "{untitled:?}");
+    let places = |evo: &uma_vision::ObservedSkillEvolution| evo.opt_outs.iter().map(|o| (o.checked, o.target)).collect::<Vec<_>>();
+    assert_eq!(places(&untitled), places(&evo));
+    assert_eq!(untitled.opt_outs[0].after, "");
+    assert_eq!(without("不进化").opt_outs.len(), 1);
+}
+
+/// A list without a scrollbar, as large screens draw it: the edge of the cards runs out over some pixels.
+#[test]
+fn the_blurred_edge_of_a_card_is_no_part_of_the_scrollbar() {
+    use uma_vision::skill_scan::ScrollbarState;
+    for (w, h) in [(540, 960), (720, 1280), (900, 1600), (1080, 1920), (1440, 2560)] {
+        let blur = 2.0 / 1080.0;
+        for (bar, want) in [(false, ScrollbarState::NoBar), (true, ScrollbarState::Bar { at_top: true, at_bottom: false })] {
+            let mut paints = vec![
+                ([0.0, 0.0, 1.0, 1.0], [241, 241, 241, 255]),
+                ([0.15, 0.302, 690.0 / 720.0 + blur, 0.429], [220, 205, 215, 255]),
+                ([0.15, 0.302, 690.0 / 720.0, 0.429], [255, 160, 217, 255]),
+                ([0.065, 0.350, 0.115, 0.380], [250, 250, 250, 255]),
+            ];
+            if bar {
+                paints.push(([693.0 / 720.0, 0.090, 697.0 / 720.0, 0.800], [208, 208, 208, 255]));
+                paints.push(([693.0 / 720.0, 0.090, 697.0 / 720.0, 0.570], [123, 121, 140, 255]));
+            }
+            let (frame, mapper) = mk(w, h, &paints);
+            let boxes = [
+                ocr("觉醒技能进化选择", [0.3264, 0.0391, 0.6778, 0.0648], w, h),
+                ocr("饿狼獠牙", [0.3236, 0.3102, 0.4597, 0.3328], w, h),
+            ];
+            assert_eq!(observe_skill_evolution(&frame, &mapper, &boxes).unwrap().scrollbar, want, "{w}x{h}");
+        }
+    }
 }

@@ -5,7 +5,7 @@ use uma_brain::{CatalogSkill, GameCatalog, SkillFit};
 use uma_core::{SceneId, SkillPrefConfig};
 use uma_vision::skill_scan::ScrollbarState::{Bar, NoBar, Unknown};
 
-use crate::{ObservedControls, ScenarioContext, scenarios::ScenarioOption};
+use crate::{ObservedControls, ScenarioContext, scenarios::{ScenarioOption, StayGold}};
 
 #[cfg(test)]
 #[path = "evo_tests.rs"]
@@ -15,11 +15,21 @@ mod tests;
 #[path = "evo_modal_tests.rs"]
 mod modal_tests;
 
-/// Evolved skills are never for sale, which separates them from namesakes.
+#[cfg(test)]
+#[path = "evo_stay_tests.rs"]
+mod stay_tests;
+
+/// Evolved skills are never for sale, which separates them from namesakes. Some of their titles
+/// end in a star, and the reader can take that for the mark of a grade.
 pub(crate) fn evolved_skill<'a>(cat: &'a GameCatalog, label: &str) -> Option<&'a CatalogSkill> {
     match cat.exact_skill_peers(label).as_slice() {
         [skill] => Some(*skill),
-        [] => cat.find_skill_by_ocr(label, false).filter(|s| s.cost <= 0),
+        [] => cat.find_skill_by_ocr(label, false).filter(|s| s.cost <= 0).or_else(|| {
+            match cat.exact_skill_peers(label.trim().strip_suffix(['○', '◎', '×'])?).as_slice() {
+                [skill] => Some(*skill).filter(|s| s.cost <= 0 && s.name.ends_with(['☆', '★'])),
+                _ => None,
+            }
+        }),
         _ => None,
     }
 }
@@ -137,6 +147,7 @@ pub(crate) fn bind_skill_evolution(
     let list = &mut ctx.skill_list;
     list.evolution_rows.clear();
     list.evolution_unfinished = true;
+    list.evolution_stay = None;
     list.evolution_scroll_up = None;
     list.evolution_list_confirm = None;
     list.evolution.clear();
@@ -209,6 +220,17 @@ pub(crate) fn bind_skill_evolution(
         }
         return;
     }
+    // Every gold skill stays, and all of them are on this page. No title is needed for that, and
+    // what earlier pictures showed does not count.
+    if prefs.skip_skill_evolution && !by_hand && evo.scrollbar == NoBar
+        && (evo.evolution_ticked.is_some() || !evo.opt_outs.is_empty())
+    {
+        list.evolution_stay = Some(StayGold {
+            select: evo.opt_outs.iter().find(|keep| !keep.checked).map(|keep| keep.target),
+            confirm: evo.confirm_tap.filter(|_| evo.evolution_ticked == Some(false)),
+        });
+        return;
+    }
     if evo.has_unreadable_row {
         return;
     }
@@ -258,6 +280,20 @@ pub(crate) fn bind_skill_evolution(
                 list.evolution_select_tap = Some(opt.target);
             }
         }
+    }
+    // What the player chose must not be chosen anew because a row was missed. A gold skill without
+    // a tick is open only when its 不进化 was read as well, and none is while the way on is.
+    let whole = |family: i32| {
+        let of_family = || list.evolution_rows.iter().filter(|row| row.1 == family);
+        of_family().any(|row| list.evolution_checked.contains(&row.0))
+            || evo.confirm_tap.is_none() && of_family().any(|row| !is_evolution(row.0))
+    };
+    if by_hand && evo.scrollbar == NoBar && !list.evolution_rows.iter().all(|row| whole(row.1)) {
+        list.evolution_rows.clear();
+        list.evolution.clear();
+        list.evolution_checked.clear();
+        list.evolution_select_tap = None;
+        return;
     }
     let has_row_evidence = !evo.options.is_empty() || !evo.disabled_labels.is_empty();
     if let Bar { at_top, at_bottom } = evo.scrollbar

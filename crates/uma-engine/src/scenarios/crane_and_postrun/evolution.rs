@@ -93,6 +93,33 @@ impl Portfolio {
         swipe.intent("scroll to planned evolution")
     }
 
+    /// The same tap is not proposed again before the page had time to answer.
+    fn propose(
+        &mut self, ctx: &ScenarioContext<'_>, planned: BTreeSet<u32>, checked: BTreeSet<u32>, action: ActionIntent, final_selection: bool,
+    ) -> ActionIntent {
+        if self.choice.as_ref().is_some_and(|choice| {
+            choice.dispatched
+                && choice.planned == planned
+                && choice.checked == checked
+                && choice.intent == action
+                && ctx.now_ms.saturating_sub(choice.proposed_ms) < ANSWER_MS
+        }) {
+            return wait("await evolution selection change");
+        }
+        if matches!(action, ActionIntent::Tap { .. }) {
+            self.choice = Some(Choice {
+                origin: ctx.game.identity.clone(),
+                planned,
+                checked,
+                intent: action.clone(),
+                final_selection,
+                dispatched: false,
+                proposed_ms: ctx.now_ms,
+            });
+        }
+        action
+    }
+
     pub(super) fn revert_unsent(&mut self, owner: &SnapshotIdentity, intent: &ActionIntent) {
         if self
             .choice
@@ -179,7 +206,7 @@ impl RunResults {
         }
         // The pages after the choice belong to it. Without one of its own, after a restart,
         // the script goes back and chooses.
-        self.no_evolution_choice &= list.evolution_rows.is_empty();
+        self.no_evolution_choice &= list.evolution_rows.is_empty() && list.evolution_stay.is_none();
         let none = BTreeSet::new();
         let sent = self.evolution.as_ref().and_then(|p| p.sent.as_ref())
             .or(self.no_evolution_choice.then_some(&none));
@@ -210,6 +237,15 @@ impl RunResults {
             };
         }
         let portfolio = self.evolution.get_or_insert_with(|| Portfolio::start(&ctx.game.identity, policy));
+        if let Some(stay) = list.evolution_stay {
+            // The game itself opens the way on only when every gold skill has its answer.
+            let (action, last) = match (stay.select, stay.confirm) {
+                (Some(point), _) => (tap(point, "keep the gold skill"), false),
+                (None, Some(point)) => (tap(point, "confirm checked evolution"), true),
+                (None, None) => return wait("await a choice for every gold skill"),
+            };
+            return portfolio.propose(ctx, BTreeSet::new(), BTreeSet::new(), action, last);
+        }
         portfolio.observe(list);
         if !portfolio.started_at_top {
             portfolio.choice = None;
@@ -273,27 +309,7 @@ impl RunResults {
         } else {
             return wait("await planned evolution");
         };
-        if portfolio.choice.as_ref().is_some_and(|choice| {
-            choice.dispatched
-                && choice.planned == planned
-                && choice.checked == checked
-                && choice.intent == action
-                && ctx.now_ms.saturating_sub(choice.proposed_ms) < ANSWER_MS
-        }) {
-            return wait("await evolution selection change");
-        }
-        if matches!(action, ActionIntent::Tap { .. }) {
-            portfolio.choice = Some(Choice {
-                origin: ctx.game.identity.clone(),
-                planned,
-                checked,
-                intent: action.clone(),
-                final_selection,
-                dispatched: false,
-                proposed_ms: ctx.now_ms,
-            });
-        }
-        action
+        portfolio.propose(ctx, planned, checked, action, final_selection)
     }
 }
 

@@ -286,6 +286,7 @@ fn a_gold_skill_without_a_wanted_evolution_is_kept_by_its_own_radio_button() {
                     after: (*name).into(), checked: ticked[i] == Some([411, 962][i]), target: (64, [411, 962][i]),
                 }).collect(),
                 scrollbar: ScrollbarState::NoBar,
+                evolution_ticked: Some(ticked.contains(&Some(275)) || ticked.contains(&Some(826))),
                 confirm_tap: ticked.iter().all(Option::is_some).then_some((518, 1184)),
                 ..Default::default()
             };

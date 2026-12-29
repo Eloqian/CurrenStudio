@@ -52,6 +52,9 @@ pub struct ObservedSkillEvolution {
     /// Only rows with positive checkbox evidence are selectable.
     pub options: Vec<ObservedEvolutionOption>,
     pub opt_outs: Vec<EvolutionOptOut>,
+    /// Whether any evolution on the page is chosen, with or without a title that was read.
+    /// None while the radio button of one of them is unclear.
+    pub evolution_ticked: Option<bool>,
     pub disabled_labels: Vec<String>,
     /// How many more the scenario page takes: "还可选择 2 个".
     pub scenario_left: Option<u8>,

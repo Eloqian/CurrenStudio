@@ -6,16 +6,17 @@ use super::*;
 /// skill of the game data. Rare characters read weakly: 饿狼獠牙 at 0.82 to 0.86.
 pub(super) const TITLE_CONFIDENCE: f32 = 0.70;
 
-/// The list of every evolution page, and the scrollbar beside it.
+/// The list of every evolution page, and the scrollbar beside it. The cards end two thousandths
+/// before the rail, and their edge is blurred on larger screens.
 pub(super) const LIST: AnchoredRegion = panel([0.0, 0.082, 1.0, 0.812]);
-pub(super) const RAIL: AnchoredRegion = panel([0.955, 0.088, 0.974, 0.806]);
+pub(super) const RAIL: AnchoredRegion = panel([0.960, 0.088, 0.972, 0.806]);
 /// Places across a card of the choice and of the summary, in thousandths, to the right of all text.
 const CARD: [u32; 3] = [780, 810, 840];
 
 /// 不进化 closes the choices of one gold skill and is one of its radio buttons.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EvolutionOptOut {
-    /// The evolution right above it.
+    /// The evolution right above it, empty while its title is unread.
     pub after: String,
     pub checked: bool,
     pub target: (i32, i32),
@@ -290,13 +291,16 @@ pub(super) fn picker(
         ..Default::default()
     };
     let fields = white_rows(frame, list)?;
+    let mut ticks = Vec::new();
     for (y0, y1) in destination_rows(frame, list)? {
         if (y0 == 0 && !bar.at_top) || (y1 == list.height && !bar.at_bottom) {
+            ticks.push(None);
             continue;
         }
         let h = y1 - y0;
         if !(list.height * 16 / 100..=list.height * 19 / 100).contains(&h) {
             obs.has_unreadable_row = true;
+            ticks.push(None);
             continue;
         }
         let title = StageRect {
@@ -305,11 +309,10 @@ pub(super) fn picker(
             width: list.width * 57 / 100,
             height: h / 4,
         };
-        let Some(label) = crate::ocr::line_label(title, boxes, TITLE_CONFIDENCE) else {
-            obs.has_unreadable_row = true;
-            continue;
-        };
-        let Some((checked, target)) = radio(frame, list, y0 + h / 2) else {
+        let label = crate::ocr::line_label(title, boxes, TITLE_CONFIDENCE);
+        let ticked = radio(frame, list, y0 + h / 2);
+        ticks.push(ticked.map(|(checked, _)| checked));
+        let Some((checked, target)) = ticked else {
             obs.has_unreadable_row = true;
             continue;
         };
@@ -321,9 +324,14 @@ pub(super) fn picker(
             && says_no_evolution(boxes, list, (top, bottom))
             && let Some((checked, target)) = radio(frame, list, (top + bottom) / 2)
         {
-            obs.opt_outs.push(EvolutionOptOut { after: label.clone(), checked, target });
+            obs.opt_outs.push(EvolutionOptOut { after: label.clone().unwrap_or_default(), checked, target });
         }
-        obs.options.push(ObservedEvolutionOption { label, checked, target });
+        match label {
+            Some(label) => obs.options.push(ObservedEvolutionOption { label, checked, target }),
+            None => obs.has_unreadable_row = true,
+        }
     }
+    obs.evolution_ticked = if ticks.contains(&Some(true)) { Some(true) }
+        else { (!ticks.is_empty() && !ticks.contains(&None)).then_some(false) };
     Some(obs)
 }

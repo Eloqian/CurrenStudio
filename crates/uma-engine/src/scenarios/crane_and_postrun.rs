@@ -31,6 +31,7 @@ pub struct SkillListObservation {
     /// Visible (id, family, rank, target). Banned rows still supply checkbox evidence.
     pub(crate) evolution_rows: Vec<(u32, i32, crate::vision_skill_shop::evo_bind::EvolutionRank, Point)>,
     pub(crate) evolution_unfinished: bool,
+    pub(crate) evolution_stay: Option<StayGold>,
     pub(crate) evolution_scroll_up: Option<ListSwipe>,
     pub(crate) evolution_list_confirm: Option<Point>,
     pub evolution: BTreeSet<u32>,
@@ -46,6 +47,15 @@ pub struct SkillListObservation {
     /// How many more the page takes.
     pub(crate) scenario_left: Option<u8>,
     pub(crate) scenario_unread: bool,
+}
+
+/// The whole page of evolutions while every gold skill is to stay as it is.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StayGold {
+    /// A 不进化 that is not chosen yet.
+    pub select: Option<Point>,
+    /// The way on, as long as no evolution is chosen.
+    pub confirm: Option<Point>,
 }
 
 /// An evolution of the scenario that can be ticked.
