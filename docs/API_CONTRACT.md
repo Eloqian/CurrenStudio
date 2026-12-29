@@ -434,10 +434,23 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 | POST /api/update/install | 无请求体。启动安装程序并关闭软件，返回快照。正在养成、做日常、用小工具或跟随时返回 409 `session_conflict`；模拟器正在连接或已经在更新时返回 409 `device_busy`；还没下载好返回 409 `update_not_ready`；文件变了、写不进或启动不了时返回 409 `update_wrong_file`、`update_not_saved`、`update_not_started`。 |
 | GET /api/notices | 拉取仓库 `notice.json` 并按当前版本和链接白名单过滤，返回 `{items:AppNotice[]}`；失败返回 502 `notice_fetch_failed`。 |
 | GET /api/logs | `{events:[{ts_ms,instance_id,run_id,commit_seq,scene,action_summary,stall_level,note}],dropped_events:number}`。 |
-| POST /api/logs/clear | `{ok:true}`。 |
-| GET /api/diagnostics/export | 本地诊断 JSON 文档 `{program_version,exported_at_ms,dropped_events,engine_snapshot,events}`。文字里的完整路径只留文件名。 |
+| POST /api/logs/clear | `{ok:true}`。清空内存里的日志、养成诊断历史和暂停现场，保留实际养成状态与存档。 |
+| GET /api/diagnostics/export | 本地诊断 JSON 文档 `{program_version,exported_at_ms,dropped_events,evicted_events,engine_snapshot,events,career}`。文字里的完整路径只留文件名，`engine_snapshot.follow.event` 设为 null，省去画面上的事件原文。 |
 | POST /api/control/notify/test | 使用当前配置测试已填写的通知渠道（PushPlus / Webhook），返回 `{delivered:boolean}`。 |
 
+
+## 诊断文件
+
+“复制”和“存成文件发给别人”都读取同一接口。仅用户导出时生成，不向普通状态快照或养成存档写入诊断历史，不自动上传。关闭软件后不保留内存里的诊断记录。
+
+- `events` 保留最近 256 条日志，包括等待。`evicted_events` 统计上次清空后被新日志挤出的条数，`dropped_events` 沿用记录器启动以来未能入队的条数。
+- `career.first_hud` 是本次启动或清空后第一次读到的有效回合，`run_first_hud` 是当前这段跟踪的第一次。它们和 `tracking_from_turn1` 含义不同。第 62 回合接手也可能恢复从第 1 回合跟踪的存档。
+- `checkpoint_open.result` 为 `absent | malformed | invalid | read_error | loaded`。读到文件只表示等待核对。`checkpoint` 给出是否启用、待核对的回合与来源、最近保留的回合及删除是否仍待完成。
+- `last_write` 记录最新保存结果，`last_write_problem` 保留最近一次异常。结果为 `saved | invalid | write_error | retraction_error`。校验不通过时，`reason_code` 说明缺失或无效的内容，例如 `missing_stats` 表示五维全部未知，`discarded_turn` 是因此被丢弃的旧档回合。内存里的跟踪仍可能正常。
+- `first_check`、`last_check` 分别保留首次和最近一次读档核对。来源 `startup | start | preparation | suspended` 对应软件启动、开始时复核、进过准备页或挂起后恢复。结果 `restored` 表示采用存档，拒绝原因包括 `scenario_mismatch | instance_mismatch | deck_mismatch | trainee_mismatch | new_preparation | turn_earlier | invalid_turn | stats_mismatch`。保留当时存档和画面里的回合、属性、角色和协助卡编号。实例不同时只给实例序号及回合，不带出另一实例的编成。
+- `timeline` 保留最近 64 次状态变化，包括开始、暂停、继续、跟随开关、读档、回合跳跃、跟踪重置和重启。`recent_inputs` 单独保留最近 64 次发送给模拟器的操作尝试。结果 `sent | possible_contact | error` 只表示设备调用结果，不能证明游戏已经结算。
+- `current` 为导出时的跟踪状态，`last_pause.reading` 和 `last_restart.reading` 为自动暂停和尝试重启前保留的读数。每份读数含编成、羁绊、蓝因子、已结束大会的各项胜负、项目等级、友人进度、待核对行动、五项训练、缺项代码和最近的页面信息。未知读数为 null。训练及卡槽从 0 开始，NPC 依次为理事长、记者、未带协助卡的都留岐凉花。训练掩码从低位起按速、耐、力、根、智排列。
+- `page.previews` 是本回合各训练最近看到的原始读数，可能不完整。`board.tiles` 是已采用的训练及判定后的伙伴身份。两处的 `card_type` 分别来自原始识别和身份判定。`page.last_assembly` 是自动养成最近一次组装的候选输入，`tier` 表示当时是缺项、搜索中还是已有决定。`page.last_evolution` 保留进化页的滚动条、勾选、标题读取和按钮状态，不保留识别文字。
 
 ## 快照与原因代码
 

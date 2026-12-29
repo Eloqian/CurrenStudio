@@ -194,6 +194,9 @@ impl RuntimeFrameBridge {
         {
             let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
             rt.observe_page(&screen, parity.official_auto.as_ref(), now_ms);
+            if let Some(evolution) = &controls.skill_evolution {
+                rt.vision_tracker.trace_evolution(screen.frame_id, evolution, &cfg);
+            }
             // The game shows the trainee only after the server has taken the factors.
             if stable && kept_trainee && let Some(career) = rt.vision_factor_carousel.accepted_career().cloned() {
                 rt.note_return_home(&career, screen.frame_id);

@@ -248,6 +248,7 @@ fn a_long_download_runs_while_its_counter_rises() {
         game.see(2_000, &downloading("100%"));
     }
     assert_eq!((game.launches(), game.taps()), (1, taps));
+    assert_eq!(game.svc.export_diagnostics()["career"]["last_restart"]["event"], "relaunch_game");
 }
 
 #[test]

@@ -37,6 +37,7 @@ pub(super) fn materialize_vision_solve(
     let (tier, reason, missing) = if searching { (UAF_SEARCHING, None, Vec::new()) }
         else if needs.complete() { ("uaf_nn", None, Vec::new()) }
         else { ("uaf_stopped", Some("uaf_input_incomplete"), needs.raw.clone()) };
+    tracker.trace_assembly(&input, tier);
     let mut status = tracker.observation_status(tier, reason, missing);
     status.missing_cards = input.missing_cards;
     Some((status, needs))

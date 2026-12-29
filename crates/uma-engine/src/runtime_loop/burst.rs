@@ -191,6 +191,7 @@ impl RuntimeFrameBridge {
         let controls = observe(shot, mapper, true, SceneId::Training);
         let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
         let rt = &mut *rt;
+        rt.vision_tracker.trace_burst_preview(shot.frame_id, &controls);
         let Some(detail) = controls.selected_tile_detail.clone()
             .filter(|d| crate::vision_assemble::tile_rewards(d).is_some()) else { return };
         let tracker = &mut rt.vision_tracker;
@@ -216,13 +217,21 @@ impl RuntimeFrameBridge {
         let authority = self.committer.read().expect("committer rwlock poisoned");
         let Some(game) = authority.latest().cloned().filter(|_| authority.input_lease() == InputLease::Auto) else { return };
         let mut executor = self.executor.lock().expect("executor mutex poisoned");
-        if let Some(ex) = executor.as_mut()
-            && let Err(error) = ex.execute_for_account(&authority, &game.identity, &screen, &intent, None, Some(uma_core::ServerRegion::Cn))
-        {
-            tracing::warn!("preview tap failed: {error:?}");
-        }
+        let sent = executor.as_mut().map(|ex| {
+            match ex.execute_for_account(&authority, &game.identity, &screen, &intent, None, Some(uma_core::ServerRegion::Cn)) {
+                Ok(()) => "sent",
+                Err(error) => {
+                    tracing::warn!("preview tap failed: {error:?}");
+                    "error"
+                }
+            }
+        });
         drop(executor);
         drop(authority);
+        if let Some(result) = sent {
+            self.runtime.lock().expect("runtime mutex poisoned").vision_tracker
+                .trace_input(now_ms, Some(&game), SceneId::Training, &intent, result);
+        }
         self.record_diag(now_ms, Some(&game), SceneId::Training, format!("{intent:?}"), StallLevel::Healthy, String::new());
     }
 }

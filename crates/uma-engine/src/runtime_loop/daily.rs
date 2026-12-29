@@ -54,7 +54,11 @@ pub(super) fn decide(
             if next.relaunch_package.is_some() {
                 tracing::warn!(?task, "the daily page does not move, restarting the game");
             }
-            return FrameOutcome { daily_progress: Some(progress), daily_active: true, ..next };
+            let restart_reason = match &intent {
+                ActionIntent::Stop { reason } => Some(crate::capture_loop::reason_code(reason)),
+                _ => None,
+            };
+            return FrameOutcome { daily_progress: Some(progress), daily_active: true, restart_reason, ..next };
         }
     }
     if screen.scene == SceneId::Home

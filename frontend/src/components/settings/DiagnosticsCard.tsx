@@ -11,7 +11,7 @@ import { CollapsibleSection } from "../ui/Primitives";
 /** Everything someone needs to report a problem. */
 export function DiagnosticsCard() {
   return (
-    <CollapsibleSection icon={Stethoscope} tone="neutral" title="诊断信息" subtitle="缺什么文件，还有反馈问题时要附上的记录">
+    <CollapsibleSection icon={Stethoscope} tone="neutral" title="诊断信息" subtitle="检查运行环境，导出卡住时的记录">
       <Diagnostics />
     </CollapsibleSection>
   );
@@ -51,6 +51,12 @@ function Diagnostics() {
           })}
         </ul>
       )}
+      <div className="flex flex-col gap-1 text-[12.5px] leading-relaxed">
+        <p>卡住时先别关卡莲。请在重启前保存诊断文件，关掉后这次的记录就没了。</p>
+        <p style={{ color: "var(--cs-ink-muted)" }}>
+          文件里有最近的操作、上次自动暂停的原因，以及读到的回合、编成、训练和友人外出进度。重启后接着养成时，还能看到有没有读回之前的记录。
+        </p>
+      </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={!bootstrap} onClick={() => void exportRecord((record) => saveJsonFile("curren-studio-诊断.json", record), "已存成文件")} className="cs-btn cs-btn-secondary">
           <Download className="w-3.5 h-3.5" />
@@ -67,7 +73,7 @@ function Diagnostics() {
         </button>
       </div>
       <p className="text-[11.5px]" style={{ color: "var(--cs-ink-muted)" }}>
-        只存在你的电脑上，不会自动上传。发给别人之前可以先打开看看。
+        诊断信息只保存在本机，不会自动上传。文件里没有游戏截图，分享前请先检查内容。
       </p>
       {logs.length > 0 && (
         <details className="text-[12px]" style={{ color: "var(--cs-ink-muted)" }}>

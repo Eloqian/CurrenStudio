@@ -18,11 +18,12 @@ impl RuntimeFrameBridge {
         self.owns_input() && ex.ledger().active().is_none_or(crate::ConsumableTx::settles_on_sight)
     }
 
-    pub(super) fn restart_emulator(&self, now_ms: u64, game: Option<&CommittedSnapshot>, scene: SceneId) -> bool {
+    pub(super) fn restart_emulator(&self, now_ms: u64, game: Option<&CommittedSnapshot>, scene: SceneId, cause: &'static str) -> bool {
         let (ticket, device) = {
             let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
             let mut exec = self.executor.lock().expect("executor mutex poisoned");
             let Some(ex) = exec.as_mut().filter(|ex| self.may_restart(ex)) else { return false };
+            rt.vision_tracker.trace_interruption(now_ms, scene, "restart_emulator", cause);
             rt.reset_scene_history();
             ex.note_start();
             rt.ops.note_relaunched();
@@ -44,7 +45,7 @@ impl RuntimeFrameBridge {
     pub(super) fn restart_lost_emulator(&self, now_ms: u64) -> bool {
         let started = self.solve.with_config(|cfg| cfg.ops.auto_relaunch_game)
             && self.runtime.lock().expect("runtime mutex poisoned").recovery.lost_emulator_due()
-            && self.restart_emulator(now_ms, None, SceneId::Unknown);
+            && self.restart_emulator(now_ms, None, SceneId::Unknown, "capture_disconnected");
         if started {
             tracing::warn!("the emulator gives no picture, restarting it");
             let mut views = self.runtime_views.write().expect("runtime views poisoned");
@@ -61,12 +62,14 @@ impl RuntimeFrameBridge {
             tracing::info!("the emulator restart was given up");
             return;
         }
+        rt.vision_tracker.trace_restart_result(result.is_ok());
         let Err(error) = result else {
             tracing::info!("the emulator is back");
             return;
         };
         tracing::warn!(%error, "the emulator did not come back, pausing");
         let next = SessionRunStatus::paused(format!("{EMULATOR_RESTART_FAILED}{error}"));
+        rt.vision_tracker.trace_interruption(unix_now_ms(), SceneId::Unknown, "auto_pause", "emulator_restart_failed");
         rt.invalidate_selections();
         rt.on_untrusted_handoff(false);
         rt.on_return_status(&next);

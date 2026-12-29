@@ -2,10 +2,11 @@
 //! A pending file has no authority until an active HUD confirms its scope.
 mod model;
 
-use super::VisionCareerTracker;
+use super::{VisionCareerTracker, diagnostics::Trace};
 use crate::runtime_parity::state::RuntimeController;
 use crate::{CommittedSnapshot, EngineService, ObservedControls};
 use model::{Restored, VisionCareerCheckpoint};
+use serde_json::{Value, json};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -18,14 +19,14 @@ const FILE: &str = "vision_career_checkpoint.json";
 #[derive(Debug)]
 pub(super) struct Store {
     path: PathBuf,
-    pending_checkpoint: Option<VisionCareerCheckpoint>,
+    pending_checkpoint: Option<(VisionCareerCheckpoint, &'static str)>,
     saved: Option<VisionCareerCheckpoint>,
     awaiting_start: bool,
     delete_pending: bool,
 }
 
 impl Store {
-    fn open(dir: &Path) -> Self {
+    fn open(dir: &Path, trace: &mut Trace) -> Self {
         let path = dir.join(FILE);
         let mut store = Self {
             path,
@@ -34,28 +35,55 @@ impl Store {
             awaiting_start: false,
             delete_pending: false,
         };
-        match fs::read(&store.path) {
-            Ok(raw) => match serde_json::from_slice::<VisionCareerCheckpoint>(&raw) {
-                Ok(saved) if saved.valid() => {
-                    store.pending_checkpoint = Some(saved);
+        let mut invalid = None;
+        let result = match fs::read(&store.path) {
+            Ok(raw) => match serde_json::from_slice::<VisionCareerCheckpoint>(&raw)
+                .map_err(|_| "malformed")
+                .and_then(|saved| saved.validate().map(|()| saved))
+            {
+                Ok(saved) => {
+                    store.pending_checkpoint = Some((saved, "startup"));
                     store.awaiting_start = true;
+                    "loaded"
                 }
-                _ => {
+                Err(why) => {
                     warn!("Setting aside an unreadable career checkpoint");
                     if let Err(e) = fs::rename(&store.path, store.path.with_extension("json.bak")) {
                         warn!("Cannot set the career checkpoint aside: {e}");
                     }
+                    if why == "malformed" { "malformed" } else {
+                        invalid = Some(why);
+                        "invalid"
+                    }
                 }
             },
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => warn!("Cannot read career checkpoint: {e}"),
-        }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => "absent",
+            Err(e) => {
+                warn!("Cannot read career checkpoint: {e}");
+                "read_error"
+            }
+        };
+        trace.checkpoint_open = Some(json!({
+            "ts_ms": crate::runtime_loop::unix_now_ms(), "result": result, "reason_code": invalid,
+            "saved_turn": store.pending_checkpoint.as_ref().map(|(saved, _)| saved.last_turn),
+        }));
         store
     }
 
+    pub(super) fn diagnostic_state(&self) -> Value {
+        json!({
+            "enabled": true, "saved_turn": self.saved.as_ref().map(|s| s.last_turn),
+            "pending_turn": self.pending_checkpoint.as_ref().map(|(saved, _)| saved.last_turn),
+            "pending_source": self.pending_checkpoint.as_ref().map(|(_, source)| source),
+            "delete_pending": self.delete_pending,
+        })
+    }
+
     /// What is on record waits for the numbers of the next turn page.
-    fn set_aside(&mut self) {
-        self.pending_checkpoint = self.saved.take().or(self.pending_checkpoint.take());
+    fn set_aside(&mut self, source: &'static str) {
+        if let Some(saved) = self.saved.take() {
+            self.pending_checkpoint = Some((saved, source));
+        }
     }
 
     fn remove_file(&mut self) {
@@ -80,11 +108,12 @@ impl Store {
         }
     }
 
-    fn write(&mut self, next: VisionCareerCheckpoint) {
+    fn write(&mut self, next: VisionCareerCheckpoint, trace: &mut Trace) {
         if self.saved.as_ref() == Some(&next) {
             return;
         }
-        if !next.valid() {
+        if let Err(why) = next.validate() {
+            trace.write_result(next.last_turn, "invalid", Some(why), self.saved.as_ref().map(|s| s.last_turn));
             self.discard();
             return;
         }
@@ -93,10 +122,14 @@ impl Store {
             .and_then(|json| uma_device::write_file_atomic(&self.path, &json));
         match result {
             Ok(()) => {
+                trace.write_result(next.last_turn, "saved", None, None);
                 self.delete_pending = false;
                 self.saved = Some(next);
             }
-            Err(e) => warn!("Cannot update career checkpoint: {e}"),
+            Err(e) => {
+                trace.write_result(next.last_turn, "write_error", None, None);
+                warn!("Cannot update career checkpoint: {e}");
+            }
         }
     }
 }
@@ -106,7 +139,8 @@ impl EngineService {
     pub fn set_vision_checkpoint_dir(&self, dir: &Path) {
         let _step = self.frame_step.lock().expect("frame step poisoned");
         let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
-        rt.vision_tracker.checkpoint = Some(Box::new(Store::open(dir)));
+        let tracker = &mut rt.vision_tracker;
+        tracker.checkpoint = Some(Box::new(Store::open(dir, &mut tracker.trace)));
     }
 }
 
@@ -142,7 +176,8 @@ impl VisionCareerTracker {
             && std::mem::take(&mut store.awaiting_start)
             && let Some(saved) = store.saved.take()
         {
-            store.pending_checkpoint = Some(saved);
+            store.pending_checkpoint = Some((saved, "start"));
+            self.trace_event("revalidate_on_start");
             self.reset_all();
         }
     }
@@ -150,13 +185,14 @@ impl VisionCareerTracker {
     /// The picture is gone and may come back with another career. What is on record waits for the
     /// numbers of the next one, as after a restart of the program.
     pub(crate) fn suspend(&mut self) {
-        self.set_record_aside();
+        self.trace_event("suspended");
+        self.set_record_aside("suspended");
         self.reset_all();
     }
 
-    pub(super) fn set_record_aside(&mut self) {
+    pub(super) fn set_record_aside(&mut self, source: &'static str) {
         if let Some(store) = self.checkpoint.as_mut() {
-            store.set_aside();
+            store.set_aside(source);
         }
     }
 
@@ -176,14 +212,20 @@ impl VisionCareerTracker {
         controls: &ObservedControls,
     ) -> Option<Restored> {
         let store = self.checkpoint.as_mut()?;
-        let pending = store.pending_checkpoint.as_mut()?;
-        if scenario != ScenarioKind::Uaf
-            || (!pending.instance_id.is_empty() && pending.instance_id != instance)
-            || another_deck(controls, |slot| pending.card_id(slot))
-            || controls
-                .observed_uma_id
-                .is_some_and(|id| pending.uma_id != Some(id))
-        {
+        let (pending, source) = store.pending_checkpoint.as_mut()?;
+        let conflict = if scenario != ScenarioKind::Uaf {
+            Some("scenario_mismatch")
+        } else if !pending.matches_instance(instance) {
+            Some("instance_mismatch")
+        } else if another_deck(controls, |slot| pending.card_id(slot)) {
+            Some("deck_mismatch")
+        } else if controls.observed_uma_id.is_some_and(|id| pending.uma_id != Some(id)) {
+            Some("trainee_mismatch")
+        } else {
+            None
+        };
+        if let Some(reason) = conflict {
+            self.trace.check(source, scene, reason, pending.evidence(instance, controls));
             store.discard();
             return None;
         }
@@ -194,6 +236,7 @@ impl VisionCareerTracker {
                 .and_then(|s| uma_device::write_file_atomic(&store.path, &s))
         {
             warn!("Cannot retract provisional race result: {e}");
+            self.trace.write_result(pending.last_turn, "retraction_error", None, None);
             store.remove_file();
             return None;
         }
@@ -203,19 +246,23 @@ impl VisionCareerTracker {
         let hud = controls.hud_turn.as_ref()?;
         let turn = hud.turn.filter(|&t| t > 0)?;
         // The turn after the setup pages is the first one of another career.
-        if turn < pending.last_turn || turn > scenario.max_turn() || turn == 1 && self.prep_seen {
+        let conflict = if turn == 1 && self.prep_seen {
+            Some("new_preparation")
+        } else if turn < pending.last_turn {
+            Some("turn_earlier")
+        } else if turn > scenario.max_turn() {
+            Some("invalid_turn")
+        } else if !pending.matches_hud(hud)? {
+            Some("stats_mismatch")
+        } else {
+            None
+        };
+        self.trace.check(source, scene, conflict.unwrap_or("restored"), pending.evidence(instance, controls));
+        if conflict.is_some() {
             store.discard();
             return None;
         }
-        match pending.matches_hud(hud) {
-            Some(true) => {}
-            Some(false) => {
-                store.discard();
-                return None;
-            }
-            None => return None,
-        }
-        let saved = store.pending_checkpoint.take()?;
+        let (saved, _) = store.pending_checkpoint.take()?;
         let restored = saved.apply(self, turn, scene, controls);
         self.checkpoint.as_mut()?.saved = Some(saved);
         Some(restored)
@@ -249,7 +296,7 @@ impl VisionCareerTracker {
         }
         let next = VisionCareerCheckpoint::capture(self, game, aptitudes, race);
         if let Some(store) = self.checkpoint.as_mut() {
-            store.write(next);
+            store.write(next, &mut self.trace);
         }
     }
 }
@@ -268,6 +315,8 @@ impl RuntimeController {
             .and_then(|page| Some((v.uaf.levels_before_gap.take()?, page.sport_levels)))
             .is_some_and(|(before, now)| before.iter().zip(&now).any(|(before, now)| now < before));
         if !super::is_prep(scene) && v.last_turn > 0 && (trainee || deck || fell) {
+            let reason = if trainee { "trainee_changed" } else if deck { "deck_changed" } else { "sport_level_fell" };
+            v.trace.transition(reason, v.last_turn, controls.hud_turn.as_ref().and_then(|hud| hud.turn));
             v.discard_checkpoint();
             v.reset_all();
             self.vision_sweeper.reset();

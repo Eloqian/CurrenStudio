@@ -213,6 +213,11 @@ fn a_reading_is_stored_under_the_training_its_picture_names() {
         results.send((taken, Vec::new())).unwrap();
         assert!(step(&svc, &picture(Some(1), true), UNSETTLED_MS + 50));
         assert_eq!(swept(&svc), stored);
+        let report = svc.export_diagnostics();
+        assert_eq!(report["career"]["current"]["page"]["previews"][1].is_object(), stored != 0);
+        let contact = &report["career"]["recent_inputs"][0];
+        assert_eq!(contact["kind"], "tap");
+        assert_eq!(contact["result"], "sent");
         assert_eq!(svc.runtime.lock().unwrap().vision_tracker.bundle.as_ref().unwrap().turn, 5);
     }
 }

@@ -264,6 +264,10 @@ impl EngineService {
 
     pub fn snapshot(&self) -> EnginePublicSnapshot {
         let _step = self.frame_step.lock().expect("frame step poisoned");
+        self.snapshot_locked()
+    }
+
+    fn snapshot_locked(&self) -> EnginePublicSnapshot {
         let committer = self.committer.read().expect("committer rwlock poisoned");
         let (active_consumable, active_consumable_instance_id, active_consumable_unverified_endpoint) =
             self.executor

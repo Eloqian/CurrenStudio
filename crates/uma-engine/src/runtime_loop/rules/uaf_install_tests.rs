@@ -37,6 +37,12 @@ fn what_an_unwatched_turn_left_unknown_is_read_from_the_trainings() {
     assert_eq!(rt.vision_tracker.uaf.history.last_turn_not_train, Some(false));
     let page = crate::follow::FollowMissing::new("npc_bonds", Some(3), true);
     assert!(needs.items.contains(&page), "the page with the staff member is read again");
+    let report = rt.vision_tracker.diagnostic_report();
+    let last = &report["current"]["page"]["last_assembly"];
+    assert_eq!(last["tier"], "uaf_stopped");
+    assert_eq!(last["friend_known"], false);
+    assert!(last["outings_used"].is_null() && last["friend_stage"].is_null());
+    assert_eq!(report["current"]["board"]["tiles"][3]["partners"][0]["npc_slot"], 1);
 }
 
 #[test]

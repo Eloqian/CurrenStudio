@@ -355,7 +355,7 @@ fn a_purchase_that_opens_after_the_decision_keeps_the_emulator() {
     let mut game = Game::new(Some(Box::new(|_| Ok(()))));
     game.lobby(61);
     game.spend(ConsumableKind::PurchaseSkill, "vision-skill-buy-r-61-r0-batch201902:180-sp500");
-    assert!(!game.svc.runtime_bridge().restart_emulator(game.now, None, SceneId::Unknown));
+    assert!(!game.svc.runtime_bridge().restart_emulator(game.now, None, SceneId::Unknown, "capture_disconnected"));
     assert!(!game.svc.runtime_bridge().restart_lost_emulator(game.now));
     assert!(!game.restarting() && game.restarts() == 0);
 }
@@ -376,7 +376,7 @@ fn the_capture_worker_waits_for_the_emulator_and_opens_the_game_on_its_launcher(
     svc.set_frame_observer(Some(Arc::new(|_, _, _, _| Default::default())));
     svc.set_input_lease(InputLease::Auto);
     svc.try_set_run_status(Running).unwrap();
-    assert!(svc.runtime_bridge().restart_emulator(1, None, SceneId::Unknown));
+    assert!(svc.runtime_bridge().restart_emulator(1, None, SceneId::Unknown, "capture_disconnected"));
     let restarting = || svc.runtime.lock().unwrap().recovery.emulator_restarting();
     wait_until("the lost picture", || svc.snapshot().capture.last_error.is_some());
     assert!(restarting() && svc.snapshot().run_status == Running);
