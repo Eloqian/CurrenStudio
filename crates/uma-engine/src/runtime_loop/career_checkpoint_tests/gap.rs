@@ -22,7 +22,10 @@ fn a_career_that_went_on_unseen_keeps_its_record_until_a_page_speaks_against_it(
         page
     };
     let factors = Some([3, 1, 4, 2, 0]);
-    for (first_card, first_level, kept) in [(IDS[0], 9, true), (IDS[0], 1, true), (IDS[0], 0, false), (30110, 9, false)] {
+    for (first_card, first_level, restart, kept) in [
+        (IDS[0], 9, false, true), (IDS[0], 1, false, true), (IDS[0], 0, false, false),
+        (30110, 9, false, false), (IDS[0], 9, true, true), (IDS[0], 0, true, false),
+    ] {
         let dir = Temp::new();
         let e = dir.engine();
         feed(&e, SceneId::PrepConfirm, None, prep());
@@ -38,20 +41,29 @@ fn a_career_that_went_on_unseen_keeps_its_record_until_a_page_speaks_against_it(
         let mut later = hud(35);
         later.hud_turn.as_mut().unwrap().five_status = [Some(700); 5];
         feed(&e, SceneId::CultivationLobby, None, later.clone());
-        let state = || {
+        let state = |e: &EngineService| {
             let rt = e.runtime.lock().unwrap();
             (rt.vision_tracker.zhong_ma_blue, rt.vision_tracker.uaf.career_doubted)
         };
-        assert_eq!(state(), (factors, true));
+        assert_eq!(state(&e), (factors, true));
         let saved = || serde_json::from_slice::<serde_json::Value>(&fs::read(dir.file()).unwrap()).unwrap()["last_turn"].clone();
         assert_eq!(saved(), 31, "a doubted record is not carried on");
         feed(&e, SceneId::SystemModal, None, formation(first_card));
+        let e = if restart {
+            // The deck has been seen, the sport levels have not.
+            feed(&e, SceneId::CultivationLobby, None, later.clone());
+            drop(e);
+            let again = dir.engine();
+            feed(&again, SceneId::CultivationLobby, None, later.clone());
+            again
+        } else { e };
         feed(&e, SceneId::UafSportOverview, None, overview(first_level.max(1)));
-        assert_eq!(state().0, factors.filter(|_| kept), "{first_card} {first_level}");
+        assert_eq!(state(&e).0, factors.filter(|_| kept), "{first_card} {first_level} {restart}");
         if kept {
-            assert!(!state().1);
+            assert!(!state(&e).1);
             feed(&e, SceneId::CultivationLobby, None, later);
             assert_eq!(saved(), 35);
+            assert!(e.runtime.lock().unwrap().vision_tracker.uaf.levels_before_gap.is_none());
         }
     }
 }
@@ -99,4 +111,68 @@ fn a_setup_page_puts_the_record_aside_and_the_next_turn_page_decides() {
         feed(&e, SceneId::CultivationLobby, None, hud(1));
         assert_eq!(e.runtime.lock().unwrap().vision_tracker.card_bonds[..], [None, None, None, None, None, None, Some(0), Some(0), None]);
     }
+}
+
+/// A training at 58, two race days when the numbers are obscured, and the
+/// first summer-camp turn. Closing the program during a fade must not
+/// lose the earlier tournaments or sign off on the unobserved turns.
+#[test]
+fn a_restart_between_race_days_keeps_only_the_confirmed_history() {
+    let dir = Temp::new();
+    let e = dir.engine();
+    let mut deck = prep();
+    deck.deck_slots.as_mut().unwrap()[0].card_id = Some(30188);
+    let blue = [3, 6, 3, 0, 0];
+    feed(&e, SceneId::PrepLegacy, None, ObservedControls { prep_legacy_blue: Some(blue), ..Default::default() });
+    feed(&e, SceneId::PrepConfirm, None, deck.clone());
+    feed(&e, SceneId::CultivationLobby, None, hud(1));
+    feed(&e, SceneId::Training, None, hud(58));
+    {
+        let mut rt = e.runtime.lock().unwrap();
+        let v = &mut rt.vision_tracker;
+        v.card_bonds[0] = Some(100);
+        let h = &mut v.uaf.history;
+        h.friend_stage = Some(2);
+        h.friend_outings_used = Some(5);
+        h.win_history[..3].fill([[Some(true); 5]; 3]);
+        h.win_history[1][1][0] = Some(false);
+    }
+    feed(&e, SceneId::Training, None, hud(58));
+    let saved = fs::read(dir.file()).unwrap();
+    let blank = |turn| {
+        let mut page = hud(turn);
+        page.hud_turn.as_mut().unwrap().five_status = [None; 5];
+        page
+    };
+    feed(&e, SceneId::CultivationLobby, None, blank(59));
+    drop(e);
+    let e = dir.engine();
+    feed(&e, SceneId::CultivationLobby, None, blank(60));
+    assert_eq!(fs::read(dir.file()).unwrap(), saved);
+    feed(&e, SceneId::CultivationLobby, None, hud(61));
+    assert!(e.runtime.lock().unwrap().vision_tracker.uaf.career_doubted);
+    assert_eq!(fs::read(dir.file()).unwrap(), saved);
+    deck.formation_summary = true;
+    feed(&e, SceneId::SystemModal, None, deck);
+    let mut overview = ObservedControls::default();
+    overview.uaf.overview = Some(uma_vision::UafSportOverviewObservation {
+        visible: true, sport_levels: [Some(40); 15], color_totals: [Some(200); 3], ..Default::default()
+    });
+    feed(&e, SceneId::UafSportOverview, None, overview);
+    feed(&e, SceneId::Training, None, hud(62));
+    drop(e);
+    let e = dir.engine();
+    feed(&e, SceneId::Training, None, hud(62));
+    let report = e.export_diagnostics();
+    assert_eq!(report["career"]["first_check"]["saved_turn"], 62);
+    let rt = e.runtime.lock().unwrap();
+    let v = &rt.vision_tracker;
+    assert!(v.started_from_turn1 && !v.uaf.career_doubted);
+    assert_eq!(v.zhong_ma_blue, Some(blue));
+    let h = &v.uaf.history;
+    assert_eq!((h.friend_stage, h.friend_outings_used), (Some(2), Some(5)));
+    assert_eq!(h.comp_color_wins(62), [Some([5; 3]), Some([5, 4, 5]), Some([5; 3]), Some([5; 3]), None]);
+    assert!(h.pending_action.is_none());
+    assert_eq!(h.raced(58), None);
+    assert_eq!(h.raced(59), None);
 }

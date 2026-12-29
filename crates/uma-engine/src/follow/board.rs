@@ -22,7 +22,7 @@ pub struct FollowTile {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FollowPartner {
-    /// 0 to 4 follow the stats, 5 is friend or group. Null for people without a card.
+    /// 0 to 4 follow the stats, 5 means friend and 6 means group. Null for people without a card.
     pub card_type: Option<u8>,
     pub bond: Option<u8>,
     pub hint: bool,

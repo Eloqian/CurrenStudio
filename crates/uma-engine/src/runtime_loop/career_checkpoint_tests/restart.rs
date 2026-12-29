@@ -68,19 +68,25 @@ fn a_program_closed_right_after_the_tap_knows_the_next_turn_like_one_that_ran_on
         ("race", race, 9, false, Some(true)),
         ("nothing sent", "enter training for vision sweep", 9, false, None),
     ] {
-        let [ran_on, restarted] = [false, true].map(|restart| {
+        let [ran_on, restarted, delayed] = [None, Some(false), Some(true)].map(|restart| {
             let dir = Temp::new();
             let mut e = first_turn(&dir, sick);
             act(&e, reason, train);
-            if restart {
+            if let Some(blank) = restart {
                 drop(e);
                 e = dir.engine();
+                if blank {
+                    let mut partial = hud(1);
+                    partial.hud_turn.as_mut().unwrap().five_status = [None; 5];
+                    feed(&e, SceneId::Training, None, partial);
+                }
             }
             feed(&e, SceneId::CultivationLobby, None, hud(2));
             assert!(saved(&dir)["uaf_history"].get("pending_action").is_none(), "{name}: only for its own turn");
             known(&e)
         });
         assert_eq!(ran_on, restarted, "{name}");
+        assert_eq!(ran_on, delayed, "the date must advance only once for {name}");
         assert_eq!(restarted.0.last_turn_not_train, trained, "{name}");
         assert_eq!(restarted.1, [24, 27, 27, 39, 36, 17, 0, 14, 8].map(Some), "{name}");
         if trained.is_some() {

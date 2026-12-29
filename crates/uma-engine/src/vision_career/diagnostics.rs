@@ -83,7 +83,7 @@ impl Trace {
             .last_write
             .as_ref()
             .is_none_or(|w| w["result"] != result || w["reason_code"].as_str() != reason);
-        // Several empty frames can follow the one that actually discarded a good record.
+        // Keep the cause of a skipped write or discard once per turn.
         if !changed && discarded.is_none() && self.last_write.as_ref().is_some_and(|w| w["turn"] == turn) {
             return;
         }

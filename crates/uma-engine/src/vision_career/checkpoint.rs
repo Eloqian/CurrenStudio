@@ -113,8 +113,14 @@ impl Store {
             return;
         }
         if let Err(why) = next.validate() {
-            trace.write_result(next.last_turn, "invalid", Some(why), self.saved.as_ref().map(|s| s.last_turn));
-            self.discard();
+            // A new date can show through a transition before the stats.
+            // This frame cannot replace the last dated reading or refute it.
+            if why == "missing_stats" {
+                trace.write_result(next.last_turn, "skipped", Some(why), None);
+            } else {
+                trace.write_result(next.last_turn, "invalid", Some(why), self.saved.as_ref().map(|s| s.last_turn));
+                self.discard();
+            }
             return;
         }
         let result = serde_json::to_string(&next)

@@ -39,11 +39,12 @@ fn absent_malformed_invalid_and_io_errors_have_no_public_paths() {
 }
 
 #[test]
-fn losing_the_disk_record_after_a_good_restore_is_not_a_failed_restore() {
+fn the_next_date_without_stats_leaves_the_last_good_record_intact() {
     let dir = Temp::new();
     save(&dir, 58);
     let e = dir.engine();
     feed(&e, SceneId::Training, None, hud(58));
+    let saved = fs::read(dir.file()).unwrap();
     let mut blank = hud(59);
     blank.hud_turn.as_mut().unwrap().five_status = [None; 5];
     for _ in 0..3 {
@@ -52,15 +53,17 @@ fn losing_the_disk_record_after_a_good_restore_is_not_a_failed_restore() {
     let report = career(&e);
     assert_eq!(report["first_check"]["result"], "restored");
     assert_eq!(report["current"]["tracking_from_turn1"], true);
-    assert_eq!(report["last_write"]["result"], "invalid");
+    assert_eq!(report["last_write"]["result"], "skipped");
     assert_eq!(report["last_write"]["reason_code"], "missing_stats");
-    assert_eq!(report["last_write"]["discarded_turn"], 58);
+    assert!(report["last_write"]["discarded_turn"].is_null());
     assert_eq!(report["last_write"]["turn"], 59);
-    assert!(!dir.file().exists());
+    assert_eq!(report["checkpoint"]["saved_turn"], 58);
+    assert_eq!(fs::read(dir.file()).unwrap(), saved);
     feed(&e, SceneId::CultivationLobby, None, hud(59));
     let recovered = career(&e);
     assert_eq!(recovered["last_write"]["result"], "saved");
     assert_eq!(recovered["last_write_problem"], report["last_write"]);
+    assert_eq!(recovered["checkpoint"]["saved_turn"], 59);
     assert!(dir.file().exists());
     let file = fs::read(dir.file()).unwrap();
     e.clear_diagnostic_events();

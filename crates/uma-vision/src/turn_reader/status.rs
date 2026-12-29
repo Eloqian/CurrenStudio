@@ -2,16 +2,36 @@ use super::{TurnLayout, integer};
 use crate::{AnchoredRegion, OcrTextBox, color_probe::hsv};
 use uma_core::{Frame, StageRect, ViewportMapper};
 
-/// Values from 1200 are printed in gold, all others in brown. On recorded pages gold fills
-/// at least 22 % of the field, and at most 0.6 % when the value is lower.
-pub(super) fn printed_in_gold(frame: &Frame, mapper: &ViewportMapper, region: AnchoredRegion) -> bool {
-    let Some(crop) = region.crop(frame, mapper) else { return false };
+/// The digits on the CN status bar are right aligned. Across the five
+/// columns the leading ink starts in the left ninth for four digits,
+/// between 1/7 and 1/3 for three, and farther right for two. Sample the
+/// middle of the line to leave the cap below and the heading above out.
+pub(super) fn printed_value(
+    frame: &Frame, mapper: &ViewportMapper, region: AnchoredRegion, text: &str,
+) -> Option<u16> {
+    let value = whole_value(text)?;
+    let crop = region.crop(frame, mapper)?;
     let r = crop.rect();
-    let gold = (0..r.height).flat_map(|y| (0..r.width).map(move |x| (x, y))).filter(|&(x, y)| {
-        let c = hsv(crop.rgb(x, y));
-        (34.0..=50.0).contains(&c.h_deg) && c.s >= 0.60 && c.v >= 0.70
-    }).count();
-    gold * 10 >= (r.width * r.height) as usize
+    // Sampled from the centres of the brown and gold strokes on CN captures.
+    // A white fade narrows the red-blue difference but preserves the hue.
+    let hue = if value >= 1200 { 34.0..=50.0 } else { 19.0..=31.0 };
+    let rows = r.height / 5..(3 * r.height + 2) / 4;
+    let width = r.width;
+    let ink = |columns: std::ops::Range<u32>| {
+        let mut hits = 0;
+        for y in rows.clone() {
+            for x in columns.clone() {
+                let rgb = crop.rgb(x, y);
+                if rgb[0] - rgb[2] >= 32. && hue.contains(&hsv(rgb).h_deg) {
+                    hits += 1;
+                }
+            }
+        }
+        hits > 0 && hits * 12 >= columns.len() * rows.len()
+    };
+    // A fade hid the first digit of 1217. A tap hid the last digit of 946.
+    let digits = if ink(0..width / 9) { 4 } else if ink(width / 7..width / 3) { 3 } else { 2 };
+    (digits == text.trim().len() && ink(5 * width / 7..9 * width / 10)).then_some(value)
 }
 
 /// The page boxes without the status values that lost a digit.
@@ -65,10 +85,9 @@ fn digits_beside(frame: &Frame, mapper: &ViewportMapper, region: AnchoredRegion,
     beside * 20 > all
 }
 
-/// A status value that kept all its digits. No trainee has less than 50, and the tap effect
-/// of the game can hide the end of a number: 400 as 4. Gold print starts at 1200.
-pub(super) fn whole_value(s: &str, gold: bool) -> Option<u16> {
-    integer::<u16>(s.trim()).filter(|v| (50..=2000).contains(v) && (*v >= 1200 || !gold))
+/// Even a single visible digit can pass OCR. All status values start at 50 or higher.
+pub(super) fn whole_value(s: &str) -> Option<u16> {
+    integer::<u16>(s.trim()).filter(|v| (50..=2000).contains(v))
 }
 
 /// The slash proves that this is the limit. While a training plays, the bar stands one

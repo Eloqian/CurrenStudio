@@ -204,11 +204,12 @@ fn a_gold_value_that_lost_its_first_digit_is_not_read() {
     let mapper = ViewportMapper::from_size(width, height).unwrap();
     let field = AnchoredRegion { corners: [0.1, 0.6, 0.22, 0.66], zone: AnchorZone::Scale };
     let rect = field.pixels(&mapper).unwrap();
-    let read = |ink: [u8; 3], text: &str| {
+    let read = |ink: [u8; 3], digits: usize, text: &str| {
         let mut bytes = vec![255; (width * height * 4) as usize];
         // The digits fill about a quarter of the field.
         for y in rect.y + 2..rect.y + rect.height - 2 {
-            for x in (rect.x..rect.x + rect.width).step_by(3) {
+            let start = if digits == 4 { 0 } else { rect.width / 7 };
+            for x in (rect.x + start..rect.x + rect.width).step_by(3) {
                 bytes[((y * width + x) * 4) as usize..][..3].copy_from_slice(&ink);
             }
         }
@@ -223,9 +224,11 @@ fn a_gold_value_that_lost_its_first_digit_is_not_read() {
         layout.observe_boxes(&frame, &mapper, &boxes, 0.9).turn.five_status[0]
     };
     let (gold, brown) = ([214, 150, 20], [121, 64, 22]);
-    assert_eq!(read(gold, "1292"), Some(1292));
-    assert_eq!(read(gold, "292"), None);
-    assert_eq!(read(brown, "292"), Some(292));
+    assert_eq!(read(gold, 4, "1292"), Some(1292));
+    assert_eq!(read(gold, 4, "292"), None);
+    assert_eq!(read(brown, 3, "292"), Some(292));
+    assert_eq!(read(brown, 3, "1711"), None);
+    assert_eq!(read([250, 241, 224], 3, "82"), None);
 }
 
 fn shipped_numbers(scene: &str) -> TurnLayout {
@@ -254,8 +257,8 @@ fn a_limit_field_holds_the_limit_without_the_rank_and_the_column_line() {
 /// Tap stars hid the end of 400 and of a value over 220, and paled the 5 of 513.
 #[test]
 fn a_value_that_lost_digits_to_the_tap_effect_is_not_read() {
-    assert_eq!(["4", "22", "13", "49"].map(|s| whole_value(s, false)), [None; 4]);
-    assert_eq!(["97", "400", "513"].map(|s| whole_value(s, false)), [Some(97), Some(400), Some(513)]);
+    assert_eq!(["4", "22", "13", "49"].map(whole_value), [None; 4]);
+    assert_eq!(["97", "400", "513"].map(whole_value), [Some(97), Some(400), Some(513)]);
 }
 
 /// Recorded on turn 23: the bar stands lower, and the orange title of the trainee fills the
@@ -268,7 +271,7 @@ fn the_title_over_the_race_day_bar_does_not_hide_the_speed() {
     let mut print = |region: Option<AnchoredRegion>, ink: [u8; 3], step: usize| {
         let r = region.unwrap().pixels(&mapper).unwrap();
         for y in r.y..r.y + r.height {
-            for x in (r.x + 4..r.x + r.width - 4).step_by(step) {
+            for x in (r.x + 10..r.x + r.width - 4).step_by(step) {
                 bytes[((y * 720 + x) * 4) as usize..][..3].copy_from_slice(&ink);
             }
         }
@@ -297,7 +300,7 @@ fn the_second_word_dates_a_debut_turn_when_the_line_is_unclear() {
     for scene in ["cultivation_lobby", "training", "event_choice", "race_entry"] {
         let numbers = shipped_numbers(scene);
         let turn = |line: (&'static str, f32), word: &'static str, countdown: &'static str| {
-            numbers.parse(None, false, |_| false, |region| {
+            numbers.parse(None, false, |_, s| whole_value(s), |region| {
                 let reads = [(numbers.turn, line), (numbers.turn_debut, (word, 0.998)), (numbers.turn_countdown, (countdown, 0.99))];
                 let (_, (text, confidence)) = reads.into_iter().find(|(r, _)| region.is_some() && *r == region)?;
                 (confidence >= 0.9).then_some(text)
@@ -337,4 +340,40 @@ fn a_value_with_a_printed_digit_beside_its_box_is_not_read() {
     assert_eq!(strength("84", 1.0, 317, 40), None);
     assert_eq!(strength("84", 0.985, 317, 31), None);
     assert_eq!(strength("184", 1.0, 299, 65), Some(184));
+}
+
+/// A race-day fade can leave 82 from 823. A flash over a training
+/// can hide the last digit of 946. Both numbers still pass ordinary OCR.
+#[test]
+fn status_digits_must_have_the_width_and_colour_that_the_screen_shows() {
+    let mapper = ViewportMapper::from_size(720, 1280).unwrap();
+    let numbers = shipped_numbers("cultivation_lobby");
+    for region in [numbers.five_status[2], numbers.five_status_variants[2]].into_iter().flatten() {
+        let field = region.pixels(&mapper).unwrap();
+        let read = |start: u32, end: u32, color: [u8; 3], label: &str| {
+            let mut bytes = vec![255; 720 * 1280 * 4];
+            for y in field.y + 6..field.y + field.height - 6 {
+                for x in (field.x + start..field.x + end).step_by(2) {
+                    bytes[((y * 720 + x) * 4) as usize..][..3].copy_from_slice(&color);
+                }
+            }
+            let frame = Frame {
+                frame_id: 1, width: 720, height: 1280, format: PixelFormat::Rgba8,
+                captured_at_ms: 0, bytes: bytes.into(),
+            };
+            let boxes = [OcrTextBox { text: label.into(), confidence: 0.999, rect_px: field }];
+            HudLayout { numbers: numbers.clone(), ..Default::default() }
+                .observe_boxes(&frame, &mapper, &boxes, 0.9).turn.five_status[2]
+        };
+        let brown = [161, 93, 41];
+        let pale = [210, 173, 144];
+        assert_eq!(read(28, 61, brown, "82"), Some(82));
+        assert_eq!(read(10, 61, pale, "823"), Some(823));
+        assert_eq!(read(10, 61, pale, "82"), None);
+        assert_eq!(read(10, 44, brown, "94"), None);
+        assert_eq!(read(10, 61, brown, "1711"), None);
+        assert_eq!(read(2, 61, brown, "1110"), Some(1110));
+        assert_eq!(read(2, 61, [232, 192, 115], "1217"), Some(1217));
+        assert_eq!(read(2, 61, [232, 192, 115], "217"), None);
+    }
 }

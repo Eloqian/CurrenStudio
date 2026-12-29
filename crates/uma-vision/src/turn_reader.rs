@@ -5,7 +5,7 @@ mod status;
 pub(crate) use energy::energy_strip;
 pub use calendar::parse_cn_calendar;
 pub use countdown::parse_countdown;
-use status::{parse_stat_cap, printed_in_gold, whole_value, without_cut_values};
+use status::{parse_stat_cap, printed_value, whole_value, without_cut_values};
 
 use crate::{
     AnchoredRegion, ColorMarker, HsvRange, OcrEngine, OcrError, OcrTextBox,
@@ -290,8 +290,7 @@ impl HudLayout {
             for (primary, variant) in n.five_status.into_iter().zip(n.five_status_variants) {
                 // The page pass can lose the first digit beside the rank: 1292 as 292.
                 let valid = |region: Option<AnchoredRegion>| {
-                    let gold = region.is_some_and(|r| printed_in_gold(frame, mapper, r));
-                    move |s: &str| whole_value(s, gold).is_some()
+                    move |s: &str| region.and_then(|r| printed_value(frame, mapper, r, s)).is_some()
                 };
                 if !try_fallback(&mut fallbacks, primary, Some(dark), &valid(primary)) {
                     try_fallback(&mut fallbacks, variant, Some(dark), &valid(variant));
@@ -360,7 +359,7 @@ impl HudLayout {
         {
             return HudObservation::default();
         }
-        let mut turn = self.numbers.parse(finals, race_buttons, |r| printed_in_gold(frame, mapper, r), &text);
+        let mut turn = self.numbers.parse(finals, race_buttons, |r, s| printed_value(frame, mapper, r, s), &text);
         if let Some((pct, capacity)) = self.energy_bar.as_ref().and_then(|bar| bar.read(frame, mapper)) {
             turn.vital_pct.get_or_insert(pct);
             turn.observed_max_vital = capacity;
@@ -402,7 +401,7 @@ impl TurnLayout {
         if !(0.0..=1.0).contains(&min_confidence) {
             return VisionTurnObservation::default();
         }
-        self.parse(self.finals_race(mapper, boxes, min_confidence, |_| None), false, |_| false,
+        self.parse(self.finals_race(mapper, boxes, min_confidence, |_| None), false, |_, s| whole_value(s),
             |region| single_label(region?.pixels(mapper)?, boxes, min_confidence))
     }
 
@@ -435,7 +434,7 @@ impl TurnLayout {
         &self,
         finals: Option<u16>,
         race_buttons: bool,
-        gold: impl Fn(AnchoredRegion) -> bool,
+        read_value: impl Fn(AnchoredRegion, &str) -> Option<u16>,
         text: impl Fn(Option<AnchoredRegion>) -> Option<&'a str>,
     ) -> VisionTurnObservation {
         let countdown = text(self.turn_countdown);
@@ -473,7 +472,7 @@ impl TurnLayout {
             five_status: std::array::from_fn(|i| {
                 // The colour belongs to the field that holds the number.
                 [self.five_status[i], self.five_status_variants[i]].into_iter().flatten()
-                    .find_map(|r| whole_value(text(Some(r))?, gold(r)))
+                    .find_map(|r| read_value(r, text(Some(r))?))
             }),
             five_status_caps: self
                 .five_status_caps

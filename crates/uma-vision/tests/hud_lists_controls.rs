@@ -136,6 +136,12 @@ fn reads_five_stats_turn_and_selected_training_at_three_resolutions() {
             [x, y, x + 80, y + 30]
         };
         let five_status = std::array::from_fn(|i| Some(region(slot(i, 200))));
+        // Draw the visible extent of the right-aligned digits under the OCR boxes.
+        for (i, start) in [32, 2, 12, 12, 12].into_iter().enumerate() {
+            let [left, top, right, bottom] = slot(i, 200);
+            let ink = if i == 1 { [222, 167, 33] } else { [155, 88, 35] };
+            canvas.draw([left + start, top + 5, right - 10, bottom - 5], ink);
+        }
         let mut boxes: Vec<_> = ["97", "1200", "999", "534", "120"]
             .iter()
             .enumerate()

@@ -446,7 +446,7 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 - `events` 保留最近 256 条日志，包括等待。`evicted_events` 统计上次清空后被新日志挤出的条数，`dropped_events` 沿用记录器启动以来未能入队的条数。
 - `career.first_hud` 是本次启动或清空后第一次读到的有效回合，`run_first_hud` 是当前这段跟踪的第一次。它们和 `tracking_from_turn1` 含义不同。第 62 回合接手也可能恢复从第 1 回合跟踪的存档。
 - `checkpoint_open.result` 为 `absent | malformed | invalid | read_error | loaded`。读到文件只表示等待核对。`checkpoint` 给出是否启用、待核对的回合与来源、最近保留的回合及删除是否仍待完成。
-- `last_write` 记录最新保存结果，`last_write_problem` 保留最近一次异常。结果为 `saved | invalid | write_error | retraction_error`。校验不通过时，`reason_code` 说明缺失或无效的内容，例如 `missing_stats` 表示五维全部未知，`discarded_turn` 是因此被丢弃的旧档回合。内存里的跟踪仍可能正常。
+- `last_write` 记录最新保存结果，`last_write_problem` 保留最近一次异常。结果为 `saved | skipped | invalid | write_error | retraction_error`。换回合时如果五维全部未知，结果是 `skipped`，`reason_code` 为 `missing_stats`，保留上一份可核对的存档。只有校验失败并丢弃旧档时才有 `discarded_turn`。
 - `first_check`、`last_check` 分别保留首次和最近一次读档核对。来源 `startup | start | preparation | suspended` 对应软件启动、开始时复核、进过准备页或挂起后恢复。结果 `restored` 表示采用存档，拒绝原因包括 `scenario_mismatch | instance_mismatch | deck_mismatch | trainee_mismatch | new_preparation | turn_earlier | invalid_turn | stats_mismatch`。保留当时存档和画面里的回合、属性、角色和协助卡编号。实例不同时只给实例序号及回合，不带出另一实例的编成。
 - `timeline` 保留最近 64 次状态变化，包括开始、暂停、继续、跟随开关、读档、回合跳跃、跟踪重置和重启。`recent_inputs` 单独保留最近 64 次发送给模拟器的操作尝试。结果 `sent | possible_contact | error` 只表示设备调用结果，不能证明游戏已经结算。
 - `current` 为导出时的跟踪状态，`last_pause.reading` 和 `last_restart.reading` 为自动暂停和尝试重启前保留的读数。每份读数含编成、羁绊、蓝因子、已结束大会的各项胜负、项目等级、友人进度、待核对行动、五项训练、缺项代码和最近的页面信息。未知读数为 null。训练及卡槽从 0 开始，NPC 依次为理事长、记者、未带协助卡的都留岐凉花。训练掩码从低位起按速、耐、力、根、智排列。

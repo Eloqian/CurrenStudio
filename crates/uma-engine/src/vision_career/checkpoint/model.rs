@@ -110,6 +110,9 @@ pub(super) struct VisionCareerCheckpoint {
     zhong_ma_blue: Option<[i32; 5]>,
     hud_stats: [Option<u16>; 5],
     uaf_history: VisionUafHistory,
+    /// The formation may be confirmed before the first overview after a gap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    levels_before_gap: Option<[Option<u8>; 15]>,
     /// The history before the action that no total of this turn has confirmed yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     before_action: Option<Box<VisionUafHistory>>,
@@ -211,6 +214,7 @@ impl VisionCareerCheckpoint {
             hud_stats,
             uaf_finish: race.pending_uaf_finish(game),
             uaf_history: v.uaf.history.checkpoint(v.last_turn),
+            levels_before_gap: v.uaf.levels_before_gap,
             before_action: v.uaf.before_restored_action.as_ref()
                 .map(|before| Box::new(before.checkpoint(v.last_turn.saturating_sub(1)))),
             action_evidence: v.uaf.before_restored_action.as_ref().map(|_| v.uaf.evidence),
@@ -258,6 +262,7 @@ impl VisionCareerCheckpoint {
             return Err("invalid_turn_history");
         }
         if !self.uaf_history.valid_checkpoint(self.last_turn)
+            || self.levels_before_gap.iter().flatten().flatten().any(|lv| !(1..=100).contains(lv))
             || self.before_action.as_ref().is_some_and(|before|
                 self.last_turn <= 1 || !before.valid_checkpoint(self.last_turn - 1))
             || self.action_evidence.is_some_and(|evidence| !evidence.valid())
@@ -299,12 +304,15 @@ impl VisionCareerCheckpoint {
         tracker.max_vital = self.max_vital;
         tracker.is_qie_zhe = self.is_qie_zhe;
         let exact = self.last_turn == turn;
+        tracker.uaf.levels_before_gap = self.levels_before_gap;
         if turn > self.last_turn + 1 {
             // Another career can have come this far by now. The formation page and the sport
             // levels tell.
             tracker.uaf.career_doubted = true;
             let known = self.before_action.as_deref().unwrap_or(&self.uaf_history);
-            tracker.uaf.levels_before_gap = (!known.level_drift_dirty).then_some(known.sport_levels);
+            if !known.level_drift_dirty {
+                tracker.uaf.levels_before_gap = Some(known.sport_levels);
+            }
         }
         tracker.uaf.history = self.uaf_history.clone();
         tracker.uaf.before_restored_action.clone_from(&self.before_action);
@@ -329,6 +337,10 @@ impl VisionCareerCheckpoint {
                     kind: PendingUafActionKind::ObservedRace,
                 });
             }
+            // A dated but unreadable frame can have opened a provisional turn.
+            // This restore advances the saved action, so the next observation
+            // must not advance it again from that earlier frame.
+            tracker.bundle.take_if(|b| b.turn != turn);
             crate::vision_career_uaf::advance_uaf_turn(tracker, self.last_turn, turn, controls);
         }
         tracker.alarm_run_verified = exact && self.alarm_run_verified;

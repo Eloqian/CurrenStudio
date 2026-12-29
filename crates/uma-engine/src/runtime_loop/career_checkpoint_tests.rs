@@ -326,6 +326,9 @@ fn corrupt_wrong_version_and_invalid_fields_are_set_aside_on_load() {
     let mut missing_stats = valid.clone();
     missing_stats.as_object_mut().unwrap().remove("hud_stats");
     let mut cases = vec!["{".to_owned(), "null".to_owned(), missing_stats.to_string()];
+    let mut invalid_sports = valid.clone();
+    invalid_sports["levels_before_gap"] = serde_json::to_value([101; 15]).unwrap();
+    cases.push(invalid_sports.to_string());
     for (path, n) in [
         ("/version", 2),
         ("/deck_slots/0/slot", 5),
