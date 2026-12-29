@@ -47,7 +47,7 @@ const HINTS: Record<string, Hint> = {
   training_level_gain: (s) => `${stats(s)}训练能升几级，点开它看一下`,
   training_partner_multiplier: (s) => `${stats(s)}训练的伙伴加成，点开它看一下`,
   support_bond: (s) => `${cards(s)}的羁绊，点开有它在的训练`,
-  npc_bonds: "理事长和记者的羁绊，点开有她们在的训练",
+  npc_bonds: (s) => `点开${stats(s)}训练，查看理事长或记者的羁绊。没带都留岐凉花的协助卡时，也要看她的羁绊`,
   aptitudes: "角色适性，打开能力详情看一下，用来算目标还剩几天能跑",
   conditions: "身上的状态，打开“能力详情”翻到底",
   blue_factors: "继承的蓝色因子。第二年 4 月起才打开跟随就看不到了，这一局给不了训练建议",
