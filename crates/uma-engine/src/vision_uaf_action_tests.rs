@@ -32,6 +32,14 @@ fn the_level_gains_tell_a_training_from_any_other_turn() {
 }
 
 #[test]
+fn ryoka_alone_can_show_four_levels_without_a_rest() {
+    let ryoka = ObservedPartner { npc_slot: Some(2), occupied: true, bond_pct: Some(0), ..Default::default() };
+    let page = [vec![], vec![card(30); 2], vec![card(30); 2], vec![ryoka], vec![]];
+    assert_eq!(read([3, 5, 5, 4, 3].map(Some), page.clone(), 10), (Some(false), 1 << 4));
+    assert_eq!(read([6, 8, 8, 7, 6].map(Some), page, 10), (Some(true), 0));
+}
+
+#[test]
 fn gains_that_fit_both_answers_stay_unknown() {
     let full = || std::array::from_fn(|_| vec![card(20); 3]);
     assert_eq!(read([8; 5].map(Some), full(), 10).0, None, "three cards of the scenario, or a rest before");

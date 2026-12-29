@@ -125,7 +125,7 @@ impl VisionUafHistory {
     pub(super) fn friend_state(
         &self,
         deck: &Deck,
-        observed_bonds: &[Option<u8>; 8],
+        observed_bonds: &crate::vision_career::PartnerBonds,
         cards: &mut [UafCardToken; 6],
         db: Option<&CardDatabase>,
     ) -> UafFriendState {

@@ -125,6 +125,14 @@ fn active(scene: SceneId) -> bool {
     )
 }
 
+/// Only an identified slot on the in-career formation page can contradict a
+/// saved card. The deck can still change on the setup pages.
+fn another_deck(controls: &ObservedControls, saved: impl Fn(usize) -> Option<u32>) -> bool {
+    controls.formation_summary && controls.deck_slots.iter().flatten().any(|live| {
+        saved(live.slot).zip(live.card_id).is_some_and(|(old, new)| old != new)
+    })
+}
+
 impl VisionCareerTracker {
     /// Desktop attaches while idle. Start is an input handoff, so revalidate
     /// the last observed checkpoint on the next HUD rather than carrying trust
@@ -171,6 +179,7 @@ impl VisionCareerTracker {
         let pending = store.pending_checkpoint.as_mut()?;
         if scenario != ScenarioKind::Uaf
             || (!pending.instance_id.is_empty() && pending.instance_id != instance)
+            || another_deck(controls, |slot| pending.card_id(slot))
             || controls
                 .observed_uma_id
                 .is_some_and(|id| pending.uma_id != Some(id))
@@ -254,10 +263,7 @@ impl RuntimeController {
         // A formation page that does not tell the trainee does not refute what an event has shown.
         let live = controls.observed_uma_id.or(v.uaf.other_trainee.filter(|_| controls.formation_summary));
         let trainee = v.uma_id.zip(live).is_some_and(|(saved, live)| saved != live);
-        let deck = controls.formation_summary && controls.deck_slots.iter().flatten().any(|live| {
-            v.deck_slots.get(live.slot).and_then(|s| s.as_ref()?.card_id).zip(live.card_id)
-                .is_some_and(|(saved, live)| saved != live)
-        });
+        let deck = another_deck(controls, |slot| v.deck_slots.get(slot)?.as_ref()?.card_id);
         let fell = controls.uaf.overview.as_ref().filter(|page| crate::vision_career_uaf::overview_complete(page))
             .and_then(|page| Some((v.uaf.levels_before_gap.take()?, page.sport_levels)))
             .is_some_and(|(before, now)| before.iter().zip(&now).any(|(before, now)| now < before));

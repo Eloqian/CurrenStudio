@@ -18,7 +18,11 @@ impl VisionCareerTracker {
     pub(crate) fn observe_deck(&mut self, scene: SceneId, controls: &ObservedControls) {
         self.doubt_career(controls);
         let Some(slots) = &controls.deck_slots else { return };
-        self.uaf.deck_seen |= slots.iter().all(|s| s.card_id.is_some() && s.limit_break.is_some());
+        if !self.uaf.deck_seen && slots.iter().all(|s| s.card_id.is_some() && s.limit_break.is_some()) {
+            // Even a confirmation of the same six IDs settles a conflicting portrait.
+            self.uaf.deck_seen = true;
+            self.uaf.deck_changed = true;
+        }
         let settles = controls.formation_summary && std::mem::take(&mut self.uaf.career_doubted);
         if settles {
             self.uaf.other_trainee = None;

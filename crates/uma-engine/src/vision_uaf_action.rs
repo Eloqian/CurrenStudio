@@ -60,7 +60,10 @@ fn most_after_training(partners: &[ObservedPartner], types: &[Option<u8>; 6]) ->
     let group = |p: &ObservedPartner| p.deck_slot.is_some_and(|slot| types[slot] == Some(6));
     let may_shine = cards().any(|p| p.is_rainbow != Some(false)
         && (group(p) || p.bond_pct.is_none_or(|b| b >= 80)));
-    Some(if may_shine { 2 * gain } else { gain } + n as u8)
+    // A recorded training with just the scenario's Ryoka showed +4. Allow the
+    // extra level in this upper bound without counting her as a support card.
+    let ryoka = partners.iter().any(|p| p.npc_slot == Some(2));
+    Some(if may_shine { 2 * gain } else { gain } + n as u8 + u8::from(ryoka))
 }
 
 impl VisionCareerTracker {

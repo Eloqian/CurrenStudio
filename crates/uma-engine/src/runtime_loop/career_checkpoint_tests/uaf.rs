@@ -129,7 +129,8 @@ fn migrate_and_restore(raw: &[u8], mode: &str, next_turn: bool) {
     });
     assert!(tracker.restore_checkpoint(id, ScenarioKind::Uaf, scene, &controls).is_some());
     assert!(serde_json::json!(tracker.uma_id) == saved["uma_id"]);
-    assert!(serde_json::json!(tracker.card_bonds) == saved["card_bonds"]);
+    assert_eq!(serde_json::json!(&tracker.card_bonds[..8]), saved["card_bonds"]);
+    assert_eq!(serde_json::json!(tracker.card_bonds[8]), saved["ryoka_npc_bond"]);
     assert!(serde_json::json!(tracker.zhong_ma_blue) == saved["zhong_ma_blue"]);
     for (slot, before) in tracker.deck_slots.iter().zip(saved["deck_slots"].as_array().unwrap()) {
         let card = slot.as_ref().expect("known deck");

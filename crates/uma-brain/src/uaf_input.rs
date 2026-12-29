@@ -311,7 +311,9 @@ impl UafTurnInput {
             (self.vital.is_none() || self.max_vital.is_none(), "vital"),
             (self.skill_pt.is_none(), "skill_pt"),
             // An unread bond has no marker of its own and would pass for none at all.
-            (self.npcs[..2].iter().any(|npc| npc.friendship.is_none()), "npc_bonds"),
+            (self.npcs[..2].iter().any(|npc| npc.friendship.is_none())
+                || (self.friend.kind == 0 && self.npcs[2].at_train.contains(&true)
+                    && self.npcs[2].friendship.is_none()), "npc_bonds"),
             (self.cards.iter().any(|card| card.friendship.is_none()), "support_bond"),
             (self.last_turn_not_train.is_none(), "previous_turn_action"),
             (self.comp_color_wins[..uma_core::uaf_completed_tournaments(self.turn)].contains(&None), "tournament_wins"),

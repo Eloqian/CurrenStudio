@@ -46,7 +46,7 @@ fn someone_on_two_trainings_sends_both_pages_back() {
         let mut tr = with_verified_deck();
         tr.uaf.history.tile_level_gains = [Some(3); 5];
         // Staff with an unread bond would send the page back for that alone.
-        tr.card_bonds = [first.bond_pct.or(Some(50)); 8];
+        tr.card_bonds = [first.bond_pct.or(Some(50)); 9];
         let b = tr.bundle.as_mut().unwrap();
         (b.swept_mask, b.max_vital) = (0b1_1111, Some(100));
         b.tiles = std::array::from_fn(|slot| page(slot, Vec::new()));
@@ -82,7 +82,7 @@ fn a_friend_never_gives_a_hint() {
 #[test]
 fn staff_nobody_has_seen_yet_count_from_nothing() {
     let mut tr = with_verified_deck();
-    tr.card_bonds = [None; 8];
+    tr.card_bonds = [None; 9];
     tr.bundle.as_mut().unwrap().max_vital = Some(100);
     let bonds = |tr: &VisionCareerTracker| [0, 1].map(|p| assembled(tr).0.npcs[p].friendship);
     assert_eq!(bonds(&tr), [Some(0); 2]);

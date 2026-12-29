@@ -9,7 +9,7 @@ fn deck(first: u32) -> Deck {
 
 fn state(h: &VisionUafHistory, deck: &Deck, bond: Option<u8>) -> UafFriendState {
     let db = crate::runtime_tests::packaged_cards();
-    let mut bonds = [None; 8];
+    let mut bonds = [None; 9];
     bonds[0] = bond;
     let mut cards = [UafCardToken::default(); 6];
     cards[0].friendship = bond.or_else(|| VisionUafHistory::starting_bond(deck, 0, Some(db)));
