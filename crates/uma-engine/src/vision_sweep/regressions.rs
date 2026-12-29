@@ -260,7 +260,7 @@ fn only_the_group_in_a_mixed_deck_needs_its_ring_even_with_an_unreadable_badge()
             partners: vec![uma_vision::ObservedPartner { occupied: true, card_type: badge, ..Default::default() }],
             ..Default::default()
         };
-        assert_eq!(refs.ring_unsettled(&b.tracker, &detail), expected == Some(0));
+        assert_eq!(refs.partners_unsettled(&b.tracker, &detail), expected == Some(0));
         refs.resolve_tile_partners(&b.tracker.deck_slots, &mut Default::default(), &mut detail);
         assert_eq!(detail.partners[0].deck_slot, expected);
     }
@@ -271,7 +271,7 @@ fn only_the_group_in_a_mixed_deck_needs_its_ring_even_with_an_unreadable_badge()
                 ..Default::default()
             };
             let detail = uma_vision::ObservedTileDetail { partners: vec![p], ..Default::default() };
-            assert_eq!(refs.ring_unsettled(&b.tracker, &detail), id == 30137, "{id} {badge:?}");
+            assert_eq!(refs.partners_unsettled(&b.tracker, &detail), id == 30137, "{id} {badge:?}");
         }
     }
 }
@@ -295,4 +295,33 @@ fn a_group_card_whose_ring_is_not_settled_keeps_the_training_open() {
         assert_eq!(look(30137, ring), (false, true, 0b10));
     }
     assert_eq!(look(30188, None), (false, true, 0b10), "no group in the deck");
+}
+
+/// An unreadable bond does not finish this training. The next picture
+/// of the same selection can supply it without another tap.
+#[test]
+fn the_visible_scenario_friend_needs_her_current_bond() {
+    let mut b = Board::new(ScenarioKind::Uaf);
+    let ids = [30173, 30010, 30178, 30179, 30183, 30187];
+    b.tracker.deck_slots = std::array::from_fn(|slot| Some(uma_vision::ObservedDeckSlot {
+        slot, card_id: Some(ids[slot]), limit_break: Some(4), live_vector: None,
+    }));
+    b.tracker.card_bonds[8] = Some(0);
+    let index: uma_vision::CardSignatureIndex =
+        serde_json::from_str(include_str!("../../../../resources/vision_refs/partner_portrait_signatures.json")).unwrap();
+    let refs = crate::PartnerReferences { cards: Some(crate::runtime_tests::packaged_cards()), portraits: Some(&index), deck_seen: true };
+    b.select(2, Some(10));
+    b.controls.selected_tile_detail.as_mut().unwrap().partners.push(uma_vision::ObservedPartner {
+        occupied: true, portrait_vector: Some(index.entry_vectors(104).next().unwrap().to_vec()), ..Default::default()
+    });
+    for ms in [1, 100, 200] {
+        let (action, recorded) = b.sweep.step(&b.game, SceneId::Training, ms, ms, &b.controls, &mut b.tracker, refs);
+        assert!(matches!(action, SweepAction::Wait(_)) && !recorded);
+        assert_eq!(b.bundle().swept_mask, 0);
+    }
+    b.controls.selected_tile_detail.as_mut().unwrap().partners[0].bond_pct = Some(8);
+    let (_, recorded) = b.sweep.step(&b.game, SceneId::Training, 300, 300, &b.controls, &mut b.tracker, refs);
+    assert!(recorded);
+    assert_eq!(b.bundle().swept_mask, 1 << 2);
+    assert_eq!(b.tracker.card_bonds[8], Some(8));
 }

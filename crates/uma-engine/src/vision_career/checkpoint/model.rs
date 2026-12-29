@@ -309,6 +309,8 @@ impl VisionCareerCheckpoint {
             // Another career can have come this far by now. The formation page and the sport
             // levels tell.
             tracker.uaf.career_doubted = true;
+            // A formation seen before this date must not suppress the new check.
+            tracker.uaf.deck_seen = false;
             let known = self.before_action.as_deref().unwrap_or(&self.uaf_history);
             if !known.level_drift_dirty {
                 tracker.uaf.levels_before_gap = Some(known.sport_levels);

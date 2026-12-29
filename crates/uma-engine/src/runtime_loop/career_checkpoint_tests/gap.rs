@@ -176,3 +176,29 @@ fn a_restart_between_race_days_keeps_only_the_confirmed_history() {
     assert_eq!(h.raced(58), None);
     assert_eq!(h.raced(59), None);
 }
+
+/// A current formation can be visible before the date that identifies a gap.
+/// A renewed request to check the deck must be actionable by automatic play.
+#[test]
+fn a_gap_after_the_formation_still_opens_the_menu_and_resumes_saving() {
+    let dir = Temp::new();
+    save(&dir, 31);
+    let e = dir.engine();
+    e.attach_device(Arc::new(resume::Accepting), &dir.0.join("ledger.jsonl")).unwrap();
+    let formation = ObservedControls { formation_summary: true, prep_confirm_aptitudes: None, ..prep() };
+    feed(&e, SceneId::SystemModal, None, formation.clone());
+    e.try_set_run_status(crate::SessionRunStatus::Running).unwrap();
+    let lobby = ObservedControls { career_menu_button: Some((80, 140)), ..hud(35) };
+    feed(&e, SceneId::CultivationLobby, None, lobby.clone());
+    assert_eq!(resume::tap_at(&e), Some((80, 140)));
+    let menu = ObservedControls { career_menu_formation: Some((24, 76)), ..Default::default() };
+    feed(&e, SceneId::SystemModal, None, menu);
+    assert_eq!(resume::tap_at(&e), Some((24, 76)));
+    feed(&e, SceneId::SystemModal, None, formation);
+    feed(&e, SceneId::CultivationLobby, None, lobby);
+    let rt = e.runtime.lock().unwrap();
+    let v = &rt.vision_tracker;
+    assert!(v.started_from_turn1 && v.uaf.deck_seen && !v.uaf.career_doubted);
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(dir.file()).unwrap()).unwrap();
+    assert_eq!(saved["last_turn"], 35);
+}

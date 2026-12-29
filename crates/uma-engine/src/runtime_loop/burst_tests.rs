@@ -338,3 +338,37 @@ fn the_wait_for_an_answer_starts_at_the_tap() {
     let tapped = svc.runtime.lock().unwrap().burst.sweep.as_ref().unwrap().tapped_ms;
     assert!(tapped >= at + READING_MS, "{tapped}");
 }
+
+/// A burst can finish reading a training before the hint has moved off the bar.
+/// Leave that slot available to the normal sweep.
+#[test]
+fn a_burst_cannot_close_a_training_over_an_unread_scenario_bond() {
+    let (svc, dev, _ledger) = session(2);
+    let index: uma_vision::CardSignatureIndex =
+        serde_json::from_str(include_str!("../../../../resources/vision_refs/partner_portrait_signatures.json")).unwrap();
+    let face = index.entry_vectors(104).next().unwrap().to_vec();
+    {
+        let mut rt = svc.runtime.lock().unwrap();
+        let ids = [30173, 30010, 30178, 30179, 30183, 30187];
+        rt.partner_index = Some(Arc::new(index));
+        rt.vision_tracker.deck_slots = std::array::from_fn(|slot| Some(uma_vision::ObservedDeckSlot {
+            slot, card_id: Some(ids[slot]), limit_break: Some(4), live_vector: None,
+        }));
+        rt.vision_tracker.uaf.deck_seen = true;
+    }
+    for bond_pct in [None, Some(8)] {
+        let portrait = face.clone();
+        svc.set_frame_observer(Some(Arc::new(move |_, _, _, _| ObservedControls {
+            selected_tile_detail: Some(ObservedTileDetail {
+                slot: 2, stat_gains: [Some(2); 5], skill_pt_gain: Some(5), fail_rate: Some(0),
+                partners: vec![uma_vision::ObservedPartner {
+                    occupied: true, portrait_vector: Some(portrait.clone()), bond_pct, ..Default::default()
+                }], ..Default::default()
+            }), ..Default::default()
+        })));
+        svc.runtime_bridge().record_shot(&picture(Some(2), true), &mapper(), Vec::new());
+        assert_eq!(swept(&svc), if bond_pct.is_none() { 0 } else { 1 << 2 });
+        assert_eq!(svc.runtime.lock().unwrap().vision_tracker.card_bonds[8], bond_pct);
+    }
+    assert_eq!(dev.inputs(), 0);
+}

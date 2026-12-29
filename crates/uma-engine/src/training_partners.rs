@@ -26,21 +26,22 @@ impl PartnerReferences<'_> {
         u8::try_from(self.cards?.card_type(i32::try_from(id).ok()?)?).ok()
     }
 
-    /// The portrait of a group card is there before its ring has faded in. Until then the page
-    /// does not tell what the training is worth.
-    pub(crate) fn ring_unsettled(&self, tracker: &crate::vision_career::VisionCareerTracker, tile: &ObservedTileDetail) -> bool {
-        let group = self.groups(&tracker.deck_slots);
-        if !group.contains(&Some(true)) {
-            return false;
-        }
+    /// During a training preview the group ring can still be fading in and the
+    /// next partner's hint can cover Ryoka's bond. Leave the preview open for
+    /// the next observation while the current page can still supply the value.
+    pub(crate) fn partners_unsettled(&self, tracker: &crate::vision_career::VisionCareerTracker, tile: &ObservedTileDetail) -> bool {
         let ctx = TileEvalCtx::new(*self, &tracker.deck_slots);
-        tile.partners.iter().filter(|p| p.occupied && p.ring.is_none()).any(|p| {
-            // The face can identify a group before its badge appears. With no
-            // clear face only a group symbol is evidence for a ring.
+        let group = ctx.types.contains(&Some(6));
+        tile.partners.iter().filter(|p| p.occupied).any(|p| {
+            let ring = group && p.ring.is_none();
+            let bond = ctx.has_ryoka_card == Some(false) && p.bond_pct.is_none();
+            if !ring && !bond {
+                return false;
+            }
             match ctx.by_portrait(&ctx.scores(p, &tracker.partner_vectors)) {
-                Some(PartnerId::Deck(s)) => group[s] == Some(true),
-                Some(PartnerId::Npc(_)) => false,
-                None => p.card_type == Some(6),
+                Some(PartnerId::Deck(s)) => ring && ctx.types[s] == Some(6),
+                Some(PartnerId::Npc(s)) => bond && s == 2 && ctx.restored_role_matches(p) == Some(true),
+                None => ring && p.card_type == Some(6),
             }
         })
     }

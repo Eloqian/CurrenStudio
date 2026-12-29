@@ -229,7 +229,7 @@ impl VisionTrainingSweeper {
         let Some(detail) = controls
             .selected_tile_detail
             .as_ref()
-            .filter(|d| d.slot == slot && tile_rewards(d).is_some() && !refs.ring_unsettled(tracker, d))
+            .filter(|d| d.slot == slot && tile_rewards(d).is_some() && !refs.partners_unsettled(tracker, d))
         else {
             return (SweepAction::Wait("await selected tile detail"), false);
         };
