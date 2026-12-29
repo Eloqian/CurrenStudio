@@ -280,3 +280,38 @@ fn the_overview_tells_as_well_who_came_along() {
     assert_eq!(went([54, 55, 55]), (Some(2), Some(1), Some(true)));
     assert_eq!(went([49, 50, 50]), (Some(1), Some(0), Some(true)));
 }
+
+/// The name of the one who came along was not read, and the turn after it was not seen either.
+#[test]
+fn an_unread_companion_before_a_gap_is_counted_from_her_own_turn() {
+    for (from, to) in [(36, 38), (60, 62), (20, 22)] {
+        for (level, used) in [(33, 4), (32, 3)] {
+            let mut tracker = VisionCareerTracker::default();
+            lobby(&mut tracker, from);
+            tracker.deck_slots = deck(30188);
+            let history = &mut tracker.uaf.history;
+            history.apply_sport_levels(from, [Some(32); 15], true);
+            history.confirm_levels(from, [Some(160); 3]);
+            (history.friend_stage, history.friend_outings_used) = (Some(2), Some(3));
+            note_uaf_dispatched(&mut tracker, from, &tap(FRIEND, PICK_GUEST), &[]);
+            tracker.on_uaf_handoff(false);
+            let total = Some(5 * u16::from(level));
+            let page = |uaf| ObservedControls {
+                hud_turn: Some(VisionTurnObservation { turn: Some(to), ..Default::default() }), uaf, ..Default::default()
+            };
+            let lobby = UafObservation {
+                lobby: Some(uma_vision::UafLobbyObservation { color_totals: [total; 3], ..Default::default() }), ..Default::default()
+            };
+            let overview = UafObservation {
+                overview: Some(uma_vision::UafSportOverviewObservation {
+                    visible: true, color_totals: [total; 3], sport_levels: [Some(level); 15], ..Default::default()
+                }),
+                ..Default::default()
+            };
+            for (scene, uaf) in [(SceneId::CultivationLobby, lobby), (SceneId::UafSportOverview, overview)] {
+                tracker.observe_frame("fixture", SourceEpoch(1), "outing", ScenarioKind::Uaf, scene, &page(uaf));
+            }
+            assert_eq!(tracker.uaf.history.friend_outings_used, Some(used), "{from} {to} {level}");
+        }
+    }
+}

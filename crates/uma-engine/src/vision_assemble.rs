@@ -31,7 +31,11 @@ impl VisionCareerTracker {
             self.bundle.as_ref()?, self.build_rule_turn(),
             &self.deck_slots, &self.card_bonds, self.zhong_ma_blue, card_db,
         );
-        input.friend.stage_known &= !self.friend_unproven();
+        if self.friend_finished() {
+            input.friend.outings_used = 5;
+        } else {
+            input.friend.stage_known &= !self.friend_unproven(input.turn);
+        }
         let mut needs = crate::vision_uaf_reading::ReadingNeeds::inspect(self, &input);
         input.missing_cards = needs.formation(self, card_db);
         crate::vision_career_uaf::apply_uaf_static_fields(

@@ -21,8 +21,7 @@ pub(crate) struct VisionUafState {
     /// The choice that was sent before the player could act as well. It counts for the next
     /// turn only while the totals agree.
     pub doubted_action: Option<PendingUafAction>,
-    /// The totals this turn has shown so far. An effect can hide a different one in every picture.
-    pub shown_totals: [Option<u16>; 3],
+    pub evidence: crate::vision_uaf_state::TurnEvidence,
     pub overview_peek_active: bool,
     /// Since when the overview has been on screen.
     pub overview_seen_ms: Option<u64>,
@@ -270,16 +269,19 @@ pub(crate) fn advance_uaf_turn(
     controls: &ObservedControls,
 ) {
     tracker.uaf.overview_peek_active = false;
-    if let Some(before) = tracker.uaf.before_restored_action.take().filter(|_| 1 < prev_turn && prev_turn < new_turn) {
+    let unproven = 1 < prev_turn && prev_turn < new_turn && tracker.friend_unproven(prev_turn);
+    if let Some(before) = tracker.uaf.before_restored_action.take().filter(|_| unproven) {
         tracker.uaf.history.take_back_friend(*before, prev_turn - 1);
     }
-    tracker.uaf.shown_totals = [None; 3];
+    tracker.uaf.evidence = Default::default();
     let doubted = tracker.uaf.doubted_action.take();
     if doubted.is_some_and(|sent| new_turn == prev_turn + 1 && tracker.uaf.history.pending_action.as_ref() == Some(&sent)) {
         tracker.uaf.before_restored_action =
             Some(Box::new(VisionUafHistory { pending_action: None, ..tracker.uaf.history.clone() }));
     }
-    tracker.suppose_who_came_along();
+    if new_turn == prev_turn + 1 {
+        tracker.suppose_who_came_along();
+    }
     let stats = controls.hud_turn.as_ref().map_or([None; 5], |h| h.five_status);
     let history = &mut tracker.uaf.history;
     // Entry alone is cancellable. Only an adjacent date with the illness

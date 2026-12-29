@@ -15,7 +15,7 @@ mod races;
 mod friend;
 #[path = "vision_uaf_gap.rs"]
 mod gap;
-pub(crate) use action::{PendingUafAction, PendingUafActionKind};
+pub(crate) use action::{PendingUafAction, PendingUafActionKind, TurnEvidence};
 pub(crate) use friend::{card_types, friend_on_tile, friend_slot, guests, places};
 pub use gap::{FriendLost, FriendLostCause};
 pub(crate) use races::{UafRaceResult, race_grade_code};

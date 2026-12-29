@@ -216,7 +216,8 @@ fn totals_read_from_several_pictures_of_a_turn_confirm_the_outing_together() {
     let (blue, red) = ([Some(319), None, Some(218)], [None, Some(288), Some(218)]);
     assert_eq!(after(&[blue, red]), (false, Some(4)));
     assert_eq!(after(&[red, red, blue]), (false, Some(4)));
-    assert_eq!(after(&[red, red]), (false, Some(4)), "a training raises one colour only");
+    // The third total could still deny it.
+    assert_eq!(after(&[red, red]), (true, Some(4)), "a training raises one colour only");
     let yellow = [None, None, Some(218)];
     assert_eq!(after(&[yellow, yellow]), (true, None), "one colour alone can be a training");
 }
@@ -288,12 +289,14 @@ fn an_outing_that_is_not_proved_waits_for_the_list() {
         page.uaf.training = Some(UafTrainingObservation { color_totals: [None, None, Some(218)], ..Default::default() });
         watch.show(SceneId::Training, &page);
         assert_eq!(watch.1.uaf.history.friend_outings_used, Some(4));
-        assert!(watch.1.friend_unproven());
+        assert!(watch.1.friend_unproven(51));
         let mut list = hud(51, 114);
         list.outing = uma_vision::ObservedOutingModal { friend_listed: Some(true), friend_done: Some(listed), ..Default::default() };
         watch.show(SceneId::Outing, &list);
         assert_eq!(watch.1.uaf.history.friend_outings_used, Some(listed));
-        assert!(!watch.1.friend_unproven() && watch.1.uaf.before_restored_action.is_none());
+        assert!(!watch.1.friend_unproven(51));
+        watch.show(SceneId::Training, &page);
+        assert_eq!(watch.1.uaf.history.friend_outings_used, Some(listed), "the list holds for the turn");
     }
 }
 
@@ -307,6 +310,90 @@ fn a_camp_day_leaves_nothing_open_about_her() {
         watch.0 = Played::default();
         watch.show(SceneId::EventChoice, &hud(turn + 1, 114));
         assert!(watch.1.uaf.before_restored_action.is_some(), "{turn}");
-        assert_eq!((watch.1.friend_unproven(), watch.1.uaf.history.friend_outings_used), (open, Some(3)), "{turn}");
+        assert_eq!((watch.1.friend_unproven(turn + 1), watch.1.uaf.history.friend_outings_used), (open, Some(3)), "{turn}");
+    }
+}
+
+/// The first picture of a turn can show a wrong digit. The totals that follow count.
+#[test]
+fn two_colours_prove_her_company_only_until_a_later_total_denies_it() {
+    let mut watch = before_the_fourth_outing();
+    watch.lobby(51, 114, [Some(319), Some(288), None]);
+    assert_eq!(watch.1.uaf.history.friend_outings_used, Some(4));
+    assert!(!watch.1.friend_unproven(51));
+    watch.lobby(51, 114, [319, 283, 213].map(Some));
+    assert_ne!(watch.1.uaf.history.friend_outings_used, Some(4));
+    assert_eq!(watch.1.uaf.history.last_turn_not_train, None);
+    // Without a denial the proof lasts over the turn.
+    let mut watch = before_the_fourth_outing();
+    watch.lobby(51, 114, [Some(319), Some(288), None]);
+    watch.show(SceneId::EventChoice, &hud(52, 136));
+    assert_eq!(watch.1.uaf.history.friend_outings_used, Some(4));
+}
+
+/// The list tells her outings and nothing about a rest that was sent.
+#[test]
+fn the_list_settles_her_outings_but_not_the_rest_of_the_turn() {
+    for (raised, rested) in [(0, Some(true)), (5, None)] {
+        let mut watch = three_outings_done_by(20);
+        let history = &mut watch.1.uaf.history;
+        history.pending_action = Some(PendingUafAction { turn1: 20, kind: Kind::Rest });
+        watch.1.on_uaf_handoff(false);
+        watch.0 = Played::default();
+        watch.lobby(21, 100, [None; 3]);
+        let mut list = hud(21, 100);
+        list.outing = uma_vision::ObservedOutingModal { friend_listed: Some(true), friend_done: Some(3), ..Default::default() };
+        watch.show(SceneId::Outing, &list);
+        assert!(!watch.1.friend_unproven(51));
+        watch.lobby(21, 100, [314 + raised, 283, 213].map(Some));
+        let history = &watch.1.uaf.history;
+        assert_eq!((history.friend_outings_used, history.last_turn_not_train), (Some(3), rested), "{raised}");
+        assert!(watch.1.uaf.before_restored_action.is_none());
+    }
+}
+
+/// Two trainings of one colour leave the same totals. The five numbers tell which one it was.
+#[test]
+fn a_training_beside_hers_is_not_a_meeting_with_her() {
+    let after = |speed: u16| {
+        let mut watch = Watch(Played::default(), VisionCareerTracker::default());
+        watch.lobby(1, 100, [Some(5); 3]);
+        watch.1.deck_slots = std::array::from_fn(|slot| Some(uma_vision::ObservedDeckSlot {
+            slot, card_id: Some(if slot == 0 { 30188 } else { 30110 }), limit_break: Some(4), live_vector: None,
+        }));
+        watch.trainings(1, 0);
+        for (slot, gains) in [(0, [20, 5, 0, 0, 0]), (1, [5, 20, 0, 0, 0])] {
+            let partners = if slot == 0 {
+                vec![uma_vision::ObservedPartner { occupied: true, deck_slot: Some(0), ..Default::default() }]
+            } else { vec![] };
+            watch.1.record_swept_tile(slot, ObservedTileDetail {
+                slot, stat_gains: gains.map(Some), skill_pt_gain: Some(3), fail_rate: Some(0), partners, ..Default::default()
+            }, None, Default::default());
+        }
+        let mut page = hud(1, 100);
+        page.selected_training = Some(0);
+        watch.show(SceneId::Training, &page);
+        let mut next = hud(2, 100 + speed);
+        next.hud_turn.as_mut().unwrap().five_status[1] = Some(125 - speed);
+        next.uaf.lobby = Some(UafLobbyObservation { color_totals: [Some(14), Some(5), Some(5)], ..Default::default() });
+        watch.show(SceneId::CultivationLobby, &next);
+        watch.1.uaf.history.friend_stage
+    };
+    assert_eq!(after(20), Some(1));
+    assert_eq!(after(5), Some(0));
+}
+
+/// The fifth outing was the last one, and the totals of the turn before were read in part only.
+#[test]
+fn a_button_without_a_badge_settles_the_last_outing_whatever_the_totals_say() {
+    for (stage, badge, known) in [(2, Some(false), true), (2, Some(true), false), (2, None, false), (1, Some(false), false)] {
+        let mut watch = before_the_fourth_outing();
+        let history = &mut watch.1.uaf.history;
+        (history.friend_stage, history.friend_outings_used, history.color_totals) = (Some(stage), Some(4), [Some(314), None, None]);
+        let mut page = hud(51, 114);
+        page.uaf.lobby = Some(UafLobbyObservation { color_totals: [319, 288, 218].map(Some), friend_badge: badge, ..Default::default() });
+        watch.show(SceneId::CultivationLobby, &page);
+        assert!(watch.1.friend_unproven(51));
+        assert_eq!(watch.1.friend_finished(), known, "{stage} {badge:?}");
     }
 }

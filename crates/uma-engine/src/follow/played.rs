@@ -125,7 +125,7 @@ impl Played {
         let fits = |kind: &&Kind| {
             hers != Some(!with_her(kind)) && !after(kind).iter().zip(shown).any(|(known, shown)| known.zip(shown).is_some_and(|(a, b)| a != b))
         };
-        let doubted = proven.is_none();
+        let doubted = proven.is_none() || shown.contains(&None);
         let chosen = proven.or_else(|| ways.first().filter(fits)).cloned();
         let history = &mut tracker.uaf.history;
         history.pending_action = None;
@@ -183,8 +183,12 @@ fn ways(tracker: &VisionCareerTracker, page: Page, trainings: Option<[Kind; 5]>,
             ways.extend(deck_unknown.then(|| outing(true)));
         }
         Page::Training(slot) => {
-            ways.extend(train(slot));
+            // The five numbers can name another one that was selected between two pictures.
+            let switched = paid(slot) == Some(false) && (0..5).any(|other| paid(other) == Some(true));
+            let selected = train(slot);
+            ways.extend(selected.clone().filter(|_| !switched));
             ways.extend(others(Some(slot)));
+            ways.extend(selected.filter(|_| switched).map(unsure_of_friend));
             ways.push(Kind::Rest);
             ways.extend(has_friend.then(|| outing(true)));
         }
