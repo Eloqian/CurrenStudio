@@ -4,6 +4,7 @@ import { Card, Notice, NumberField, SectionTitle, SettingRow, ToggleRow } from "
 import { FactorOrder } from "./FactorOrder";
 import { FactorScores } from "./FactorScores";
 import { FactorTrial } from "./FactorTrial";
+import { ShareSettings } from "./ShareSettings";
 
 export function FactorsSection() {
   const [factors, setFactors] = useSetting("factor_targets");
@@ -25,7 +26,7 @@ export function FactorsSection() {
       )}
 
       <Card className="p-5 flex flex-col gap-1">
-        <SectionTitle icon={Star} tone="gold" title="选因子" subtitle="给每个因子打分，留总分最高的那一组" />
+        <ShareSettings page="factors" icon={Star} tone="gold" title="选因子" subtitle="留总分最高的一组。拖动蓝、红因子可在同色里交换分数" />
         <FactorScores targets={factors} onChange={setFactors} />
         <FactorTrial targets={factors} />
       </Card>

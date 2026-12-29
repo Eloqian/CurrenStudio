@@ -118,11 +118,11 @@ export function ranksToText(prefs: SkillPrefs, skills: readonly CatalogShopSkill
 }
 
 /** The names of a line that is cut at each ，. A few skills have one in their name. */
-function namesIn(text: string, known: ReadonlyMap<string, unknown>): string[] {
+function namesIn(text: string, known: ReadonlyMap<string, unknown>, longest: number): string[] {
   const parts = text.split("，").map((part) => part.trim());
   const names: string[] = [];
   for (let i = 0; i < parts.length; ) {
-    let end = parts.length;
+    let end = Math.min(i + longest, parts.length);
     while (end > i + 1 && !known.has(parts.slice(i, end).join("，"))) end--;
     names.push(parts.slice(i, end).join("，"));
     i = end;
@@ -134,15 +134,16 @@ function namesIn(text: string, known: ReadonlyMap<string, unknown>): string[] {
 export function ranksFromText(text: string, skills: readonly CatalogShopSkill[]) {
   const byName = new Map<string, number[]>();
   for (const { id, name } of skills) byName.set(name, [...(byName.get(name) ?? []), id]);
+  const longest = Math.max(1, ...skills.map(({ name }) => name.split("，").length));
   const found: { rank: SkillRank; ids: number[]; placed: number[] }[] = [];
   const unknown: string[] = [];
   for (const line of text.split(/\r?\n/)) {
-    const [, label, names] = line.match(/^\s*([^：:]+)[：:](.*)$/) ?? [];
+    const [, label, names] = line.match(/^([^：:]+)[：:](.*)$/) ?? [];
     const rank = SKILL_RANKS.find((r) => r.label === label?.trim())?.value;
     if (!rank) continue;
     const ids: number[] = [];
     const placed: number[] = [];
-    const parts = names.split("＞").map((part) => namesIn(part, byName));
+    const parts = names.split("＞").map((part) => namesIn(part, byName, longest));
     parts.forEach((part, p) => part.forEach((name, n) => {
       if (!name) return;
       const known = byName.get(name);
@@ -150,7 +151,18 @@ export function ranksFromText(text: string, skills: readonly CatalogShopSkill[])
       ids.push(...known);
       if ((p > 0 && n === 0) || (p < parts.length - 1 && n === part.length - 1)) placed.push(...known);
     }));
-    found.push({ rank, ids, placed });
+    found.push({ rank, ids: [...new Set(ids)], placed: [...new Set(placed)] });
   }
   return { found, unknown };
+}
+
+/** Older copies are a list, not a whole page. Keep the ranks and settings they do not mention. */
+export function mergeRanks(prefs: SkillPrefs, rows: ReturnType<typeof ranksFromText>["found"]): SkillPrefs {
+  let next = prefs;
+  for (const { rank, ids, placed } of rows) {
+    if (!ids.length) continue;
+    next = { ...next, ...withRank(next, ids, rank) };
+    if (placed.length) next = { ...next, ...withOrder(next, ids.filter((id) => placed.includes(id) || next.skill_order?.includes(id))) };
+  }
+  return next;
 }

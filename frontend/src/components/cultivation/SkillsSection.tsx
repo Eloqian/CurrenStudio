@@ -7,6 +7,7 @@ import type { SkillTypes } from "../../types/studio";
 import { ChipGroup } from "../ui/ChipGroup";
 import { Card, ChoicePills, CollapsibleSection, Notice, SectionTitle, ToggleRow } from "../ui/Primitives";
 import { LeftoverColors } from "./LeftoverColors";
+import { ShareSettings } from "./ShareSettings";
 import { SkillList } from "./SkillList";
 import { SkillWhen } from "./SkillWhen";
 import { TrainedByGame } from "./TrainerCard";
@@ -61,7 +62,7 @@ export function SkillsSection() {
       )}
 
       <Card className="p-5 flex flex-col gap-1">
-        <SectionTitle icon={CalendarClock} title="养成途中" subtitle="只买单子里的，从高到低买" />
+        <ShareSettings page="skills" icon={CalendarClock} title="养成途中" subtitle="只买单子里的，从高到低买" />
         <TrainedByGame>途中不会买技能。</TrainedByGame>
         <Line title="什么时候买">
           <SkillWhen prefs={skills} onChange={setSkills} />

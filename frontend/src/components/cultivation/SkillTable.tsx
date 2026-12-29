@@ -8,7 +8,7 @@ import {
   SKILL_RANKS,
   ranksFromText,
   ranksToText,
-  withOrder,
+  mergeRanks,
   withRank,
   type SkillRank,
 } from "../../lib/skillRanks";
@@ -94,13 +94,7 @@ export function SkillTable({
       setNote("没认出技能，每行要写成“高：深呼吸，直线恢复”");
       return;
     }
-    let next = prefs;
-    for (const { rank, ids, placed } of found) {
-      next = { ...next, ...withRank(next, ids, rank) };
-      const order = next.skill_order;
-      if (placed.length) next = { ...next, ...withOrder(next, ids.filter((id) => placed.includes(id) || order?.includes(id))) };
-    }
-    onChange(next);
+    onChange(mergeRanks(prefs, found));
     setPasting(false);
     setNote(`已设置 ${count} 个${unknown.length ? `，没找到：${unknown.join("，")}` : ""}`);
   };
@@ -194,7 +188,7 @@ export function SkillTable({
       {!single && <div className="flex flex-wrap items-center gap-2 text-[12px]">
         <button type="button" onClick={copy} disabled={!ranks.size} className="cs-btn cs-btn-ghost py-1 px-2">
           <Copy className="w-3.5 h-3.5" />
-          复制我的设置
+          只复制技能名单
         </button>
         <button
           type="button"
@@ -203,7 +197,7 @@ export function SkillTable({
           className="cs-btn cs-btn-ghost py-1 px-2"
         >
           <ClipboardPaste className="w-3.5 h-3.5" />
-          粘贴别人的设置
+          粘贴技能名单
         </button>
         <span role="status" style={{ color: "var(--cs-ink-muted)" }}>
           {note}
@@ -213,7 +207,7 @@ export function SkillTable({
         <textarea
           autoFocus
           rows={3}
-          aria-label="粘贴别人的设置"
+          aria-label="粘贴技能名单"
           placeholder={"高：深呼吸，直线恢复\n不买：钢铁意志"}
           onPaste={(e) => {
             e.preventDefault();
