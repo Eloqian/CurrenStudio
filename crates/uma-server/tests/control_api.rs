@@ -127,6 +127,10 @@ async fn extended_control_routes_enforce_roles_and_update_engine_state() {
     let diag_json: Value =
         serde_json::from_slice(&diag_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert!(diag_json["engine_snapshot"].is_object());
+    assert!(diag_json["evicted_events"].is_number());
+    assert!(diag_json["career"]["current"].is_object());
+    assert!(diag_json["career"]["timeline"].is_array());
+    assert!(!diag_json.to_string().contains("ctrl-ext"));
 }
 
 #[tokio::test]

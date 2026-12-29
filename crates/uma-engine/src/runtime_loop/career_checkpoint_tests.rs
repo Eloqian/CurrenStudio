@@ -1,4 +1,5 @@
 //! End-to-end restart through the idle frame bridge, fresh committer and UAF observations.
+mod diagnostics;
 mod gap;
 mod reopen;
 mod restart;

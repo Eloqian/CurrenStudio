@@ -45,17 +45,23 @@ impl VisionCareerTracker {
         }
         self.prep_seen |= prep;
         if context_changed || turn_rewound {
+            self.trace.transition(if context_changed { "context_changed" } else { "turn_rewound" }, self.last_turn, hud_turn);
             self.discard_checkpoint();
         } else if prep {
             // One picture can be taken for a setup page. The next turn page tells whether the
             // career goes on.
-            self.set_record_aside();
+            if entering_prep {
+                self.trace_event("preparation");
+            }
+            self.set_record_aside("preparation");
         }
         if self.active_run.is_none() || entering_prep || turn_rewound || context_changed {
             let next_id = crate::committer::new_vision_run_id(epoch);
             let from_t1 = (self.prep_seen || self.active_run.is_none()) && hud_turn == Some(1);
+            self.trace.new_run();
             *self = Self {
                 checkpoint: self.checkpoint.take(),
+                trace: std::mem::take(&mut self.trace),
                 active_run: Some((epoch, scenario, next_id.clone())),
                 last_scene: scene,
                 last_turn: hud_turn.unwrap_or(0),

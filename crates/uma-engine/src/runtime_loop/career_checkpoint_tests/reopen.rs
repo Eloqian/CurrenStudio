@@ -54,6 +54,12 @@ fn a_game_that_closes_after_a_training_or_swap_is_reopened() {
         let (e, device) = running(&dir, Some((kind, key)));
         close_game(&e, 10);
         assert_eq!(device.launches.load(Ordering::Relaxed), usize::from(reopens), "{key}");
+        let restart = &e.export_diagnostics()["career"]["last_restart"];
+        assert_eq!(restart.is_object(), reopens);
+        if reopens {
+            assert_eq!(restart["reason_code"], "game_not_open");
+            assert_eq!(restart["device_ok"], true);
+        }
         assert_eq!(e.snapshot().run_status == SessionRunStatus::Running, reopens, "{key}");
         assert!(pending(&e), "{key}");
         // The reopened lobby tells whether the old tap counted.
@@ -69,6 +75,7 @@ fn a_failed_reopen_settles_nothing() {
     device.launch_fails.store(true, Ordering::Relaxed);
     close_game(&e, 10);
     look(&e, 11, Some(SceneId::CultivationLobby), hud(38));
+    assert_eq!(e.export_diagnostics()["career"]["last_restart"]["device_ok"], false);
     assert!(pending(&e));
     assert_eq!(e.snapshot().run_status, SessionRunStatus::Running);
 }

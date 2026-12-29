@@ -31,6 +31,7 @@ pub(in crate::runtime_loop) fn observe_and_propose_vision(
         crate::follow::end_turn(&mut rt, controls);
         rt.vision_tracker.observe_frame(&inst_id, epoch, &run_id, scenario, scene, controls);
         crate::follow::collect_training(&mut rt, scene, controls);
+        rt.vision_tracker.trace_observation(screen, controls);
         let b = rt.vision_tracker.bundle.as_ref();
         (
             run_id,

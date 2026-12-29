@@ -5,6 +5,7 @@ use std::sync::RwLock;
 impl RuntimeController {
     pub(crate) fn end_follow(&mut self, views: &RwLock<RuntimeViews>) {
         if self.follow.take().is_some() {
+            self.vision_tracker.trace_event("follow_off");
             self.vision_tracker.end_by_hand();
             let mut views = views.write().expect("runtime views poisoned");
             views.follow = None;
@@ -42,6 +43,7 @@ impl EngineService {
         }
         rt.invalidate_selections();
         if enabled {
+            rt.vision_tracker.trace_event("follow_on");
             *status = SessionRunStatus::Idle;
             rt.follow = Some(Default::default());
             // Another career may have been started while nobody was looking.

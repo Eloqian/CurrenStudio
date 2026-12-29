@@ -29,6 +29,7 @@ pub(super) struct FrameOutcome {
     pub(super) daily_active: bool,
     pub(super) relaunch_package: Option<&'static str>,
     pub(super) restart_emulator: bool,
+    pub(super) restart_reason: Option<&'static str>,
     pub(super) diag_note: Option<String>,
 }
 
@@ -45,6 +46,7 @@ impl FrameOutcome {
             daily_active: false,
             relaunch_package: None,
             restart_emulator: false,
+            restart_reason: None,
             diag_note: None,
         }
     }
@@ -62,6 +64,7 @@ impl FrameOutcome {
             daily_active: false,
             relaunch_package: None,
             restart_emulator: false,
+            restart_reason: None,
             diag_note: None,
         }
     }
@@ -108,6 +111,7 @@ impl RuntimeFrameBridge {
             daily_active,
             relaunch_package,
             restart_emulator,
+            restart_reason,
             diag_note,
         } = outcome;
         let DispatchFrame {
@@ -154,6 +158,11 @@ impl RuntimeFrameBridge {
                         .map(|roll| crate::parity_ops::format_factor_notice(roll, true))
                         .unwrap_or_else(|| ("已抽到目标因子".into(), "已达到设定的目标因子条件，脚本将停止。".into()));
                     rt.notices.send(crate::ExtendedAlertTopic::FactorTargetReached, g.identity.run_id.clone(), title, body, now_ms);
+                }
+                if matches!(next_st, SessionRunStatus::Paused { .. }) {
+                    rt.vision_tracker.trace_interruption(now_ms, screen_scene, "auto_pause", crate::capture_loop::reason_code(reason));
+                } else {
+                    rt.vision_tracker.trace_event(next_st.label());
                 }
                 rt.invalidate_selections();
                 rt.on_return_status(&next_st);
@@ -265,16 +274,18 @@ impl RuntimeFrameBridge {
                 let sent = dispatched.filter(|tx| !had_spend && matches!(&dec.intent,
                     ActionIntent::ConsumableTap { action_key, consumable, .. }
                     if tx.action_key == *action_key && tx.kind == *consumable)).cloned();
-                dispatch = Some(match (&exec_res, &sent) {
+                let contact = match (&exec_res, &sent) {
                     (Ok(_), _) => "sent",
                     (Err(_), Some(_)) => "possible_contact",
                     (Err(_), None) => "error",
-                });
+                };
+                dispatch = Some(contact);
                 drop(exec);
                 drop(authority);
 
                 // Only a new journal dispatch proves possible contact after a device error.
                 let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
+                rt.vision_tracker.trace_input(now_ms, game, exec_screen.scene, &dec.intent, contact);
                 if let Some(tx) = &sent {
                     rt.router.note_spend_dispatched(tx.kind, &tx.action_key);
                     if tx.kind == uma_core::ConsumableKind::UseAlarmClock {
@@ -444,10 +455,13 @@ impl RuntimeFrameBridge {
             let res = {
                 let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
                 let mut exec = self.executor.lock().expect("executor mutex poisoned");
+                let cause = restart_reason.unwrap_or_else(|| rt.recovery.stall_code());
                 exec.as_mut().filter(|ex| self.may_restart(ex)
                     && rt.recovery.take_relaunch_allowed(now_ms) == Ok(true)).map(|ex| {
+                    rt.vision_tracker.trace_interruption(now_ms, screen_scene, "relaunch_game", cause);
                     rt.reset_scene_history();
                     let res = ex.relaunch_app(pkg);
+                    rt.vision_tracker.trace_restart_result(res.is_ok());
                     rt.recovery.note_relaunched(res.is_ok());
                     if res.is_ok() {
                         ex.note_start();
@@ -468,7 +482,7 @@ impl RuntimeFrameBridge {
         }
 
         if running && restart_emulator {
-            dirty |= self.restart_emulator(now_ms, game, screen_scene);
+            dirty |= self.restart_emulator(now_ms, game, screen_scene, restart_reason.unwrap_or("game_unresponsive"));
         }
 
         if dirty {

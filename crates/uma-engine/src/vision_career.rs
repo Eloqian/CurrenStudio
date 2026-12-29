@@ -11,6 +11,7 @@ use crate::ObservedControls;
 use crate::vision_assemble::to_rule_training;
 
 mod alarm;
+mod diagnostics;
 mod lifecycle;
 pub(crate) mod checkpoint;
 
@@ -89,6 +90,7 @@ pub(crate) type PartnerBonds = [Option<u8>; 9];
 #[derive(Debug, Default)]
 pub(crate) struct VisionCareerTracker {
     checkpoint: Option<Box<checkpoint::Store>>,
+    trace: Box<diagnostics::Trace>,
     active_run: Option<(SourceEpoch, ScenarioKind, String)>,
     last_scene: SceneId,
     last_turn: u16,
@@ -153,7 +155,8 @@ fn is_prep(scene: SceneId) -> bool {
 impl VisionCareerTracker {
 
     pub fn reset_all(&mut self) {
-        *self = Self { checkpoint: self.checkpoint.take(), ..Self::default() };
+        self.trace.new_run();
+        *self = Self { checkpoint: self.checkpoint.take(), trace: std::mem::take(&mut self.trace), ..Self::default() };
     }
 
     pub fn note_alarm_declined(&mut self, turn: u16) { self.alarm_declined_turn = Some(turn); }
@@ -186,6 +189,9 @@ impl VisionCareerTracker {
     pub fn is_pending_rewind(&self) -> bool { self.rewind_streak.is_some() }
 
     pub(crate) fn note_run_completed(&mut self) {
+        if !self.run_completed {
+            self.trace_event("career_complete");
+        }
         self.run_completed = true;
         self.discard_checkpoint();
     }

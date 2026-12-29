@@ -62,6 +62,7 @@ impl CaptureWorkerContext {
             rt = self.runtime.lock().expect("runtime mutex poisoned");
         }
         let status = SessionRunStatus::paused("Trusted capture unavailable for 90 seconds");
+        rt.vision_tracker.trace_interruption(crate::runtime_loop::unix_now_ms(), SceneId::Unknown, "auto_pause", "capture_disconnected");
         rt.invalidate_selections();
         rt.on_untrusted_handoff(false);
         rt.on_return_status(&status);

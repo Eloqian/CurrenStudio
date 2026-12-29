@@ -122,6 +122,18 @@ impl RecoveryMonitor {
         self.stall.map_or_else(|| "stalled".into(), |(what, page)| format!("{what} on {page:?}"))
     }
 
+    pub(super) fn stall_code(&self) -> &'static str {
+        match self.stall.map(|(cause, _)| cause) {
+            Some(NOT_OPEN) => "game_not_open",
+            Some("download") => "download_stalled",
+            Some("no connection") => "no_connection",
+            Some("repeated tap") => "repeated_tap",
+            Some("still picture") => "still_picture",
+            Some("no progress") => "no_progress",
+            _ => "watchdog_stall",
+        }
+    }
+
     pub(crate) fn note_turn(&mut self, run_id: &str, turn: u16) {
         // The first run read after a start is not a new career.
         if self.last_run.as_deref() != Some(run_id) && self.last_run.replace(run_id.into()).is_some() {

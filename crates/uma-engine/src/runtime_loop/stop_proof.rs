@@ -75,6 +75,7 @@ pub(super) fn settle(rt: &mut RuntimeController, outcome: &mut FrameOutcome, res
         return;
     }
     // Every page stalls with the same words, so the page is part of the cause.
+    let restart_reason = Some(crate::capture_loop::reason_code(&reason));
     let cause = if reason == STALLED {
         let page = outcome.stall.as_ref().map(|s| s.scene).or(rt.recovery.previous_scene());
         format!("{reason} on {page:?}")
@@ -86,7 +87,7 @@ pub(super) fn settle(rt: &mut RuntimeController, outcome: &mut FrameOutcome, res
         return;
     }
     rt.router.retract_stop();
-    *outcome = FrameOutcome { daily_progress: outcome.daily_progress.take(), daily_active: outcome.daily_active, ..next };
+    *outcome = FrameOutcome { daily_progress: outcome.daily_progress.take(), daily_active: outcome.daily_active, restart_reason, ..next };
 }
 
 /// The same second look for a dialog that only a person can settle. Any other page in between

@@ -39,6 +39,7 @@ impl EngineService {
 impl RuntimeController {
     /// A new batch of careers, by a direct start or after the daily tasks.
     pub(crate) fn begin_batch(&mut self, cfg: &AppConfig, now_ms: u64) {
+        self.vision_tracker.trace_event("start");
         self.vision_tracker.revalidate_checkpoint_on_start();
         self.on_untrusted_handoff(true);
         self.apply_career_profile(cfg);
@@ -243,6 +244,7 @@ impl EngineService {
                             rt.skill_stop.answer();
                         }
                         rt.router.resume(now);
+                        rt.vision_tracker.trace_event("resume");
                         rt.on_untrusted_handoff(false);
                         rt.vision_sweeper.reset();
                         if let Some(daily) = &mut rt.daily { daily.resume(); }
@@ -264,6 +266,9 @@ impl EngineService {
                 rt.detach_terminal_daily(&next);
             }
             rt.end_follow(&self.runtime_views);
+            if next != SessionRunStatus::Running {
+                rt.vision_tracker.trace_event(next.label());
+            }
             rt.invalidate_selections();
             rt.on_return_status(&next);
             *status = next;

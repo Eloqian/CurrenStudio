@@ -210,7 +210,13 @@ impl EngineService {
     }
 
     pub fn export_diagnostics(&self) -> Value {
-        self.diagnostics.export_bundle_json(&self.snapshot())
+        let (snapshot, career) = {
+            let _step = self.frame_step.lock().expect("frame step poisoned");
+            let snapshot = self.snapshot_locked();
+            let rt = self.runtime.lock().expect("runtime mutex poisoned");
+            (snapshot, rt.vision_tracker.diagnostic_report())
+        };
+        self.diagnostics.export_with_career(&snapshot, career)
     }
 
     pub fn diagnostic_events(&self) -> (Vec<crate::DiagnosticEvent>, u64) {
@@ -221,6 +227,8 @@ impl EngineService {
     }
 
     pub fn clear_diagnostic_events(&self) {
+        let _step = self.frame_step.lock().expect("frame step poisoned");
+        self.runtime.lock().expect("runtime mutex poisoned").vision_tracker.clear_diagnostics();
         self.diagnostics.clear();
     }
 }

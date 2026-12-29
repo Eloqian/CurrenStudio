@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -27,6 +26,12 @@ pub struct DiagnosticEvent {
 
 const CAPACITY: usize = 256;
 
+#[derive(Default)]
+struct EventLog {
+    recent: VecDeque<DiagnosticEvent>,
+    evicted: u64,
+}
+
 enum RecorderMsg {
     Event(DiagnosticEvent),
     Flush(Sender<()>),
@@ -41,7 +46,7 @@ pub struct DiagnosticRecorder {
     pub(crate) uaf: std::sync::OnceLock<UafRecording>,
     tx: SyncSender<RecorderMsg>,
     worker: RwLock<Option<JoinHandle<()>>>,
-    events: Arc<Mutex<VecDeque<DiagnosticEvent>>>,
+    events: Arc<Mutex<EventLog>>,
     dropped_count: AtomicU64,
 }
 
@@ -54,7 +59,7 @@ impl Default for DiagnosticRecorder {
 impl DiagnosticRecorder {
     pub fn new() -> Self {
         let (tx, rx) = mpsc::sync_channel(CAPACITY);
-        let events = Arc::new(Mutex::new(VecDeque::with_capacity(CAPACITY)));
+        let events = Arc::new(Mutex::new(EventLog::default()));
         let ring = Arc::clone(&events);
         let worker = thread::Builder::new()
             .name("uma-diag-recorder".into())
@@ -63,10 +68,11 @@ impl DiagnosticRecorder {
                     match message {
                         RecorderMsg::Event(event) => {
                             let mut ring = ring.lock().expect("diagnostic ring poisoned");
-                            if ring.len() == CAPACITY {
-                                ring.pop_front();
+                            if ring.recent.len() == CAPACITY {
+                                ring.recent.pop_front();
+                                ring.evicted += 1;
                             }
-                            ring.push_back(event);
+                            ring.recent.push_back(event);
                         }
                         RecorderMsg::Flush(done) => {
                             let _ = done.send(());
@@ -103,6 +109,10 @@ impl DiagnosticRecorder {
 
     /// Includes previously accepted submissions, in receive order, also after shutdown.
     pub fn snapshot_events(&self) -> Vec<DiagnosticEvent> {
+        self.flushed().recent.iter().cloned().collect()
+    }
+
+    fn flushed(&self) -> std::sync::MutexGuard<'_, EventLog> {
         let worker = self.worker.read().expect("diagnostic worker poisoned");
         if worker.is_some() {
             let (done, flushed) = mpsc::channel();
@@ -111,42 +121,37 @@ impl DiagnosticRecorder {
                 .expect("recorder running");
             flushed.recv().expect("flush diagnostic queue");
         }
-        self.events
-            .lock()
-            .expect("diagnostic ring poisoned")
-            .iter()
-            .cloned()
-            .collect()
+        self.events.lock().expect("diagnostic ring poisoned")
     }
 
     pub fn clear(&self) {
-        let worker = self.worker.read().expect("diagnostic worker poisoned");
-        if worker.is_some() {
-            let (done, flushed) = mpsc::channel();
-            self.tx
-                .send(RecorderMsg::Flush(done))
-                .expect("recorder running");
-            flushed.recv().expect("flush diagnostic queue");
-        }
-        self.events
-            .lock()
-            .expect("diagnostic ring poisoned")
-            .clear();
+        *self.flushed() = EventLog::default();
     }
 
     pub fn export_bundle_json(&self, snapshot: &EnginePublicSnapshot) -> Value {
-        let events = self.snapshot_events();
-        let exported_at_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock before Unix epoch")
-            .as_millis() as u64;
+        self.export_with_career(snapshot, Value::Null)
+    }
+
+    pub(crate) fn export_with_career(&self, snapshot: &EnginePublicSnapshot, career: Value) -> Value {
+        let (events, evicted) = {
+            let log = self.flushed();
+            (log.recent.clone(), log.evicted)
+        };
         let mut bundle = json!({
             "program_version": env!("CARGO_PKG_VERSION"),
-            "exported_at_ms": exported_at_ms,
+            "exported_at_ms": crate::runtime_loop::unix_now_ms(),
             "dropped_events": self.dropped_count(),
+            "evicted_events": evicted,
             "engine_snapshot": snapshot,
             "events": events,
         });
+        // Follow-mode event titles and option labels are verbatim OCR.
+        if let Some(event) = bundle.pointer_mut("/engine_snapshot/follow/event") {
+            *event = Value::Null;
+        }
+        if !career.is_null() {
+            bundle["career"] = career;
+        }
         drop_folders(&mut bundle);
         bundle
     }
@@ -226,6 +231,23 @@ mod tests {
     }
 
     #[test]
+    fn public_export_omits_follow_ocr_without_changing_the_live_event() {
+        let mut snap = crate::EngineService::new(Default::default()).snapshot();
+        snap.follow = Some(crate::follow::FollowStatus {
+            event: Some(crate::follow::FollowEvent {
+                id: None,
+                name: "private_title".into(),
+                options: vec![crate::follow::FollowEventOption { label: "private_name".into(), answer: None }],
+            }),
+            ..Default::default()
+        });
+        let bundle = DiagnosticRecorder::new().export_bundle_json(&snap);
+        assert!(bundle["engine_snapshot"]["follow"]["event"].is_null());
+        assert!(!bundle.to_string().contains("private_"));
+        assert_eq!(snap.follow.unwrap().event.unwrap().name, "private_title");
+    }
+
+    #[test]
     fn full_queue_counts_every_rejected_event_while_consumer_is_stalled() {
         let recorder = DiagnosticRecorder::new();
         let held_ring = recorder.events.lock().unwrap();
@@ -257,5 +279,8 @@ mod tests {
         assert!((CAPACITY as u64..=CAPACITY as u64 + 1).contains(&accepted));
         recorder.shutdown();
         assert_eq!(recorder.snapshot_events().len(), CAPACITY);
+        let bundle = recorder.export_bundle_json(&crate::EngineService::new(Default::default()).snapshot());
+        assert_eq!(bundle["evicted_events"], accepted - CAPACITY as u64);
+        assert_eq!(bundle["dropped_events"], 1000 - accepted);
     }
 }

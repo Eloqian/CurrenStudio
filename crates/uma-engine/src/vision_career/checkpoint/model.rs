@@ -79,7 +79,7 @@ impl Grades {
     }
 }
 
-/// Other releases add and drop fields. `valid` rejects a file without the essentials.
+/// Other releases add and drop fields. Reject a file without the essentials.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct VisionCareerCheckpoint {
@@ -122,6 +122,35 @@ pub(super) struct VisionCareerCheckpoint {
 }
 
 impl VisionCareerCheckpoint {
+    pub(super) fn matches_instance(&self, instance: &str) -> bool {
+        self.instance_id.is_empty() || self.instance_id == instance
+    }
+
+    /// What was actually compared, before the first frame can replace the file.
+    pub(super) fn evidence(&self, instance: &str, controls: &ObservedControls) -> serde_json::Value {
+        let index = |name: &str| name.strip_prefix("mumu-")?.parse::<u32>().ok();
+        if !self.matches_instance(instance) {
+            // Do not include a different instance's characters or formation.
+            return serde_json::json!({
+                "saved_instance": index(&self.instance_id), "observed_instance": index(instance),
+                "saved_turn": self.last_turn, "turn": controls.hud_turn.as_ref().and_then(|h| h.turn),
+            });
+        }
+        serde_json::json!({
+            "saved_instance": index(&self.instance_id), "observed_instance": index(instance),
+            "saved_turn": self.last_turn, "saved_stats": self.hud_stats,
+            "saved_tracking_from_turn1": self.started_from_turn1,
+            "saved_blue_factors": self.zhong_ma_blue,
+            "saved_friend_stage": self.uaf_history.friend_stage,
+            "saved_outings_used": self.uaf_history.friend_outings_used,
+            "saved_trainee_id": self.uma_id, "observed_trainee_id": controls.observed_uma_id,
+            "saved_card_ids": self.deck_slots.map(|s| s.and_then(|s| s.card_id)),
+            "observed_card_ids": controls.deck_slots.as_ref().map(|d| d.each_ref().map(|s| s.card_id)),
+            "turn": controls.hud_turn.as_ref().and_then(|h| h.turn),
+            "observed_stats": controls.hud_turn.as_ref().map(|h| h.five_status),
+        })
+    }
+
     pub(super) fn card_id(&self, slot: usize) -> Option<u32> {
         self.deck_slots.get(slot)?.as_ref()?.card_id
     }
@@ -198,38 +227,44 @@ impl VisionCareerCheckpoint {
         }
     }
 
-    pub(super) fn valid(&self) -> bool {
-        self.version == VERSION
-            && self.scenario == ScenarioKind::Uaf
-            && (1..=ScenarioKind::Uaf.max_turn()).contains(&self.last_turn)
-            && self.hud_stats.iter().any(Option::is_some)
-            && self.uma_id.is_none_or(|id| id > 0)
-            && (self.uma_id.is_some() || self.complete_deck().is_some())
-            && self.deck_slots.iter().enumerate().all(|(i, slot)| {
-                slot.is_none_or(|s| {
-                    s.slot == i
-                        && s.limit_break.is_none_or(|lb| lb <= 4)
-                        && s.card_id.is_none_or(|id| (1..=999_999).contains(&id))
-                })
-            })
-            && self.card_bonds.iter().flatten().chain(&self.ryoka_npc_bond).all(|&b| b <= 100)
-            && self
-                .permanent_levels
-                .iter()
-                .flatten()
-                .all(|l| (1..=5).contains(l))
-            && self.max_vital.is_none_or(|v| (1..=150).contains(&v))
-            && self.alarm_race.is_none_or(|r| r.turn == self.last_turn)
-            && self.alarm_declined_turn.is_none_or(|t| t == self.last_turn)
-            && self.skill_visit_turn.is_none_or(|t| t <= self.last_turn)
-            && self.aptitudes.is_none_or(|g| g.valid(self.last_turn))
-            && self.uaf_finish.is_none_or(|result| {
-                result.turn == self.last_turn && (1..=18).contains(&result.rank)
-            })
-            && self.uaf_history.valid_checkpoint(self.last_turn)
-            && self.before_action.as_ref()
-                .is_none_or(|before| self.last_turn > 1 && before.valid_checkpoint(self.last_turn - 1))
-            && self.action_evidence.is_none_or(|evidence| evidence.valid())
+    /// Loading and writing use exactly the same checks and public failure codes.
+    pub(super) fn validate(&self) -> Result<(), &'static str> {
+        if self.version != VERSION { return Err("unsupported_version"); }
+        if self.scenario != ScenarioKind::Uaf { return Err("scenario_mismatch"); }
+        if !(1..=ScenarioKind::Uaf.max_turn()).contains(&self.last_turn) { return Err("invalid_turn"); }
+        if self.hud_stats.iter().all(Option::is_none) { return Err("missing_stats"); }
+        if self.uma_id.is_some_and(|id| id <= 0) { return Err("invalid_trainee"); }
+        if self.uma_id.is_none() && self.complete_deck().is_none() { return Err("missing_identity"); }
+        if self.deck_slots.iter().enumerate().any(|(i, slot)| slot.is_some_and(|s|
+            s.slot != i || s.limit_break.is_some_and(|lb| lb > 4)
+                || s.card_id.is_some_and(|id| !(1..=999_999).contains(&id))))
+        {
+            return Err("invalid_deck");
+        }
+        if self.card_bonds.iter().flatten().chain(&self.ryoka_npc_bond).any(|&b| b > 100) {
+            return Err("invalid_bond");
+        }
+        if self.permanent_levels.iter().flatten().any(|l| !(1..=5).contains(l))
+            || self.max_vital.is_some_and(|v| !(1..=150).contains(&v))
+            || self.aptitudes.is_some_and(|g| !g.valid(self.last_turn))
+        {
+            return Err("invalid_training_state");
+        }
+        if self.alarm_race.is_some_and(|r| r.turn != self.last_turn)
+            || self.alarm_declined_turn.is_some_and(|t| t != self.last_turn)
+            || self.skill_visit_turn.is_some_and(|t| t > self.last_turn)
+            || self.uaf_finish.is_some_and(|r| r.turn != self.last_turn || !(1..=18).contains(&r.rank))
+        {
+            return Err("invalid_turn_history");
+        }
+        if !self.uaf_history.valid_checkpoint(self.last_turn)
+            || self.before_action.as_ref().is_some_and(|before|
+                self.last_turn <= 1 || !before.valid_checkpoint(self.last_turn - 1))
+            || self.action_evidence.is_some_and(|evidence| !evidence.valid())
+        {
+            return Err("invalid_uaf_history");
+        }
+        Ok(())
     }
 
     /// Whether the live stats can follow from the saved ones. An event can take a little away.
