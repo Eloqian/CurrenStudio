@@ -114,15 +114,23 @@ impl Played {
             history.on_turn_advance(turn, turn + 1, stats);
             history.color_totals
         };
-        let proven = ways.iter().find(|kind| !shown.contains(&None) && after(kind) == shown);
+        // Levels that were not read leave the totals after an outing with her open, but not that she came.
+        let history = &tracker.uaf.history;
+        let hers = history.came_along(shown);
+        let alone = hers == Some(false) || history.friend_cannot_come(&tracker.deck_slots, turn);
+        let with_her = |kind: &Kind| matches!(kind, Kind::Outing { is_friend: Some(true) });
+        let proven = ways.iter().find(|kind| {
+            if with_her(kind) { hers == Some(true) } else { alone && !shown.contains(&None) && after(kind) == shown }
+        });
         let fits = |kind: &&Kind| {
-            !after(kind).iter().zip(shown).any(|(known, shown)| known.zip(shown).is_some_and(|(a, b)| a != b))
+            hers != Some(!with_her(kind)) && !after(kind).iter().zip(shown).any(|(known, shown)| known.zip(shown).is_some_and(|(a, b)| a != b))
         };
+        let doubted = proven.is_none();
         let chosen = proven.or_else(|| ways.first().filter(fits)).cloned();
         let history = &mut tracker.uaf.history;
         history.pending_action = None;
         if let Some(kind) = chosen {
-            if shown.contains(&None) {
+            if doubted {
                 self.doubted = Some(Box::new(history.clone()));
             }
             history.pending_action = Some(PendingUafAction { turn1: turn, kind });

@@ -323,6 +323,7 @@ impl VisionUafHistory {
         self.training_colors = [None; 5];
         self.tile_level_gains = [None; 5];
         let mut deterministic_step = false;
+        self.doubt.with_her = false;
         if let Some(p) = self.pending_action.take().filter(|p| p.turn1 == prev_turn1 && new_turn1 == prev_turn1 + 1) {
             if !matches!(p.kind, PendingUafActionKind::ObservedRace | PendingUafActionKind::RegisteredRace
                 | PendingUafActionKind::Outing { is_friend: None } | PendingUafActionKind::OutingWithSomeone) {
@@ -360,15 +361,13 @@ impl VisionUafHistory {
                     }
                 }
                 PendingUafActionKind::Outing { is_friend: Some(true) } => {
-                    self.friend_stage = Some(2);
+                    (self.friend_stage, self.doubt.with_her) = (Some(2), true);
+                    self.color_totals = std::array::from_fn(|c| self.total_after_outing(c));
                     for i in 0..15 {
                         if let Some(lv) = self.sport_levels[i] {
                             self.sport_levels[i] = Some(lv.saturating_add(1).min(100));
                             self.sport_level_last_turn[i] = Some(new_turn1);
                         }
-                    }
-                    for c in 0..3 {
-                        self.color_totals[c] = (!self.level_drift_dirty).then(|| self.exact_color_sum(c)).flatten();
                     }
                     if let Some(u) = self.friend_outings_used { self.friend_outings_used = Some(u.saturating_add(1).min(5)); }
                     self.last_turn_not_train = Some(true);

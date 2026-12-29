@@ -37,6 +37,8 @@ pub(crate) struct OutingGap {
 pub(crate) struct FriendDoubt {
     /// She has been met, whatever else is unsure.
     pub met: bool,
+    /// The turn before is taken for an outing with her.
+    pub with_her: bool,
     /// Her bond before turns that nobody saw. It stands in until she is seen again, but it does not
     /// show how far she is by now.
     pub bond: Option<u8>,
@@ -104,6 +106,36 @@ impl VisionUafHistory {
     pub(crate) fn take_back_friend(&mut self, mut before: Self, from: u16) {
         before.doubt_friend(from, from + 1, FriendLostCause::TurnsNotSeen);
         (self.friend_stage, self.friend_outings_used, self.doubt) = (before.friend_stage, before.friend_outings_used, before.doubt);
+    }
+
+    /// What a colour adds up to after an outing with her. Levels on record can be behind the total,
+    /// and then none of them may have reached its limit in the meantime.
+    pub(super) fn total_after_outing(&self, color: usize) -> Option<u16> {
+        let sum = self.exact_color_sum(color)?;
+        let total = self.color_totals[color].or((!self.level_drift_dirty).then_some(sum))?;
+        let behind = total.checked_sub(sum)?;
+        self.sport_levels[color * 5..][..5].iter().flatten().try_fold(total, |total, &level| match u16::from(level) {
+            100 => Some(total),
+            level => (level + behind < 100).then_some(total + 1),
+        })
+    }
+
+    /// Whether she came along on the turn that began with this history, from the totals of the next
+    /// one. Each sport below 100 then rises by one, and a training raises only one colour. None
+    /// while the totals fit both.
+    pub(crate) fn came_along(&self, shown: [Option<u16>; 3]) -> Option<bool> {
+        let mut rose = 0;
+        for (color, now) in shown.into_iter().enumerate() {
+            let Some(now) = now else { continue };
+            let Some(before) = self.color_totals[color] else { continue };
+            // So many sports were below 100, each at 1 to 99.
+            let below = now.checked_sub(before).filter(|n| *n <= 5 && (500 - 99 * n..=500 - n).contains(&before));
+            if below.is_none() || self.total_after_outing(color).is_some_and(|expected| expected != now) {
+                return Some(false);
+            }
+            rose += u8::from(now > before);
+        }
+        (rose >= 2).then_some(true)
     }
 
     /// Every level of this turn is certain. Whether they tell the count.

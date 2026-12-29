@@ -91,30 +91,56 @@ impl VisionCareerTracker {
             (.., Some(overview)) => overview.color_totals,
             _ => return false,
         };
+        let shown: [_; 3] = std::array::from_fn(|c| shown[c].or(self.uaf.shown_totals[c]));
+        self.uaf.shown_totals = shown;
         let (Some(b), Some(mut before)) = (&self.bundle, self.uaf.before_restored_action.take()) else {
             return false;
         };
         let turn = b.turn;
-        let differs = |history: &VisionUafHistory| history.color_totals.iter().zip(shown)
-            .any(|(known, shown)| known.zip(shown).is_some_and(|(known, shown)| known != shown));
-        if differs(&self.uaf.history) {
-            loop {
-                let other = before.pending_action.is_some();
-                self.uaf.history = (*before).clone();
-                before.pending_action = None;
-                crate::vision_career_uaf::advance_uaf_turn(self, turn - 1, turn, controls);
-                if !other || !differs(&self.uaf.history) {
-                    if other && shown.contains(&None) {
-                        self.uaf.before_restored_action = Some(before);
-                    }
-                    return true;
-                }
+        let hers = before.came_along(shown);
+        let differs = |history: &VisionUafHistory| hers == Some(!history.doubt.with_her)
+            || history.color_totals.iter().zip(shown).any(|(known, shown)| known.zip(shown).is_some_and(|(known, shown)| known != shown));
+        let mut changed = false;
+        while differs(&self.uaf.history) {
+            let other = before.pending_action.is_some();
+            self.uaf.history = (*before).clone();
+            before.pending_action = None;
+            crate::vision_career_uaf::advance_uaf_turn(self, turn - 1, turn, controls);
+            self.uaf.shown_totals = shown;
+            changed = true;
+            if !other {
+                return true;
             }
         }
-        if shown.contains(&None) {
+        // Totals that nothing can be compared with confirm nothing.
+        let with_her = self.uaf.history.doubt.with_her;
+        let alone = hers == Some(false) || before.friend_cannot_come(&self.deck_slots, turn - 1);
+        if if with_her { hers != Some(true) } else { !alone || shown.contains(&None) } {
             self.uaf.before_restored_action = Some(before);
         }
-        false
+        changed
+    }
+
+    /// Whether she came along on the turn before is not proved, so her outings may be one off.
+    pub(crate) fn friend_unproven(&self) -> bool {
+        self.bundle.as_ref().zip(self.uaf.before_restored_action.as_ref()).is_some_and(|(b, before)| {
+            before.came_along(self.uaf.shown_totals).is_none()
+                && (self.uaf.history.doubt.with_her || !before.friend_cannot_come(&self.deck_slots, b.turn - 1))
+        })
+    }
+
+    /// The outing list has told her outings, so nothing about them is open any more. An action
+    /// they contradict was not made.
+    pub(crate) fn settle_friend(&mut self, done: u8, controls: &ObservedControls) {
+        if let (Some(b), Some(before)) = (&self.bundle, self.uaf.before_restored_action.take())
+            && self.uaf.history.friend_outings_used.is_some_and(|used| used != done)
+        {
+            let turn = b.turn;
+            self.uaf.history = VisionUafHistory { pending_action: None, ..*before };
+            crate::vision_career_uaf::advance_uaf_turn(self, turn - 1, turn, controls);
+        }
+        let history = &mut self.uaf.history;
+        (history.friend_outings_used, history.friend_stage, history.doubt.gap) = (Some(done), Some(2), None);
     }
 }
 

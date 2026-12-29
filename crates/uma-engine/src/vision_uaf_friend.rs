@@ -74,6 +74,11 @@ impl VisionUafHistory {
         self.friend_stage == Some(0) || self.friend_outings_used == Some(5) || self.friend_unlisted || without_her(deck)
     }
 
+    /// The same for the turn `turn1` that began with this history. A camp has no outings at all.
+    pub(crate) fn friend_cannot_come(&self, deck: &Deck, turn1: u16) -> bool {
+        uma_core::uaf_is_summer_camp(turn1) || self.friend_stays_home(deck)
+    }
+
     /// The badge names no card. While she was met but not seen on the list, another friend
     /// or group card of this deck could own it.
     pub(crate) fn badge_unowned(&self, deck: &Deck, db: Option<&CardDatabase>) -> bool {

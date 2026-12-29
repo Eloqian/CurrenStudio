@@ -177,3 +177,50 @@ fn a_file_with_an_impossible_gap_is_refused() {
         assert!(!h.valid_checkpoint(22), "{:?}", h.doubt.gap);
     }
 }
+
+#[test]
+fn only_totals_that_no_training_can_leave_prove_her_company() {
+    for (before, now, want) in [
+        ([314, 283, 213], [319, 288, 218], Some(true)),
+        ([314, 283, 213], [314, 283, 213], Some(false)),
+        ([314, 283, 213], [320, 283, 213], Some(false)),
+        ([314, 283, 213], [314, 288, 213], Some(false)),
+        // At the limit nothing rises, and one colour alone can be a training.
+        ([500, 500, 500], [500, 500, 500], None),
+        ([499, 500, 500], [500, 500, 500], None),
+        ([499, 498, 500], [500, 500, 500], Some(true)),
+        // One sport that rises alone means four at 100.
+        ([5, 5, 5], [6, 6, 6], Some(false)),
+        ([401, 401, 401], [402, 402, 402], Some(true)),
+        ([400, 401, 401], [401, 402, 402], Some(false)),
+        ([5, 5, 5], [10, 10, 10], Some(true)),
+    ] {
+        let mut h = met(2, 1, 40);
+        (h.sport_levels, h.color_totals) = ([None; 15], before.map(Some));
+        assert_eq!(h.came_along(now.map(Some)), want, "{before:?} {now:?}");
+    }
+    let mut h = met(2, 1, 40);
+    assert_eq!(h.came_along([None; 3]), None);
+    assert_eq!(h.came_along([Some(205), None, None]), None);
+    h.color_totals = [None; 3];
+    assert_eq!(h.came_along([205; 3].map(Some)), None, "nothing to compare with");
+}
+
+#[test]
+fn the_total_after_an_outing_is_known_unless_a_level_may_have_reached_its_limit() {
+    for (levels, total, dirty, want) in [
+        ([40, 40, 40, 40, 40], Some(200), false, Some(205)),
+        ([100, 99, 40, 40, 40], Some(319), false, Some(323)),
+        ([40, 40, 40, 40, 40], Some(209), true, Some(214)),
+        ([100, 40, 40, 40, 40], Some(269), true, Some(273)),
+        ([92, 40, 40, 40, 40], Some(260), true, None),
+        ([40, 40, 40, 40, 40], Some(199), true, None),
+        ([40, 40, 40, 40, 40], None, true, None),
+        ([40, 40, 40, 40, 40], None, false, Some(205)),
+    ] {
+        let mut h = met(2, 1, 40);
+        for (sport, level) in levels.into_iter().enumerate() { h.sport_levels[sport] = Some(level); }
+        (h.color_totals[0], h.level_drift_dirty) = (total, dirty);
+        assert_eq!(h.total_after_outing(0), want, "{levels:?} {total:?} {dirty}");
+    }
+}

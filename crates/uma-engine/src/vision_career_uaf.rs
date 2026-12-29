@@ -21,6 +21,8 @@ pub(crate) struct VisionUafState {
     /// The choice that was sent before the player could act as well. It counts for the next
     /// turn only while the totals agree.
     pub doubted_action: Option<PendingUafAction>,
+    /// The totals this turn has shown so far. An effect can hide a different one in every picture.
+    pub shown_totals: [Option<u16>; 3],
     pub overview_peek_active: bool,
     /// Since when the overview has been on screen.
     pub overview_seen_ms: Option<u64>,
@@ -271,6 +273,7 @@ pub(crate) fn advance_uaf_turn(
     if let Some(before) = tracker.uaf.before_restored_action.take().filter(|_| 1 < prev_turn && prev_turn < new_turn) {
         tracker.uaf.history.take_back_friend(*before, prev_turn - 1);
     }
+    tracker.uaf.shown_totals = [None; 3];
     let doubted = tracker.uaf.doubted_action.take();
     if doubted.is_some_and(|sent| new_turn == prev_turn + 1 && tracker.uaf.history.pending_action.as_ref() == Some(&sent)) {
         tracker.uaf.before_restored_action =

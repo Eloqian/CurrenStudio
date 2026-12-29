@@ -175,3 +175,138 @@ fn what_the_program_sent_before_the_player_took_over_is_the_first_answer() {
     // Nothing explains these totals, so the turn stays unknown.
     assert_eq!(sent(Kind::Rest, false, [Some(5), Some(11), Some(5)]), (None, None));
 }
+
+/// Turn 50 of a career recorded on 29 December. The blue levels on record were nine behind the
+/// printed total, and the list had just shown three outings.
+fn before_the_fourth_outing() -> Watch {
+    three_outings_done_by(50)
+}
+
+fn three_outings_done_by(turn: u16) -> Watch {
+    let mut watch = Watch(Played::default(), VisionCareerTracker::default());
+    watch.lobby(turn, 100, [314, 283, 213].map(Some));
+    watch.1.deck_slots = std::array::from_fn(|slot| Some(uma_vision::ObservedDeckSlot {
+        slot, card_id: Some(if slot == 0 { 30188 } else { 30110 }), limit_break: Some(4), live_vector: None,
+    }));
+    let history = &mut watch.1.uaf.history;
+    history.sport_levels = [56, 58, 80, 32, 79, 47, 69, 65, 49, 53, 35, 58, 43, 36, 41].map(Some);
+    history.sport_level_last_turn = [Some(turn); 15];
+    (history.levels_proved, history.level_drift_dirty) = (false, true);
+    let mut list = hud(turn, 100);
+    list.outing = uma_vision::ObservedOutingModal { friend_listed: Some(true), friend_done: Some(3), ..Default::default() };
+    watch.show(SceneId::Outing, &list);
+    watch
+}
+
+/// Every picture of the training page hid one total under an effect, but not the same one.
+#[test]
+fn totals_read_from_several_pictures_of_a_turn_confirm_the_outing_together() {
+    let after = |pictures: &[[Option<u16>; 3]]| {
+        let mut watch = before_the_fourth_outing();
+        for &color_totals in pictures {
+            let mut page = hud(51, 114);
+            page.selected_training = Some(4);
+            page.uaf.training = Some(UafTrainingObservation { color_totals, ..Default::default() });
+            watch.show(SceneId::Training, &page);
+        }
+        let open = watch.1.uaf.before_restored_action.is_some();
+        watch.show(SceneId::EventChoice, &hud(52, 136));
+        (open, watch.1.uaf.history.friend_outings_used)
+    };
+    let (blue, red) = ([Some(319), None, Some(218)], [None, Some(288), Some(218)]);
+    assert_eq!(after(&[blue, red]), (false, Some(4)));
+    assert_eq!(after(&[red, red, blue]), (false, Some(4)));
+    assert_eq!(after(&[red, red]), (false, Some(4)), "a training raises one colour only");
+    let yellow = [None, None, Some(218)];
+    assert_eq!(after(&[yellow, yellow]), (true, None), "one colour alone can be a training");
+}
+
+/// She stood on the list, but the trainee went out alone.
+#[test]
+fn levels_that_are_behind_do_not_make_an_outing_hers() {
+    for (totals, used) in [([319, 288, 218], 4), ([314, 283, 213], 3)] {
+        let mut watch = before_the_fourth_outing();
+        watch.lobby(51, 114, totals.map(Some));
+        assert_eq!(watch.1.uaf.history.friend_outings_used, Some(used), "{totals:?}");
+    }
+    let mut watch = before_the_fourth_outing();
+    watch.lobby(51, 114, [Some(314), None, Some(213)]);
+    watch.lobby(51, 114, [None, Some(283), Some(213)]);
+    assert_eq!(watch.1.uaf.history.friend_outings_used, None, "not hers, and too little was read to say more");
+}
+
+/// The totals alone tell whether she came along, also when the levels were never read.
+#[test]
+fn an_outing_is_hers_only_when_the_totals_rose() {
+    let after = |levels: [Option<u8>; 15], before: u16, first: Option<[Option<u16>; 3]>, now: [u16; 3]| {
+        let mut watch = before_the_fourth_outing();
+        let history = &mut watch.1.uaf.history;
+        (history.sport_levels, history.color_totals) = (levels, [Some(before); 3]);
+        // A page with a date only comes first.
+        match first {
+            None => {}
+            Some([None, None, None]) => watch.show(SceneId::EventChoice, &hud(51, 114)),
+            Some(totals) => watch.lobby(51, 114, totals),
+        }
+        watch.lobby(51, 114, now.map(Some));
+        watch.show(SceneId::EventChoice, &hud(52, 136));
+        watch.1.uaf.history.friend_outings_used
+    };
+    for (levels, before) in [([None; 15], 314), ([Some(99); 15], 496)] {
+        for first in [None, Some([None; 3]), Some([Some(before), None, None])] {
+            assert_ne!(after(levels, before, first, [before; 3]), Some(4), "{before} {first:?}");
+        }
+        for first in [None, Some([None; 3]), Some([Some(before + 3), None, None])] {
+            assert_eq!(after(levels, before, first, [before + 3; 3]), Some(4), "{before} {first:?}");
+        }
+        assert_ne!(after(levels, before, Some([None; 3]), [before + 4, before, before]), Some(4), "a training");
+    }
+}
+
+/// With every colour at its limit the totals are the same whoever came along.
+#[test]
+fn at_the_limit_an_open_list_proves_neither_of_the_two() {
+    for (used, kept) in [(3, None), (5, Some(5))] {
+        let mut watch = before_the_fourth_outing();
+        let history = &mut watch.1.uaf.history;
+        (history.sport_levels, history.color_totals) = ([Some(100); 15], [Some(500); 3]);
+        history.friend_outings_used = Some(used);
+        watch.lobby(51, 114, [Some(500); 3]);
+        watch.show(SceneId::EventChoice, &hud(52, 136));
+        assert_eq!(watch.1.uaf.history.friend_outings_used, kept);
+    }
+}
+
+/// One total that fits is no proof, so the count is not given to the network. The list settles it
+/// for good, also when it takes the outing back.
+#[test]
+fn an_outing_that_is_not_proved_waits_for_the_list() {
+    for listed in [4, 3] {
+        let mut watch = before_the_fourth_outing();
+        let mut page = hud(51, 114);
+        page.selected_training = Some(4);
+        page.uaf.training = Some(UafTrainingObservation { color_totals: [None, None, Some(218)], ..Default::default() });
+        watch.show(SceneId::Training, &page);
+        assert_eq!(watch.1.uaf.history.friend_outings_used, Some(4));
+        assert!(watch.1.friend_unproven());
+        let mut list = hud(51, 114);
+        list.outing = uma_vision::ObservedOutingModal { friend_listed: Some(true), friend_done: Some(listed), ..Default::default() };
+        watch.show(SceneId::Outing, &list);
+        assert_eq!(watch.1.uaf.history.friend_outings_used, Some(listed));
+        assert!(!watch.1.friend_unproven() && watch.1.uaf.before_restored_action.is_none());
+    }
+}
+
+/// A rest was sent before a pause, and the next page shows a date only.
+#[test]
+fn a_camp_day_leaves_nothing_open_about_her() {
+    for (turn, open) in [(35, true), (36, true), (37, false), (40, false), (41, true), (64, false)] {
+        let mut watch = three_outings_done_by(turn);
+        watch.1.uaf.history.pending_action = Some(PendingUafAction { turn1: turn, kind: Kind::Rest });
+        watch.1.on_uaf_handoff(false);
+        watch.0 = Played::default();
+        watch.show(SceneId::EventChoice, &hud(turn + 1, 114));
+        assert!(watch.1.uaf.before_restored_action.is_some(), "{turn}");
+        assert_eq!((watch.1.friend_unproven(), watch.1.uaf.history.friend_outings_used), (open, Some(3)), "{turn}");
+    }
+}

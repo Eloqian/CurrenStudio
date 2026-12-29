@@ -24,10 +24,10 @@ impl VisionCareerTracker {
         if scene != SceneId::Outing || crate::vision_uaf_state::friend_slot(&self.deck_slots).is_none() {
             return;
         }
-        let history = &mut self.uaf.history;
         if let Some(done) = controls.outing.friend_done {
-            (history.friend_outings_used, history.friend_stage) = (Some(done), Some(2));
+            self.settle_friend(done, controls);
         }
+        let history = &mut self.uaf.history;
         if let Some(listed) = controls.outing.friend_listed {
             history.friend_unlisted = !listed;
         }
@@ -50,7 +50,7 @@ impl VisionCareerTracker {
             SceneId::CultivationLobby => {
                 let badge = controls.uaf.lobby.as_ref()?.friend_badge == Some(true);
                 let tried = self.uaf.outing.turn == turn && self.uaf.outing.tries >= 2;
-                let known = history.friend_outings_used.is_some() && !history.badge_unowned(&self.deck_slots, db);
+                let known = history.friend_outings_used.is_some() && !self.friend_unproven() && !history.badge_unowned(&self.deck_slots, db);
                 if !badge || tried || known
                     || crate::vision_uaf_state::friend_slot(&self.deck_slots).is_none()
                 {
