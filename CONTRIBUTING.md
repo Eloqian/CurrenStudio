@@ -24,14 +24,14 @@
 
 ## 从源码构建
 
-需要 Rust（版本由 `rust-toolchain.toml` 指定）、Node.js 22、Python 3.10 以上和 Visual Studio 的 C++ 生成工具。在仓库文件夹里运行：
+需要 Rust（版本由 `rust-toolchain.toml` 指定）、Node.js 22.6 以上、Python 3.10 以上和 Visual Studio 的 C++ 生成工具。在仓库文件夹里运行：
 
 ```powershell
 # 开发运行
 python tools/package_release.py --fetch data
 $env:CURREN_DATA_DIR = "$PWD\data"
 $env:CURREN_INSTALL_ROOT = "$PWD"
-cd frontend; npm ci; npm run build; cd ..
+cd frontend; npm ci; npm test; npm run build; cd ..
 cargo run --release -p uma-desktop
 
 # 打安装包和源码包（结果在 target/package）

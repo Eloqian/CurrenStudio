@@ -2,8 +2,10 @@ import type { ReactNode } from "react";
 import { DEFAULT_STAR_PERCENT } from "../../lib/defaults";
 import { blueScores, redScore } from "../../lib/factorScore";
 import { APTITUDE_LABELS, STATS } from "../../lib/labels";
+import { arrowOf, useChipDrag } from "../../lib/useChipDrag";
 import type { AppConfig, AptitudeTag, FiveStats, StarPercent } from "../../types/studio";
 import { NumberField } from "../ui/Primitives";
+import { DraggedChip } from "../ui/DragParts";
 import { FactorWhites } from "./FactorWhites";
 import { ScoreTile } from "./ScoreTile";
 
@@ -52,6 +54,51 @@ export function StarShare({ color, targets, onChange }: {
 
 const NAMES: Record<keyof StarPercent, string> = { blue: "蓝色", red: "红色", white: "白色和绿色" };
 
+/** Blue and red have fixed positions. Dragging trades the two values within a color. */
+function ScoreGrid({ labels, scores, save }: {
+  labels: string[];
+  scores: readonly number[];
+  save: (values: number[]) => void;
+}) {
+  const swap = (from: number, to: number) => {
+    if (to < 0 || to >= scores.length || scores[from] === scores[to]) return;
+    const next = scores.slice();
+    [next[from], next[to]] = [next[to], next[from]];
+    save(next);
+  };
+  const { box, drag, handlers } = useChipDrag<"scores", number>((i, { at }) => swap(i, at), "swap");
+  const top = Math.max(...scores);
+  return (
+    <div ref={box} data-row="scores" className={TILES}>
+      {labels.map((name, i) => (
+        <ScoreTile
+          key={name}
+          name={name}
+          value={scores[i]}
+          top={top}
+          held={drag?.id === i}
+          over={drag?.over?.at === i && drag.id !== i}
+          move={{
+            ...handlers(i),
+            onKeyDown: (event) => {
+              const arrow = arrowOf(event);
+              if (!arrow || !box.current) return;
+              event.preventDefault();
+              const grid = box.current;
+              const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+              const to = i + arrow.along + columns * arrow.across;
+              swap(i, to);
+              grid.querySelectorAll("button")[to]?.focus();
+            },
+          }}
+          onCommit={(value) => save(scores.map((prev, j) => i === j ? value : prev))}
+        />
+      ))}
+      {drag && <DraggedChip left={drag.left} top={drag.top}>{labels[drag.id]} · {scores[drag.id]} 分</DraggedChip>}
+    </div>
+  );
+}
+
 /** Every factor has a score of its own. */
 export function FactorScores({ targets, onChange }: { targets: FactorTargets; onChange: (change: Partial<FactorTargets>) => void }) {
   const blue = blueScores(targets);
@@ -59,32 +106,14 @@ export function FactorScores({ targets, onChange }: { targets: FactorTargets; on
   return (
     <div className="flex flex-col">
       <ColorBlock title="蓝色" about={<StarShare color="blue" targets={targets} onChange={onChange} />} dot="var(--cs-uaf-blue)">
-        <div className={TILES}>
-          {STATS.map((stat, i) => (
-            <ScoreTile
-              key={stat.key}
-              name={stat.label}
-              value={blue[i]!}
-              top={Math.max(...blue)}
-              onCommit={(score) => onChange({ blue_weights: blue.map((old, j) => (j === i ? score : old)) as FiveStats })}
-            />
-          ))}
-        </div>
+        <ScoreGrid labels={STATS.map((stat) => stat.label)} scores={blue} save={(values) => onChange({ blue_weights: values as FiveStats })} />
       </ColorBlock>
       <ColorBlock title="红色" about={<StarShare color="red" targets={targets} onChange={onChange} />} dot="var(--cs-uaf-red)">
-        <div className={TILES}>
-          {RED_TAGS.map((tag, i) => (
-            <ScoreTile
-              key={tag}
-              name={APTITUDE_LABELS[tag]}
-              value={red[i]!}
-              top={Math.max(...red)}
-              onCommit={(score) =>
-                onChange({ red_weights: Object.fromEntries(RED_TAGS.map((other, j) => [other, j === i ? score : red[j]!])) })
-              }
-            />
-          ))}
-        </div>
+        <ScoreGrid
+          labels={RED_TAGS.map((tag) => APTITUDE_LABELS[tag])}
+          scores={red}
+          save={(values) => onChange({ red_weights: Object.fromEntries(RED_TAGS.map((tag, i) => [tag, values[i]])) })}
+        />
       </ColorBlock>
       <FactorWhites targets={targets} onChange={onChange} />
     </div>

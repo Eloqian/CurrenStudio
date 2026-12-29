@@ -106,6 +106,16 @@ fn older_factor_settings_load_and_lose_the_star_multipliers() {
 }
 
 #[test]
+fn dragging_white_factors_preserves_their_order_without_changing_the_scores() {
+    let mut cfg = AppConfig::default();
+    assert!(json!(cfg)["factor_targets"].get("white_order").is_none());
+    cfg.factor_targets.white_weights = [("乙".into(), 30), ("甲".into(), 30)].into();
+    cfg.factor_targets.white_order = vec!["甲".into(), "乙".into()];
+    let saved = AppConfig::from_json_str(&cfg.to_json_pretty().unwrap()).unwrap();
+    assert_eq!(saved.factor_targets, cfg.factor_targets);
+}
+
+#[test]
 fn star_percentages_are_kept_and_never_fall_with_more_stars() {
     let mut data = json!(AppConfig::default());
     for (red, valid) in [

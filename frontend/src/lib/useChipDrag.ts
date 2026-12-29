@@ -20,11 +20,12 @@ const BESIDE_PX = 12;
 const REACH_PX = 40;
 
 /** The spot under the pointer. Rows carry `data-row`, chips `data-chip`. */
-function spotAt<R extends string>(box: HTMLElement, id: string | number, x: number, y: number): ChipSpot<R> | null {
+function spotAt<R extends string>(box: HTMLElement, id: string | number, x: number, y: number, mode: "insert" | "swap"): ChipSpot<R> | null {
   const sides = box.getBoundingClientRect();
   if (x < sides.left - REACH_PX || x > sides.right + REACH_PX) return null;
   let [nearest, distance]: [HTMLElement | null, number] = [null, REACH_PX];
-  for (const row of box.querySelectorAll<HTMLElement>("[data-row]")) {
+  const rows = box.hasAttribute("data-row") ? [box] : box.querySelectorAll<HTMLElement>("[data-row]");
+  for (const row of rows) {
     const { top, bottom } = row.getBoundingClientRect();
     const away = Math.max(top - y, y - bottom, 0);
     if (away < distance) [nearest, distance] = [row, away];
@@ -32,6 +33,11 @@ function spotAt<R extends string>(box: HTMLElement, id: string | number, x: numb
   if (!nearest) return null;
   const chips = [...nearest.querySelectorAll<HTMLElement>("[data-chip]")]
     .map((chip) => ({ chip, edge: chip.getBoundingClientRect() }));
+  // A score belongs to a fixed factor. Swap with the tile under the pointer, never the gap beside it.
+  if (mode === "swap") {
+    const at = chips.findIndex(({ edge }) => x >= edge.left && x <= edge.right && y >= edge.top && y <= edge.bottom);
+    return at < 0 ? null : { row: nearest.dataset.row as R, at };
+  }
   // Above, below and between the lines the nearest line of chips counts.
   const lines = chips.map(({ edge }) => edge.top + edge.height / 2);
   const line = lines.reduce((best, own) => (Math.abs(own - y) < Math.abs(best - y) ? own : best), lines[0] ?? y);
@@ -52,7 +58,10 @@ export function gapSide<I>(others: readonly I[], id: I, gap: number | null): "be
  * the browser for files, so this follows the pointer itself. On a touch screen only an element with
  * `data-grip` starts a drag, the rest of the chip scrolls the page.
  */
-export function useChipDrag<R extends string, I extends string | number>(onDrop: (id: I, spot: ChipSpot<R>) => void) {
+export function useChipDrag<R extends string, I extends string | number>(
+  onDrop: (id: I, spot: ChipSpot<R>) => void,
+  mode: "insert" | "swap" = "insert",
+) {
   const box = useRef<HTMLDivElement>(null);
   const start = useRef<{ x: number; y: number; top: number } | null>(null);
   const moved = useRef(false);
@@ -85,11 +94,11 @@ export function useChipDrag<R extends string, I extends string | number>(onDrop:
       const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
       if (!dragging && Math.hypot(dx, dy) < START_PX) return;
       moved.current = true;
-      setDrag({ id, left: event.clientX + BESIDE_PX, top: from.top + dy, over: spotAt<R>(box.current, id, event.clientX, event.clientY) });
+      setDrag({ id, left: event.clientX + BESIDE_PX, top: from.top + dy, over: spotAt<R>(box.current, id, event.clientX, event.clientY, mode) });
     },
     onPointerUp: (event: PointerEvent<HTMLElement>) => {
       // The last picture can be a move behind.
-      const over = start.current && moved.current && box.current && spotAt<R>(box.current, id, event.clientX, event.clientY);
+      const over = start.current && moved.current && box.current && spotAt<R>(box.current, id, event.clientX, event.clientY, mode);
       cancel();
       if (over) onDrop(id, over);
     },

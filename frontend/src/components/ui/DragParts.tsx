@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { GripVertical } from "lucide-react";
 
 /** The handle of a chip on a touch screen. */
-export function Grip() {
-  return <GripVertical data-grip className="hidden h-3.5 w-3.5 touch-none pointer-coarse:block" style={{ color: "var(--cs-ink-soft)" }} />;
+export function Grip({ visible = false }: { visible?: boolean }) {
+  return <GripVertical data-grip className={`h-3.5 w-3.5 shrink-0 touch-none ${visible ? "" : "hidden pointer-coarse:block"}`} style={{ color: "var(--cs-ink-soft)" }} />;
 }
 
 /** Where the dragged chip would go in, beside a chip with `relative`. */

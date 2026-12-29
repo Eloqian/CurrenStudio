@@ -196,6 +196,8 @@ export interface AppConfig {
     green_weight: number;
     /** By the name printed on the factor. */
     white_weights: Record<string, number>;
+    /** Display order within each score, without any effect on scoring. */
+    white_order?: string[];
     /** Every white factor without a weight of its own. */
     white_weight: number;
     /** Left out by the service while it has its default. */

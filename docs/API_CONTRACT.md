@@ -206,6 +206,7 @@ factor_targets
   red_weights              map<string,u32>      = {}
   green_weight             u32                  = 10   # 可省略
   white_weights            map<string,u32>      = {}   # 可省略。白因子名 → 权重，○ 可写可不写
+  white_order              string[]             = []   # 可省略，空时省略。同分白因子在设置页的显示顺序，没写的排在后面。不参与评分
   white_weight             u32                  = 10   # 可省略。没有单独设置的白因子，几星都是这个分
   star_percent             StarPercent          # 可省略。一、二、三星各得权重的百分之几，和默认相同时不写进文件
   groups                   FactorGroup[]        = []

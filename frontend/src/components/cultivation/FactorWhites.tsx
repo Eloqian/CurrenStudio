@@ -1,13 +1,16 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ListChecks, X } from "lucide-react";
+import { giveWhite, moveWhite, whiteRows } from "../../lib/factorMoves";
 import { factorName } from "../../lib/factorScore";
 import { CATALOG_MISSING } from "../../lib/labels";
 import { colorName } from "../../lib/skillRanks";
 import { useSkillByName } from "../../lib/useSkillByName";
 import { useWholeCatalog } from "../../lib/useCatalog";
+import { arrowOf, gapSide, useChipDrag } from "../../lib/useChipDrag";
 import type { AppConfig } from "../../types/studio";
 import { SkillIcon } from "../icons/SkillIcon";
 import { ChipGroup } from "../ui/ChipGroup";
+import { DraggedChip, GapMark, Grip } from "../ui/DragParts";
 import { NumberField, SearchField } from "../ui/Primitives";
 import { ColorBlock, StarShare, TILES } from "./FactorScores";
 import { MAX_SCORE, ScoreTile } from "./ScoreTile";
@@ -25,17 +28,27 @@ export function FactorWhites({ targets, onChange }: { targets: FactorTargets; on
   const [open, setOpen] = useState(false);
   const skillOf = useSkillByName();
   const weights = targets.white_weights;
-  // One row for each score in use, the highest first.
-  const groups = [...new Set(Object.values(weights))].sort((a, b) => b - a)
-    .map((score) => ({ score, names: Object.keys(weights).filter((name) => weights[name] === score) }));
   const top = Math.max(targets.white_weight, targets.green_weight, ...Object.values(weights));
-  const give = (names: readonly string[], score: number | null) => {
-    const next = { ...weights };
-    for (const name of names) {
-      if (score === null) delete next[name];
-      else next[name] = score;
-    }
-    onChange({ white_weights: next });
+  const give = (names: readonly string[], score: number | null) => onChange(giveWhite(targets, names, score));
+  const groups = whiteRows(targets);
+  const focus = useRef<string | null>(null);
+  const move = (name: string, score: number, at: number, keyboard = false) => {
+    const change = moveWhite(targets, name, score, at);
+    if (!change) return;
+    if (keyboard) focus.current = name;
+    onChange(change);
+  };
+  const { box, drag, handlers } = useChipDrag<string, string>((name, spot) => move(name, Number(spot.row), spot.at));
+  const onArrow = (event: KeyboardEvent, name: string, row: number, index: number) => {
+    const arrow = arrowOf(event);
+    if (!arrow) return;
+    event.preventDefault();
+    const dest = groups[row + arrow.across];
+    if (dest) move(name, dest.score, arrow.across ? dest.names.length : index + arrow.along, true);
+  };
+  const icon = (name: string) => {
+    const skill = skillOf(name);
+    return skill && <SkillIcon color={skill.color} effect={skill.effect} icon={skill.icon} size={20} />;
   };
   return (
     <ColorBlock
@@ -50,32 +63,71 @@ export function FactorWhites({ targets, onChange }: { targets: FactorTargets; on
       }
     >
       {open && <WhiteTable weights={weights} onGive={give} />}
-      {groups.map(({ score, names }) => (
-        <div key={score} className="flex items-start gap-3">
-          <NumberField
-            label={`这一行的分数，共 ${names.length} 个因子`}
-            value={score}
-            min={0}
-            max={MAX_SCORE}
-            className="w-[64px] shrink-0 !px-1 !text-center"
-            onCommit={(next) => give(names, next)}
-          />
-          <ul className="flex flex-wrap gap-1.5 pt-0.5">
-            {names.map((name) => {
-              const skill = skillOf(name);
-              return (
-                <li key={name} className="cs-inset inline-flex items-center gap-1.5 py-1 pl-2 pr-1 text-[12px] font-semibold">
-                  {skill && <SkillIcon color={skill.color} effect={skill.effect} icon={skill.icon} size={20} />}
-                  {name}
-                  <button type="button" onClick={() => give([name], null)} className="cs-btn cs-btn-ghost p-0.5" aria-label={`移除${name}`}>
-                    <X className="w-3 h-3" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+      {groups.length > 0 && (
+        <div ref={box} className="flex flex-col gap-2.5">
+          {groups.map(({ score, names }, row) => {
+            const over = drag?.over?.row === String(score) ? drag.over : null;
+            const others = names.filter((name) => name !== drag?.id);
+            const gap = over && names.indexOf(drag!.id) !== over.at ? over.at : null;
+            return (
+              <div key={score} className="flex items-start gap-3">
+                <NumberField
+                  label={`这一行的分数，共 ${names.length} 个因子`}
+                  value={score}
+                  min={0}
+                  max={MAX_SCORE}
+                  className="w-[64px] shrink-0 !px-1 !text-center"
+                  onCommit={(next) => give(names, next)}
+                />
+                <ul
+                  data-row={score}
+                  aria-label={`${score} 分的白因子`}
+                  className="-m-1 flex min-h-[36px] min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-xl p-1"
+                  style={over && others.length === names.length ? { backgroundColor: "var(--cs-primary-soft)" } : undefined}
+                >
+                  {names.map((name, index) => (
+                    <li
+                      key={name}
+                      data-chip={name}
+                      className="cs-inset relative inline-flex items-center pr-1 text-[12px] font-semibold"
+                      style={drag?.id === name ? { opacity: 0.35, borderStyle: "dashed" } : undefined}
+                    >
+                      <GapMark side={gapSide(others, name, gap)} />
+                      <button
+                        type="button"
+                        {...handlers(name)}
+                        ref={(button) => {
+                          if (button && focus.current === name) {
+                            focus.current = null;
+                            button.focus();
+                          }
+                        }}
+                        onKeyDown={(e) => onArrow(e, name, row, index)}
+                        aria-label={`${name}，${score} 分，拖动或按方向键换位置`}
+                        title="上下换分数，左右换位置，也可以用方向键"
+                        className="inline-flex select-none items-center gap-1.5 rounded-[11px] py-1 pl-2 pr-1.5 font-semibold cursor-grab active:cursor-grabbing"
+                      >
+                        <Grip />
+                        {icon(name)}
+                        {name}
+                      </button>
+                      <button type="button" onClick={() => give([name], null)} className="cs-btn cs-btn-ghost p-0.5" aria-label={`移除${name}`}>
+                        <X className="w-3 h-3" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          {Object.keys(weights).length > 1 && (
+            <p className="text-[12px]" style={{ color: "var(--cs-ink-muted)" }}>
+              拖到另一行就改成那一行的分数。同一行里拖动只换位置，不影响得分。
+            </p>
+          )}
+          {drag && <DraggedChip left={drag.left} top={drag.top}>{icon(drag.id)}{drag.id}</DraggedChip>}
         </div>
-      ))}
+      )}
       <div className={TILES}>
         <ScoreTile name="其他白" value={targets.white_weight} top={top} onCommit={(white_weight) => onChange({ white_weight })} />
         <ScoreTile name="绿色" value={targets.green_weight} top={top} onCommit={(green_weight) => onChange({ green_weight })} />

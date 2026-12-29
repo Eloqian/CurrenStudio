@@ -402,6 +402,9 @@ pub struct FactorTargetConfig {
     /// White factors by their printed name.
     #[serde(default)]
     pub white_weights: BTreeMap<String, u32>,
+    /// Display order within a score. The score alone decides which factors to keep.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub white_order: Vec<String>,
     /// Every white factor without a weight of its own, whatever its stars.
     #[serde(default = "default_white_weight")]
     pub white_weight: u32,
@@ -464,6 +467,7 @@ impl Default for FactorTargetConfig {
             red_weights: BTreeMap::new(),
             green_weight: default_green_weight(),
             white_weights: BTreeMap::new(),
+            white_order: Vec::new(),
             white_weight: default_white_weight(),
             star_percent: StarPercent::default(),
             star_points: (),
