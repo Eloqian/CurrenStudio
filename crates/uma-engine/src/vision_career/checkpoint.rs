@@ -152,15 +152,6 @@ impl VisionCareerTracker {
         }
     }
 
-    /// The player may act now, so a choice that can be taken back proves nothing any more.
-    pub(crate) fn retract_saved_choice(&mut self) {
-        if let Some(store) = self.checkpoint.as_mut()
-            && let Some(next) = store.saved.as_ref().and_then(VisionCareerCheckpoint::without_choice)
-        {
-            store.write(next);
-        }
-    }
-
     pub(crate) fn discard_checkpoint(&mut self) {
         if let Some(store) = self.checkpoint.as_mut() {
             store.discard();

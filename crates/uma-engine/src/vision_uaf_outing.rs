@@ -5,12 +5,17 @@ use uma_core::{ActionIntent, SceneId};
 
 pub(crate) const OPEN: &str = "read friend outings";
 
+/// The list fades in, and until then its arrows say nothing. After this long it is closed as it is.
+const LIST_READ_MS: u64 = 2_000;
+
 /// The turn and tries of the visit. `open` until an outing is really chosen.
 #[derive(Debug, Default)]
 pub(crate) struct OutingPeek {
     pub turn: u16,
     pub tries: u8,
     pub open: bool,
+    /// Since when the list has been on screen.
+    seen_ms: Option<u64>,
 }
 
 impl VisionCareerTracker {
@@ -31,13 +36,13 @@ impl VisionCareerTracker {
     pub(crate) fn note_outing_peek(&mut self, turn: u16) {
         let peek = &mut self.uaf.outing;
         peek.tries = if peek.turn == turn { peek.tries + 1 } else { 1 };
-        (peek.turn, peek.open) = (turn, true);
+        (peek.turn, peek.open, peek.seen_ms) = (turn, true, None);
     }
 
     /// The badge proves that the button opens a list. Without it the same
     /// button spends the turn, so this never guesses.
     pub(crate) fn drive_outing_peek(
-        &mut self, scene: SceneId, controls: &crate::ObservedControls, db: Option<&uma_brain::CardDatabase>,
+        &mut self, scene: SceneId, controls: &crate::ObservedControls, db: Option<&uma_brain::CardDatabase>, now_ms: u64,
     ) -> Option<SweepAction> {
         let history = &self.uaf.history;
         let turn = self.bundle.as_ref()?.turn;
@@ -55,6 +60,11 @@ impl VisionCareerTracker {
                 Some(tap(target, OPEN))
             }
             SceneId::Outing if self.uaf.outing.open => {
+                let since = *self.uaf.outing.seen_ms.get_or_insert(now_ms);
+                let told = controls.outing.friend_done.is_some() || controls.outing.friend_listed == Some(false);
+                if !told && now_ms.saturating_sub(since) < LIST_READ_MS {
+                    return Some(SweepAction::Wait("await outing list"));
+                }
                 Some(controls.outing.cancel.map_or(
                     SweepAction::Wait("await outing list"), |p| tap(p, "close friend outings"),
                 ))

@@ -141,3 +141,37 @@ fn a_rise_of_one_in_every_sport_is_an_outing_with_the_friend_even_before_the_dec
     watch.lobby(2, 100, [None; 3]);
     assert_eq!(watch.known().0, vec![1; 15]);
 }
+
+/// The program had just sent a rest or an outing when the player switched to following.
+#[test]
+fn what_the_program_sent_before_the_player_took_over_is_the_first_answer() {
+    let sent = |kind: Kind, trained: bool, totals: [Option<u16>; 3]| {
+        let mut watch = Watch(Played::default(), VisionCareerTracker::default());
+        watch.lobby(1, 100, [Some(5); 3]);
+        if trained {
+            watch.trainings(1, 2);
+        }
+        let history = &mut watch.1.uaf.history;
+        (history.friend_stage, history.friend_outings_used) = (Some(2), Some(1));
+        history.pending_action = Some(PendingUafAction { turn1: 1, kind });
+        watch.1.on_uaf_handoff(false);
+        watch.0 = Played::default();
+        if trained {
+            watch.trainings(1, 2);
+        }
+        watch.lobby(2, 110, totals);
+        let history = &watch.1.uaf.history;
+        (history.last_turn_not_train, history.friend_outings_used)
+    };
+    let outing = |friend| Kind::Outing { is_friend: Some(friend) };
+    for unread in [[Some(5); 3], [None; 3]] {
+        assert_eq!(sent(Kind::Rest, false, unread), (Some(true), Some(1)));
+        assert_eq!(sent(outing(false), false, unread), (Some(true), Some(1)));
+        assert_eq!(sent(Kind::RegisteredRace, false, unread), (Some(true), Some(1)));
+    }
+    assert_eq!(sent(outing(true), false, [Some(10); 3]), (Some(true), Some(2)));
+    // The game did not take it, and the player trained power.
+    assert_eq!(sent(Kind::Rest, true, [Some(5), Some(11), Some(5)]), (Some(false), Some(1)));
+    // Nothing explains these totals, so the turn stays unknown.
+    assert_eq!(sent(Kind::Rest, false, [Some(5), Some(11), Some(5)]), (None, None));
+}

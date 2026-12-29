@@ -37,7 +37,7 @@ fn meeting_her_needs_a_proven_training_and_the_badge_unlocks_outings() {
         (Some(false), true, Some(0)), (Some(true), true, Some(1)), (Some(true), false, None), (None, true, None),
     ] {
         let mut h = started();
-        h.settle_friend_training(on_tile, succeeded);
+        h.settle_friend_training(1, on_tile, succeeded);
         assert_eq!(h.friend_stage, want);
     }
     let mut h = started();
@@ -49,7 +49,7 @@ fn meeting_her_needs_a_proven_training_and_the_badge_unlocks_outings() {
 #[test]
 fn an_unproven_turn_recovers_from_her_bond_without_a_badge() {
     let mut h = started();
-    h.forget_friend_turn();
+    h.doubt_friend(1, 2, FriendLostCause::TurnsNotSeen);
     let deck = deck(RYOKA_SSR_CARD_ID);
     assert!(!state(&h, &deck, Some(24)).stage_known);
     h.friend_badge = Some(false);
@@ -66,7 +66,7 @@ fn a_button_without_a_badge_means_all_five_outings_are_used() {
     let deck = deck(RYOKA_SSR_CARD_ID);
     let mut h = started();
     h.friend_stage = Some(2);
-    h.forget_friend_turn();
+    h.doubt_friend(1, 2, FriendLostCause::TurnsNotSeen);
     assert!(!state(&h, &deck, Some(80)).stage_known, "no lobby yet, or the summer camp");
     h.friend_badge = Some(true);
     assert!(!state(&h, &deck, Some(80)).stage_known, "the list has to be opened");
@@ -116,14 +116,14 @@ fn going_out_without_a_picker_is_solo_only_while_she_cannot_be_offered() {
 fn a_stage_read_from_her_bond_is_counted_on_from() {
     let deck = deck(RYOKA_SSR_CARD_ID);
     let mut h = started();
-    h.forget_friend_turn();
+    h.doubt_friend(1, 2, FriendLostCause::TurnsNotSeen);
     h.friend_badge = Some(false);
     let unread = state(&h, &deck, None);
     h.keep_friend_stage(&unread);
     assert_eq!(h.friend_stage, None);
     let read = state(&h, &deck, Some(10));
     h.keep_friend_stage(&read);
-    h.settle_friend_training(Some(true), true);
+    h.settle_friend_training(1, Some(true), true);
     // She is on no training of the next turn.
     let next = state(&h, &deck, None);
     assert!(next.stage_known);
@@ -139,7 +139,7 @@ fn a_badge_that_may_be_someone_elses_is_settled_by_the_list_of_that_turn() {
         let mut h = started();
         (h.friend_badge, h.friend_badge_seen) = (Some(true), true);
         assert_eq!((state(&h, &deck, Some(24)).stage_known, state(&h, &deck, Some(24)).stage), (true, 0), "never met");
-        h.settle_friend_training(Some(true), true);
+        h.settle_friend_training(1, Some(true), true);
         assert!(!state(&h, &deck, Some(24)).stage_known);
         h.friend_unlisted = true;
         assert_eq!((state(&h, &deck, Some(24)).stage_known, state(&h, &deck, Some(24)).stage), (true, 1));
@@ -167,4 +167,45 @@ fn guests_are_counted_without_her_and_only_ssr_satake_stands_twice() {
     assert_eq!([with([30110, 30110]), with([30021, 30110]), with([30021, 30137])],
         [UafGuests::None, UafGuests::Friends, UafGuests::WithGroup]);
     assert_eq!([places(30160, 59), places(30160, 60), places(10094, 100), places(30110, 100)], [1, 2, 1, 1]);
+}
+
+/// From turn 15 to 23 every sport rose by five: one training of each colour, or five outings.
+#[test]
+fn a_bond_from_before_the_gap_proves_only_what_never_falls() {
+    let after = |stage, bond| {
+        let mut tracker = crate::vision_career::VisionCareerTracker::default();
+        tracker.deck_slots = deck(RYOKA_SSR_CARD_ID);
+        tracker.card_bonds[0] = Some(bond);
+        let h = &mut tracker.uaf.history;
+        h.init_turn1();
+        (h.friend_stage, h.friend_outings_used, h.friend_badge_seen) = (Some(stage), Some(0), stage == 2);
+        h.apply_sport_levels(15, [Some(24); 15], true);
+        crate::vision_career_uaf::advance_uaf_turn(&mut tracker, 15, 23, &Default::default());
+        tracker
+    };
+    let read = |tracker: &crate::vision_career::VisionCareerTracker| state(&tracker.uaf.history, &tracker.deck_slots, tracker.card_bonds[0]);
+    let mut tracker = after(1, 24);
+    let h = &mut tracker.uaf.history;
+    h.apply_sport_levels(23, [Some(29); 15], true);
+    h.confirm_levels(23, [Some(145); 3]);
+    h.friend_badge = Some(false);
+    assert_eq!(h.friend_outings_used, None);
+    assert!(!read(&tracker).stage_known, "not unlocked yet, or all five are used");
+    tracker.card_bonds[0] = Some(29);
+    assert_eq!((read(&tracker).stage_known, read(&tracker).stage), (true, 1), "her portrait of this turn");
+    // The levels did not rise, so the old record holds without a new look at her.
+    let mut tracker = after(1, 80);
+    let h = &mut tracker.uaf.history;
+    h.confirm_levels(23, [Some(120); 3]);
+    h.friend_badge = Some(false);
+    let known = read(&tracker);
+    assert_eq!((known.stage_known, known.stage, known.outings_used, known.guyou_effective), (true, 1, 0, true));
+    // One answer of an event takes five away, so what is on the page counts.
+    tracker.card_bonds[0] = Some(57);
+    assert!(!read(&tracker).guyou_effective);
+    // Whoever was met stays met.
+    let mut tracker = after(1, 24);
+    tracker.uaf.history.friend_badge = Some(false);
+    tracker.card_bonds[0] = Some(10);
+    assert_eq!((read(&tracker).stage_known, read(&tracker).stage), (true, 1));
 }

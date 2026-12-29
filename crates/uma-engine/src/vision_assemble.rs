@@ -87,6 +87,7 @@ impl VisionCareerTracker {
             degradation_detail: degradation_reason.map(|reason| {
                 if missing_fields.is_empty() { reason.to_owned() } else { missing_fields.join(", ") }
             }),
+            friend_lost: self.uaf.history.doubt.lost.filter(|_| missing_fields.iter().any(|f| f == "friend_stage")),
             missing_fields,
             missing_cards: Vec::new(),
             degradation_reason: degradation_reason.map(str::to_owned),

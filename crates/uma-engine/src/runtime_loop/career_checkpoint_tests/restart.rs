@@ -199,15 +199,154 @@ fn a_registration_the_game_did_not_take_is_dropped_by_the_lobby_of_the_same_turn
     assert!(saved(&dir)["uaf_history"].get("pending_action").is_none());
 }
 
+/// Pause, another mode or a lost connection right after the tap. The player can act as well then.
 #[test]
-fn a_pause_takes_a_choice_out_of_the_file_and_keeps_a_training() {
-    for (train, kept) in [(6, false), (0, true)] {
+fn a_choice_sent_before_a_pause_counts_when_the_next_totals_agree() {
+    // Blue trains slots 0 and 2, each for 4 levels.
+    for (reason, train, raised, made) in [
+        ("select turn option", 6, [0, 0, 0], true),
+        ("select turn option", 6, [8, 0, 0], false),
+        ("select turn option", 7, [0, 0, 0], true),
+        (crate::vision_race::CONFIRM_REGISTRATION, 9, [0, 0, 0], true),
+        (crate::scenarios::uaf::PICK_FRIEND, 9, [5, 5, 5], true),
+        (crate::scenarios::uaf::PICK_FRIEND, 9, [0, 0, 0], false),
+        ("", 0, [8, 0, 0], true),
+    ] {
+        for restart in [false, true] {
+            let name = format!("{reason} {train} {raised:?} {restart}");
+            let dir = Temp::new();
+            let mut e = first_turn(&dir, false);
+            act(&e, reason, train);
+            e.runtime.lock().unwrap().invalidate_selections();
+            assert!(saved(&dir)["uaf_history"].get("pending_action").is_some(), "{name}");
+            if restart {
+                drop(e);
+                e = dir.engine();
+            }
+            feed(&e, SceneId::CultivationLobby, None, totals(2, raised.map(Some)));
+            let history = known(&e).0;
+            assert_eq!(history.last_turn_not_train.is_some(), made, "{name}");
+            // Levels that stayed the same prove that she did not come along either.
+            let used = match raised { [5, 5, 5] => Some(1), [0, 0, 0] => Some(0), _ if made => Some(0), _ => None };
+            assert_eq!(history.friend_outings_used, used, "{name}");
+        }
+    }
+}
+
+/// An outing was sent, and the program was closed. The next page has a date but no totals, so
+/// the outing is not confirmed yet when the program is closed once more.
+#[test]
+fn an_action_waits_for_the_totals_over_any_number_of_restarts() {
+    for restarts in [0, 1, 2] {
+        for went in [false, true] {
+            let name = format!("{restarts} {went}");
+            let dir = Temp::new();
+            let e = first_turn(&dir, false);
+            {
+                let mut rt = e.runtime.lock().unwrap();
+                let history = &mut rt.vision_tracker.uaf.history;
+                (history.friend_stage, history.friend_outings_used) = (Some(2), Some(3));
+            }
+            act(&e, crate::scenarios::uaf::PICK_FRIEND, 9);
+            drop(e);
+            let mut e = dir.engine();
+            feed(&e, SceneId::EventChoice, None, hud(2));
+            for _ in 0..restarts {
+                drop(e);
+                e = dir.engine();
+                feed(&e, SceneId::EventChoice, None, hud(2));
+            }
+            feed(&e, SceneId::CultivationLobby, None, totals(2, [Some(if went { 5 } else { 0 }); 3]));
+            let history = known(&e).0;
+            assert_eq!(history.friend_outings_used, Some(if went { 4 } else { 3 }), "{name}");
+            assert!(saved(&dir).get("before_action").is_none(), "{name}");
+        }
+    }
+}
+
+/// The same, but the player goes on without the program before any total was read.
+#[test]
+fn an_action_that_was_never_confirmed_is_a_turn_nobody_saw() {
+    let dir = Temp::new();
+    let e = first_turn(&dir, false);
+    {
+        let mut rt = e.runtime.lock().unwrap();
+        let history = &mut rt.vision_tracker.uaf.history;
+        (history.friend_stage, history.friend_outings_used) = (Some(2), Some(3));
+    }
+    act(&e, crate::scenarios::uaf::PICK_FRIEND, 9);
+    drop(e);
+    let e = dir.engine();
+    feed(&e, SceneId::EventChoice, None, hud(2));
+    drop(e);
+    let e = dir.engine();
+    feed(&e, SceneId::CultivationLobby, None, totals(4, [None; 3]));
+    assert_eq!(known(&e).0.friend_outings_used, None);
+    // The outing was not taken. Levels as they were before it are no other career.
+    feed(&e, SceneId::CultivationLobby, None, totals(4, [Some(0); 3]));
+    assert!(e.runtime.lock().unwrap().vision_tracker.uaf.history.needs_overview_peek(4));
+    let mut page = hud(4);
+    page.uaf.overview = Some(uma_vision::UafSportOverviewObservation {
+        visible: true, color_totals: [Some(5); 3], sport_levels: [Some(1); 15], ..Default::default()
+    });
+    feed(&e, SceneId::UafSportOverview, None, page);
+    let history = known(&e).0;
+    assert_eq!((history.friend_stage, history.friend_outings_used), (Some(2), Some(3)));
+}
+
+/// The fourth outing was sent on the last turn before the camp. The camp turn after it shows
+/// a date only, and the next one shows the levels.
+#[test]
+fn an_unconfirmed_outing_stays_unconfirmed_when_the_next_turns_allow_none() {
+    for restart in [false, true] {
+        for went in [false, true] {
+            let dir = Temp::new();
+            let mut e = first_turn(&dir, false);
+            feed(&e, SceneId::CultivationLobby, None, hud(36));
+            {
+                let mut rt = e.runtime.lock().unwrap();
+                let history = &mut rt.vision_tracker.uaf.history;
+                history.apply_sport_levels(36, [Some(32); 15], true);
+                history.confirm_levels(36, [Some(160); 3]);
+                (history.friend_stage, history.friend_outings_used) = (Some(2), Some(3));
+            }
+            act(&e, crate::scenarios::uaf::PICK_FRIEND, 9);
+            e.runtime.lock().unwrap().invalidate_selections();
+            feed(&e, SceneId::EventChoice, None, hud(37));
+            if restart {
+                drop(e);
+                e = dir.engine();
+            }
+            let level = if went { 33 } else { 32 };
+            feed(&e, SceneId::CultivationLobby, None, hud(38));
+            let mut page = hud(38);
+            page.uaf.overview = Some(uma_vision::UafSportOverviewObservation {
+                visible: true, color_totals: [Some(5 * u16::from(level)); 3], sport_levels: [Some(level); 15], ..Default::default()
+            });
+            feed(&e, SceneId::UafSportOverview, None, page);
+            assert_eq!(known(&e).0.friend_outings_used, Some(if went { 4 } else { 3 }), "{restart} {went}");
+        }
+    }
+}
+
+/// The game still plays the turn out when the program comes back.
+#[test]
+fn a_restart_within_the_turn_does_not_make_the_choice_certain() {
+    for (raised, used) in [([5; 3], Some(4)), ([0; 3], Some(3)), ([8, 0, 0], None)] {
         let dir = Temp::new();
         let e = first_turn(&dir, false);
-        act(&e, "select turn option", train);
-        assert!(saved(&dir)["uaf_history"].get("pending_action").is_some());
+        {
+            let mut rt = e.runtime.lock().unwrap();
+            let history = &mut rt.vision_tracker.uaf.history;
+            (history.friend_stage, history.friend_outings_used) = (Some(2), Some(3));
+        }
+        act(&e, crate::scenarios::uaf::PICK_FRIEND, 9);
         e.runtime.lock().unwrap().invalidate_selections();
-        assert_eq!(saved(&dir)["uaf_history"].get("pending_action").is_some(), kept);
+        drop(e);
+        let e = dir.engine();
+        feed(&e, SceneId::EventChoice, None, hud(1));
+        feed(&e, SceneId::CultivationLobby, None, totals(2, raised.map(Some)));
+        assert_eq!(known(&e).0.friend_outings_used, used, "{raised:?}");
     }
 }
 

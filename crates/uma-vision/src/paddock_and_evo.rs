@@ -99,30 +99,38 @@ fn friend_name(boxes: &[OcrTextBox]) -> Option<&OcrTextBox> {
     names.next().filter(|_| names.next().is_none())
 }
 
-/// Five arrows follow the friend's name. A finished one takes on a colour.
+/// A finished outing and one that is left, both in full colour.
+const ARROW: [HsvRange; 2] = [
+    HsvRange { hue_deg: [180.0, 215.0], saturation: [0.35, 1.0], value: [0.75, 1.0] },
+    HsvRange { hue_deg: [0.0, 360.0], saturation: [0.0, 0.10], value: [0.80, 0.94] },
+];
+/// How much of the picture's width an arrow takes on its middle line.
+const ARROW_WIDTH: [f64; 2] = [0.022, 0.050];
+
+/// Five arrows follow the friend's name, blue for a finished outing and grey for one that is left.
+/// The list is pale while it fades in or out, so only five whole arrows at equal distances count.
 fn friend_progress(frame: &Frame, mapper: &ViewportMapper, name: &OcrTextBox) -> Option<u8> {
     let middle = f64::from(name.rect_px.y + name.rect_px.height / 2 - mapper.stage.y) / f64::from(mapper.stage.height);
     let y = middle + NAME_RISE;
-    let done: Vec<bool> = (0..5).map(|i| {
-        let x = 0.624 + f64::from(i) * 0.0703;
-        let crop = AnchoredRegion { corners: [x - 0.008, y - 0.006, x + 0.008, y + 0.006], zone: AnchorZone::Scale }
-            .crop(frame, mapper)?;
-        let (mut colored, mut plain, mut total) = (0, 0, 0);
-        for pixel in samples(&crop) {
-            let c = hsv(pixel);
-            colored += usize::from(c.s >= 0.35);
-            plain += usize::from(c.s <= 0.15 && c.v >= 0.8);
-            total += 1;
+    let line = AnchoredRegion { corners: [0.58, y - 0.003, 0.97, y + 0.003], zone: AnchorZone::Scale }.crop(frame, mapper)?;
+    let (width, height) = (line.rect().width, line.rect().height);
+    let columns: Vec<Option<usize>> = (0..width).map(|x| {
+        ARROW.iter().position(|range| 3 * (0..height).filter(|&y| range.contains(hsv(line.rgb(x, y)))).count() as u32 >= 2 * height)
+    }).collect();
+    let share = |n: usize| n as f64 / f64::from(mapper.stage.width);
+    let (mut x, mut arrows) = (0, Vec::new());
+    for run in columns.chunk_by(|a, b| a == b) {
+        if let Some(kind) = run[0].filter(|_| (ARROW_WIDTH[0]..=ARROW_WIDTH[1]).contains(&share(run.len()))) {
+            arrows.push((share(2 * x + run.len()) / 2.0, kind == 0));
         }
-        match (colored * 10 >= total * 7, plain * 10 >= total * 7) {
-            (true, false) => Some(true),
-            (false, true) => Some(false),
-            _ => None,
-        }
-    }).collect::<Option<_>>()?;
+        x += run.len();
+    }
+    let arrows: [(f64, bool); 5] = arrows.try_into().ok()?;
+    let step = (arrows[4].0 - arrows[0].0) / 4.0;
+    let even = arrows.windows(2).all(|pair| (pair[1].0 - pair[0].0 - step).abs() <= 0.1 * step);
     // Steps finish from left to right.
-    let count = done.iter().take_while(|&&d| d).count();
-    (!done[count..].contains(&true)).then_some(count as u8)
+    let count = arrows.iter().take_while(|(_, done)| *done).count();
+    (even && !arrows[count..].iter().any(|(_, done)| *done)).then_some(count as u8)
 }
 
 /// Detects `"外出"` / `"外出团队"` / `"选择外出角色"` modals, mapping Layer 1 and Layer 2 separately.
@@ -237,6 +245,40 @@ mod tests {
         let (x0, y0) = ((n[0] * f64::from(w)) as u32, (n[1] * f64::from(h)) as u32);
         let (x1, y1) = ((n[2] * f64::from(w)) as u32, (n[3] * f64::from(h)) as u32);
         OcrTextBox { text: text.into(), confidence: 0.99, rect_px: StageRect { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } }
+    }
+
+    /// Colours as recorded: in full, and of a list that is still fading in with four finished outings.
+    #[test]
+    fn only_five_whole_arrows_in_full_colour_tell_the_finished_outings() {
+        const DONE: [u8; 4] = [60, 195, 255, 255];
+        const LEFT: [u8; 4] = [231, 227, 223, 255];
+        const WHITE: [u8; 4] = [250, 250, 250, 255];
+        let read = |w: u32, h: u32, arrows: &[([u8; 4], f64)]| {
+            let mut paints = vec![([0.0, 0.34, 1.0, 0.42], WHITE)];
+            paints.extend(arrows.iter().enumerate().map(|(i, &(colour, width))| {
+                let x = 0.624 + i as f64 * 0.0703;
+                ([x - width / 2.0, 0.355, x + width / 2.0, 0.39], colour)
+            }));
+            let (frame, mapper) = mk(w, h, &paints);
+            friend_progress(&frame, &mapper, &ocr("都留岐凉花", [0.22, 0.312, 0.39, 0.332], w, h))
+        };
+        for (w, h) in [(720, 1280), (1080, 1920), (1440, 2560)] {
+            for done in 0..=5 {
+                let arrows: Vec<_> = (0..5).map(|i| (if i < done { DONE } else { LEFT }, 0.036)).collect();
+                assert_eq!(read(w, h, &arrows), Some(done as u8), "{w}x{h}");
+            }
+        }
+        let pale = ([223, 240, 247, 255], 0.036);
+        let (done, left) = ((DONE, 0.036), (LEFT, 0.036));
+        for (name, arrows) in [
+            ("fading in", vec![pale, pale, pale, pale, ([247, 246, 246, 255], 0.036)]),
+            ("one is pale", vec![done, done, pale, left, left]),
+            ("one is missing", vec![done, done, left, left]),
+            ("one is covered in part", vec![done, (DONE, 0.012), left, left, left]),
+            ("out of order", vec![done, left, done, left, left]),
+        ] {
+            assert_eq!(read(720, 1280, &arrows), None, "{name}");
+        }
     }
 
     #[test]

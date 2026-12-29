@@ -89,15 +89,25 @@ impl Played {
         let Some(turn) = tracker.bundle.as_ref().map(|b| b.turn) else { return };
         let page = self.page.filter(|(seen, _)| *seen == turn).map(|(_, page)| page);
         let next = controls.hud_turn.as_ref().and_then(|h| h.turn);
-        if next != Some(turn + 1) || tracker.uaf.history.pending_action.is_some() {
+        // What the program sent itself before the player took over.
+        let sent = tracker.uaf.history.pending_action.as_ref().map(|a| a.kind.clone());
+        if next != Some(turn + 1) || sent.as_ref().is_some_and(Kind::is_committed) {
             return;
         }
+        // A page that was opened afterwards says more.
+        let sent = sent.filter(|_| matches!(page, None | Some(Page::Lobby)));
+        let page = page.or_else(|| sent.as_ref().map(|kind| match kind {
+            Kind::Outing { .. } | Kind::OutingWithSomeone => Page::Outing,
+            _ => Page::Lobby,
+        }));
         let Some(page) = page else { return };
         let stats = controls.hud_turn.as_ref().map_or([None; 5], |h| h.five_status);
         let shown = totals(controls);
         let trainings = self.board.as_ref().filter(|(seen, _)| *seen == turn).map(|(_, kinds)| kinds.clone())
             .or_else(|| (0..5).map(|slot| tracker.training_kind(slot)).collect::<Option<Vec<_>>>()?.try_into().ok());
-        let ways = ways(tracker, page, trainings, &stats);
+        let mut ways = ways(tracker, page, trainings, &stats);
+        let named = |kind: &Kind| !matches!(kind, Kind::Outing { is_friend: None } | Kind::OutingWithSomeone);
+        ways.splice(0..0, sent.filter(named));
         let after = |kind: &Kind| {
             let mut history = tracker.uaf.history.clone();
             history.pending_action = Some(PendingUafAction { turn1: turn, kind: kind.clone() });
@@ -109,8 +119,9 @@ impl Played {
             !after(kind).iter().zip(shown).any(|(known, shown)| known.zip(shown).is_some_and(|(a, b)| a != b))
         };
         let chosen = proven.or_else(|| ways.first().filter(fits)).cloned();
+        let history = &mut tracker.uaf.history;
+        history.pending_action = None;
         if let Some(kind) = chosen {
-            let history = &mut tracker.uaf.history;
             if shown.contains(&None) {
                 self.doubted = Some(Box::new(history.clone()));
             }

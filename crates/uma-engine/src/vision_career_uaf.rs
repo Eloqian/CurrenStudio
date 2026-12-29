@@ -18,6 +18,9 @@ pub(crate) struct VisionUafState {
     pub history: VisionUafHistory,
     /// See `check_restored_action`.
     pub before_restored_action: Option<Box<VisionUafHistory>>,
+    /// The choice that was sent before the player could act as well. It counts for the next
+    /// turn only while the totals agree.
+    pub doubted_action: Option<PendingUafAction>,
     pub overview_peek_active: bool,
     /// Since when the overview has been on screen.
     pub overview_seen_ms: Option<u64>,
@@ -52,7 +55,9 @@ impl VisionCareerTracker {
     pub(crate) fn on_uaf_handoff(&mut self, consultation_pending: bool) {
         self.uaf.reading = Default::default();
         let history = &mut self.uaf.history;
-        let taken_back = history.pending_action.take_if(|a| !a.kind.is_committed()).is_some();
+        if let Some(sent) = history.pending_action.as_ref().filter(|a| !a.kind.is_committed()) {
+            self.uaf.doubted_action = Some(sent.clone());
+        }
         if consultation_pending {
             // A manual swap may change both the board and remaining uses during handoff.
             history.training_colors = [None; 5];
@@ -63,9 +68,6 @@ impl VisionCareerTracker {
                 b.uaf_state = None;
             }
             self.invalidate_current_turn_sweep();
-        }
-        if taken_back {
-            self.retract_saved_choice();
         }
     }
 }
@@ -266,7 +268,14 @@ pub(crate) fn advance_uaf_turn(
     controls: &ObservedControls,
 ) {
     tracker.uaf.overview_peek_active = false;
-    tracker.uaf.before_restored_action = None;
+    if let Some(before) = tracker.uaf.before_restored_action.take().filter(|_| 1 < prev_turn && prev_turn < new_turn) {
+        tracker.uaf.history.take_back_friend(*before, prev_turn - 1);
+    }
+    let doubted = tracker.uaf.doubted_action.take();
+    if doubted.is_some_and(|sent| new_turn == prev_turn + 1 && tracker.uaf.history.pending_action.as_ref() == Some(&sent)) {
+        tracker.uaf.before_restored_action =
+            Some(Box::new(VisionUafHistory { pending_action: None, ..tracker.uaf.history.clone() }));
+    }
     tracker.suppose_who_came_along();
     let stats = controls.hud_turn.as_ref().map_or([None; 5], |h| h.five_status);
     let history = &mut tracker.uaf.history;
@@ -287,7 +296,8 @@ pub(crate) fn advance_uaf_turn(
         && let Some(slot) = crate::vision_uaf_state::friend_slot(&tracker.deck_slots)
     {
         // The unproven turn may have raised it.
-        tracker.card_bonds[slot] = None;
+        let bond = tracker.card_bonds[slot].take();
+        history.doubt.bond = bond.or(history.doubt.bond);
     }
 }
 

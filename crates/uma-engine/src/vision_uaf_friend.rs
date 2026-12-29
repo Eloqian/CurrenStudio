@@ -1,5 +1,5 @@
 //! Progress of the scenario friend (都留岐凉花), from observed play only.
-use super::VisionUafHistory;
+use super::{FriendLostCause, VisionUafHistory};
 use crate::scenarios::uaf::UafGuests;
 use uma_brain::{CardDatabase, UafCardToken, UafFriendState};
 use uma_vision::{ObservedDeckSlot, ObservedTileDetail};
@@ -87,24 +87,25 @@ impl VisionUafHistory {
             .all(|(i, ty)| Some(i) == her || ty.is_some_and(|ty| !matches!(ty, 5 | 6)))
     }
 
-    pub(super) fn settle_friend_training(&mut self, on_tile: Option<bool>, succeeded: bool) {
-        if self.friend_stage == Some(0) && on_tile != Some(false) {
-            self.friend_stage = (on_tile == Some(true) && succeeded).then_some(1);
+    pub(super) fn settle_friend_training(&mut self, turn1: u16, on_tile: Option<bool>, succeeded: bool) {
+        if self.friend_stage != Some(0) || on_tile == Some(false) {
+            return;
+        }
+        self.friend_stage = (on_tile == Some(true) && succeeded).then_some(1);
+        if self.friend_stage.is_none() {
+            self.lost_friend(turn1, if on_tile.is_none() { FriendLostCause::PartnerUnread } else { FriendLostCause::TrainingFailed });
         }
     }
 
     /// Her bond shows the stage only while she is in sight. The next turns count on from it.
     /// The badge shows the last stage on every turn anew.
     pub(crate) fn keep_friend_stage(&mut self, read: &UafFriendState) {
-        if self.friend_stage.is_none() && read.kind != 0 && read.stage_known && read.stage < 2 {
-            (self.friend_stage, self.friend_outings_used) = (Some(read.stage), Some(read.outings_used));
+        if read.kind == 0 || !read.stage_known {
+            return;
         }
-    }
-
-    pub(super) fn forget_friend_turn(&mut self) {
-        self.friend_stage = self.friend_stage.filter(|&s| s == 2);
-        if self.friend_outings_used != Some(5) {
-            self.friend_outings_used = None;
+        self.doubt.lost = None;
+        if self.friend_stage.is_none() && read.stage < 2 {
+            (self.friend_stage, self.friend_outings_used) = (Some(read.stage), Some(read.outings_used));
         }
     }
 
@@ -144,19 +145,25 @@ impl VisionUafHistory {
             stage = None;
         } else if self.friend_badge_seen && stage != Some(2) && self.only_friend(deck, db) {
             stage = Some(2);
+        } else if stage.is_none() && self.doubt.met && outings == Some(0)
+            && (self.friend_badge == Some(false) || self.friend_unlisted)
+        {
+            // The button would keep its badge while an outing with her is left.
+            stage = Some(1);
         } else if stage.is_none() && (self.friend_badge == Some(false) || self.friend_unlisted)
             && let Some(bond) = observed_bonds[slot]
             && let Some(start) = limit_break
                 .and_then(|lb| db?.initial_bond(if ssr { RYOKA_SSR_CARD_ID } else { RYOKA_R_CARD_ID } as i32, lb))
-            && bond < start.saturating_add(FINISHED_BOND_GAIN)
+            && (outings == Some(0) || bond < start.saturating_add(FINISHED_BOND_GAIN))
         {
-            stage = Some(u8::from(bond > start));
+            stage = Some(u8::from(self.doubt.met || bond > start));
             outings = Some(0);
         }
         if stage == Some(2) && self.friend_badge == Some(false) {
             // The button keeps its badge as long as an outing with her is left.
             outings = outings.or(Some(5));
         }
+        cards[slot].friendship = observed_bonds[slot].or(self.doubt.bond).or(cards[slot].friendship);
         let unique = if ssr { cards[slot].friendship.map(|b| b >= UNIQUE_BOND) } else { Some(false) };
         if let (Some(stage), Some(used), Some(unique)) = (stage, outings, unique) {
             out.stage_known = true;

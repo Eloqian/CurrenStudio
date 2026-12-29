@@ -256,7 +256,7 @@ fn a_badge_shared_with_a_group_is_looked_up_once_a_turn() {
     let peek = |rt: &mut RuntimeController| {
         let mut lobby = badged_lobby(true);
         lobby.turn_options = vec![crate::flow::TurnOption { train: 8, target: (5, 6), visual_score: None, consumes: None }];
-        rt.vision_tracker.drive_outing_peek(SceneId::CultivationLobby, &lobby, rt.card_db.as_ref()).is_some()
+        rt.vision_tracker.drive_outing_peek(SceneId::CultivationLobby, &lobby, rt.card_db.as_ref(), 0).is_some()
     };
     assert!(peek(&mut rt));
     let list = ObservedControls {
@@ -314,4 +314,29 @@ fn a_value_hidden_twice_is_still_read_while_the_training_stays_selected() {
     assert_eq!(read(&rt), (Some(-10.0), vec![Some(40), Some(60)]));
     show(&mut rt, SceneId::Training, &hidden);
     assert_eq!(read(&rt), (Some(-10.0), vec![Some(40), Some(60)]));
+}
+
+/// The arrows of a list that is still fading in cannot be read.
+#[test]
+fn the_list_stays_open_until_it_has_told_the_count_but_not_for_ever() {
+    use crate::vision_sweep::SweepAction;
+    let mut rt = runtime();
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    show(&mut rt, SceneId::CultivationLobby, &badged_lobby(true));
+    let page = |friend_done, friend_listed| ObservedControls {
+        outing: uma_vision::ObservedOutingModal { cancel: Some((7, 8)), friend_done, friend_listed, ..Default::default() },
+        ..Default::default()
+    };
+    let closes = |rt: &mut RuntimeController, page: &ObservedControls, now| {
+        matches!(rt.vision_tracker.drive_outing_peek(SceneId::Outing, page, None, now), Some(SweepAction::Tap(_)))
+    };
+    for (told, listed) in [(Some(2), Some(true)), (None, Some(false))] {
+        rt.vision_tracker.note_outing_peek(20);
+        assert!(!closes(&mut rt, &page(None, Some(true)), 1_000));
+        assert!(!closes(&mut rt, &page(None, None), 1_400));
+        assert!(closes(&mut rt, &page(told, listed), 1_500));
+    }
+    rt.vision_tracker.note_outing_peek(20);
+    assert!(!closes(&mut rt, &page(None, Some(true)), 9_000));
+    assert!(closes(&mut rt, &page(None, Some(true)), 11_000), "what cannot be read stays unknown");
 }

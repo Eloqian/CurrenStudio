@@ -27,6 +27,9 @@ pub struct VisionParityStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub degradation_reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub degradation_detail: Option<String>,
+    /// Since when and why the outings with the scenario friend are unsure, while they are missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub friend_lost: Option<crate::vision_uaf_state::FriendLost>,
 }
 
 #[derive(Debug, Clone)]

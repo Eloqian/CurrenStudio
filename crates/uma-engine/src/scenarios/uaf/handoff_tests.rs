@@ -91,12 +91,11 @@ fn paused_race_entry_cancelled_for_manual_training_discards_stale_heat() {
 }
 
 #[test]
-fn handoff_preserves_only_an_observed_race_outcome() {
+fn handoff_preserves_an_observed_race_outcome() {
     let mut rt = runtime();
     select(&mut rt, 6);
-    assert!(rt.vision_tracker.uaf.history.pending_action.is_some());
     rt.invalidate_selections();
-    assert!(rt.vision_tracker.uaf.history.pending_action.is_none());
+    assert!(rt.vision_tracker.uaf.history.pending_action.is_some(), "the totals of the next turn decide");
     select(&mut rt, 9);
     observe(&mut rt, SceneId::RaceResult, 20, UafObservation::default());
     assert!(rt.vision_tracker.uaf.history.pending_action.is_none());

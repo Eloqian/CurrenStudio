@@ -2,6 +2,7 @@
 //! solver requests, live vectors or a training sweep.
 use super::super::{VisionCareerTracker, alarm::RaceUsage};
 use crate::vision_aptitudes::AptitudeTracker;
+use crate::vision_uaf_state::{PendingUafAction, PendingUafActionKind, VisionUafHistory};
 use crate::{ObservedControls, VerifiedDeck};
 use serde::{Deserialize, Serialize};
 use uma_core::{AptitudeProvenance, ObservedFullAptitudes, ScenarioKind, SceneId, SnapshotIdentity};
@@ -105,7 +106,10 @@ pub(super) struct VisionCareerCheckpoint {
     is_qie_zhe: Option<bool>,
     zhong_ma_blue: Option<[i32; 5]>,
     hud_stats: [Option<u16>; 5],
-    uaf_history: crate::vision_uaf_state::VisionUafHistory,
+    uaf_history: VisionUafHistory,
+    /// The history before the action that no total of this turn has confirmed yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before_action: Option<Box<VisionUafHistory>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) uaf_finish: Option<crate::vision_uaf_state::UafRaceResult>,
     aptitudes: Option<Grades>,
@@ -167,6 +171,8 @@ impl VisionCareerCheckpoint {
             hud_stats,
             uaf_finish: race.pending_uaf_finish(game),
             uaf_history: v.uaf.history.checkpoint(v.last_turn),
+            before_action: v.uaf.before_restored_action.as_ref()
+                .map(|before| Box::new(before.checkpoint(v.last_turn.saturating_sub(1)))),
             aptitudes: aptitudes
                 .current()
                 .filter(|r| {
@@ -209,6 +215,8 @@ impl VisionCareerCheckpoint {
                 result.turn == self.last_turn && (1..=18).contains(&result.rank)
             })
             && self.uaf_history.valid_checkpoint(self.last_turn)
+            && self.before_action.as_ref()
+                .is_none_or(|before| self.last_turn > 1 && before.valid_checkpoint(self.last_turn - 1))
     }
 
     /// Whether the live stats can follow from the saved ones. An event can take a little away.
@@ -217,13 +225,6 @@ impl VisionCareerCheckpoint {
         self.hud_stats.iter().zip(hud.five_status)
             .filter_map(|(saved, live)| Some(live?.saturating_add(50) >= (*saved)?))
             .reduce(|a, b| a && b)
-    }
-
-    /// The same record after the player got the chance to choose otherwise.
-    pub(super) fn without_choice(&self) -> Option<Self> {
-        let mut next = self.clone();
-        next.uaf_history.pending_action.take_if(|a| !a.kind.is_committed())?;
-        Some(next)
     }
 
     /// Everything a running program would still know in this turn, or in a later one.
@@ -247,9 +248,11 @@ impl VisionCareerCheckpoint {
             // Another career can have come this far by now. The formation page and the sport
             // levels tell.
             tracker.uaf.career_doubted = true;
-            tracker.uaf.levels_before_gap = (!self.uaf_history.level_drift_dirty).then_some(self.uaf_history.sport_levels);
+            let known = self.before_action.as_deref().unwrap_or(&self.uaf_history);
+            tracker.uaf.levels_before_gap = (!known.level_drift_dirty).then_some(known.sport_levels);
         }
         tracker.uaf.history = self.uaf_history.clone();
+        tracker.uaf.before_restored_action.clone_from(&self.before_action);
         let history = &mut tracker.uaf.history;
         if exact {
             tracker.alarm_race = self.alarm_race;
@@ -258,9 +261,11 @@ impl VisionCareerCheckpoint {
             if matches!(scene, SceneId::CultivationLobby | SceneId::Training) {
                 history.pending_action.take_if(|a| !a.kind.is_committed());
             }
-        } else {
+        }
+        // Nobody saw whether the game took the action. A finish was seen.
+        tracker.uaf.doubted_action = history.pending_action.clone().filter(|a| a.kind != PendingUafActionKind::ObservedRace);
+        if !exact {
             if let Some(result) = self.uaf_finish {
-                use crate::vision_uaf_state::{PendingUafAction, PendingUafActionKind};
                 history.record_race(result);
                 // Files from before the action was kept.
                 history.pending_action.get_or_insert(PendingUafAction {
@@ -268,17 +273,7 @@ impl VisionCareerCheckpoint {
                     kind: PendingUafActionKind::ObservedRace,
                 });
             }
-            // Nobody saw whether the game took the action. A finish was seen.
-            let doubted = history.pending_action.as_ref()
-                .is_some_and(|a| a.kind != crate::vision_uaf_state::PendingUafActionKind::ObservedRace && turn == a.turn1 + 1)
-                .then(|| Box::new(crate::vision_uaf_state::VisionUafHistory {
-                    pending_action: None, ..history.clone()
-                }));
             crate::vision_career_uaf::advance_uaf_turn(tracker, self.last_turn, turn, controls);
-            // An outing with an unread name keeps its own second reading.
-            if tracker.uaf.before_restored_action.is_none() {
-                tracker.uaf.before_restored_action = doubted;
-            }
         }
         tracker.alarm_run_verified = exact && self.alarm_run_verified;
         tracker.alarm_race_verified = exact && self.alarm_race_verified;

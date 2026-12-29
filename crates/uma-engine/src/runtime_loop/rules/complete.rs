@@ -103,7 +103,7 @@ pub(super) fn uaf(
         // Opened before a restart or by the player. Read the turn first.
         return Some(crate::scenarios::navigate(list.back_button, "return to lobby for race turn"));
     }
-    if scene == SceneId::Outing && let Some(action) = tracker.drive_outing_peek(scene, controls, rt.card_db.as_ref()) {
+    if scene == SceneId::Outing && let Some(action) = tracker.drive_outing_peek(scene, controls, rt.card_db.as_ref(), now_ms) {
         return match action {
             SweepAction::Tap(action) => Some(action),
             SweepAction::Wait(reason) => Some(crate::scenarios::wait(reason)),
@@ -164,7 +164,7 @@ pub(super) fn uaf(
     // Whatever was planned from an earlier reading is over, and nothing awaits a receipt.
     rt.router.uaf.reset();
     let peek = tracker.drive_deck(scene, controls).or_else(|| tracker.drive_conditions(scene, controls))
-        .or_else(|| tracker.drive_outing_peek(scene, controls, rt.card_db.as_ref())).or_else(|| {
+        .or_else(|| tracker.drive_outing_peek(scene, controls, rt.card_db.as_ref(), now_ms)).or_else(|| {
         crate::vision_career_uaf::drive_uaf_overview_peek(
             scene, controls, tracker, &mut rt.vision_sweeper, now_ms,
         )

@@ -3,7 +3,7 @@
 use super::VisionUafHistory;
 use uma_brain::race_planner::{CareerGoals, PlaceGoal, StoryRace, catalog_grade};
 use uma_brain::{GameCatalog, RaceGrade, UafRaceSchedule, UafTurnInput};
-use uma_core::RaceScheduleConfig;
+use uma_core::{RaceScheduleConfig, UAF_TOURNAMENT_TARGETS, uaf_completed_tournaments};
 use uma_vision::ObservedRaceGrade;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -74,6 +74,7 @@ impl VisionUafHistory {
             })
             && self.friend_stage.is_none_or(|s| s <= 2)
             && self.friend_outings_used.is_none_or(|n| n <= 5)
+            && self.doubt.valid(turn)
             && self
                 .sport_levels
                 .iter()
@@ -91,6 +92,14 @@ impl VisionUafHistory {
                     && (1..=18).contains(&r.rank)
                     && self.non_race_turns & (1u128 << (t - 1)) == 0
             })
+    }
+
+    /// A level that has reached the target by now does not tell when it did, and none of the
+    /// recorded pages shows the results of an earlier tournament.
+    pub(crate) fn wins_lost(&self, turn1: u16) -> bool {
+        UAF_TOURNAMENT_TARGETS.iter().zip(&self.win_history).take(uaf_completed_tournaments(turn1))
+            .any(|(&target, wins)| wins.iter().flatten().zip(self.sport_levels)
+                .any(|(win, lv)| win.is_none() && lv.is_some_and(|lv| lv >= target)))
     }
 
     pub(crate) fn record_race(&mut self, result: UafRaceResult) {

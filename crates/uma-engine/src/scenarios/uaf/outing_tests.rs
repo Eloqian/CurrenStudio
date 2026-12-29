@@ -235,6 +235,18 @@ fn the_totals_after_an_outing_with_somebody_unread_tell_who_it_was() {
     for before in [None, Some(None)] {
         assert_eq!(went(1, before, alone), (Some(10), Some(1), Some(0), Some(true), false));
         assert_eq!(went(1, before, hers), (Some(11), Some(2), Some(1), Some(true), false));
+        // One total that fits is not enough while the others are unread.
+        let mut tracker = open(8);
+        tracker.deck_slots = deck(30188);
+        tracker.uaf.history.friend_stage = Some(1);
+        note_uaf_dispatched(&mut tracker, 10, &tap(FRIEND, PICK_GUEST), &[]);
+        tracker.on_uaf_handoff(false);
+        for totals in [[Some(54), None, None], [54, 50, 50].map(Some)] {
+            let mut page = ObservedControls { hud_turn: Some(VisionTurnObservation { turn: Some(11), ..Default::default() }), ..Default::default() };
+            page.uaf.lobby = Some(uma_vision::UafLobbyObservation { color_totals: totals, ..Default::default() });
+            tracker.observe_frame("fixture", SourceEpoch(1), "outing", ScenarioKind::Uaf, SceneId::CultivationLobby, &page);
+        }
+        assert_eq!((tracker.uaf.history.friend_stage, tracker.uaf.history.friend_outings_used), (None, None));
         // Neither: something else happened, and nothing is made up.
         let (_, stage, used, rested, reread) = went(1, before, [49, 58, 50].map(Some));
         assert_eq!((stage, used, rested, reread), (None, None, None, true));

@@ -13,8 +13,11 @@ mod tiles;
 mod races;
 #[path = "vision_uaf_friend.rs"]
 mod friend;
+#[path = "vision_uaf_gap.rs"]
+mod gap;
 pub(crate) use action::{PendingUafAction, PendingUafActionKind};
 pub(crate) use friend::{card_types, friend_on_tile, friend_slot, guests, places};
+pub use gap::{FriendLost, FriendLostCause};
 pub(crate) use races::{UafRaceResult, race_grade_code};
 
 use uma_brain::{UafCardToken, UafNpcObservation, UafTurnInput};
@@ -49,6 +52,7 @@ pub(crate) struct VisionUafHistory {
     pub friend_outings_used: Option<u8>,
     /// The outing button has shown a friend outing in this career.
     pub friend_badge_seen: bool,
+    pub doubt: gap::FriendDoubt,
     #[serde(skip)]
     pub friend_badge: Option<bool>,
     /// She was not on the outing list of this turn.
@@ -293,14 +297,6 @@ impl VisionUafHistory {
         changed
     }
 
-    /// A level that has reached the target by now does not tell when it did, and none of the
-    /// recorded pages shows the results of an earlier tournament.
-    pub fn wins_lost(&self, turn1: u16) -> bool {
-        UAF_TOURNAMENT_TARGETS.iter().zip(&self.win_history).take(uaf_completed_tournaments(turn1))
-            .any(|(&target, wins)| wins.iter().flatten().zip(self.sport_levels)
-                .any(|(win, lv)| win.is_none() && lv.is_some_and(|lv| lv >= target)))
-    }
-
     fn invalidate_color_history(&mut self, affected: Option<UafSportColor>) {
         self.level_drift_dirty = true;
         self.levels_proved = false;
@@ -316,9 +312,9 @@ impl VisionUafHistory {
         }
     }
 
-    fn invalidate_unknown_turn(&mut self) {
+    fn invalidate_unknown_turn(&mut self, from: u16, to: u16, cause: FriendLostCause) {
         self.last_turn_not_train = None;
-        self.forget_friend_turn();
+        self.doubt_friend(from, to, cause);
         self.invalidate_color_history(None);
     }
 
@@ -342,7 +338,7 @@ impl VisionUafHistory {
                     self.last_turn_not_train = Some(false);
                     let succeeded = fail_rate == Some(0) || stat_before.zip(stats_after[usize::from(slot)])
                         .is_some_and(|(before, after)| after > before);
-                    self.settle_friend_training(friend_on_tile, succeeded);
+                    self.settle_friend_training(prev_turn1, friend_on_tile, succeeded);
                     if succeeded && let Some(col) = color {
                         let ci = col.index();
                         let mut any_unknown = training_colors.iter().any(Option::is_none);
@@ -380,9 +376,9 @@ impl VisionUafHistory {
                 }
                 PendingUafActionKind::Outing { is_friend: None } | PendingUafActionKind::OutingWithSomeone => {
                     // Neither the participant nor the action that consumed this turn is known.
+                    self.invalidate_unknown_turn(prev_turn1, new_turn1, FriendLostCause::CompanionUnread);
                     self.sport_levels = [None; 15];
                     self.sport_level_last_turn = [None; 15];
-                    self.invalidate_unknown_turn();
                 }
                 PendingUafActionKind::Rest | PendingUafActionKind::Infirmary
                 | PendingUafActionKind::RegisteredRace | PendingUafActionKind::ObservedRace
@@ -393,7 +389,7 @@ impl VisionUafHistory {
             }
             self.recompute_heat_crossings();
         } else if new_turn1 > prev_turn1 {
-            self.invalidate_unknown_turn();
+            self.invalidate_unknown_turn(prev_turn1, new_turn1, FriendLostCause::TurnsNotSeen);
         }
         self.levels_proved &= deterministic_step;
         let exact_loss_allowed = new_turn1 == prev_turn1 + 1 && !self.level_drift_dirty && deterministic_step;

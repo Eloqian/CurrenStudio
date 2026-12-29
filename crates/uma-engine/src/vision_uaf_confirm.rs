@@ -20,8 +20,9 @@ impl VisionUafHistory {
         }
         self.level_drift_dirty = false;
         self.levels_confirmed_turn = Some(turn1);
+        let counted = self.count_unseen_outings(turn1);
         let current = [Some(turn1); 15];
-        std::mem::replace(&mut self.sport_level_last_turn, current) != current || settled
+        std::mem::replace(&mut self.sport_level_last_turn, current) != current || settled || counted
     }
 
     pub fn needs_overview_peek(&self, turn1: u16) -> bool {

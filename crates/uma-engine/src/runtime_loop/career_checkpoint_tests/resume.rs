@@ -246,12 +246,12 @@ fn real_spending_still_needs_a_review_before_a_start() {
 }
 
 #[test]
-fn saving_settings_or_pausing_keeps_a_committed_training() {
+fn saving_settings_or_pausing_keeps_what_was_sent() {
     let train = PendingUafActionKind::Train {
         slot: 1, color: None, training_colors: [None; 5], level_gains: [None; 5],
         fail_rate: Some(0), stat_before: None, friend_on_tile: None,
     };
-    for (kind, survives_pause) in [(train, true), (PendingUafActionKind::Rest, false)] {
+    for kind in [train, PendingUafActionKind::Rest] {
         let e = EngineService::new(AppConfig::default());
         let action = Some(PendingUafAction { turn1: 38, kind });
         let kept = || e.runtime.lock().unwrap().vision_tracker.uaf.history.pending_action.clone();
@@ -259,7 +259,7 @@ fn saving_settings_or_pausing_keeps_a_committed_training() {
         e.update_config(AppConfig::default()).unwrap();
         assert_eq!(kept(), action);
         e.try_set_run_status(SessionRunStatus::paused("User paused")).unwrap();
-        assert_eq!(kept().is_some(), survives_pause);
+        assert_eq!(kept(), action);
     }
 }
 

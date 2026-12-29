@@ -44,7 +44,7 @@ pub(crate) struct PendingUafAction {
 }
 
 /// Every training raises its sport by at least this much.
-const BASE_GAIN: u8 = 3;
+pub(super) const BASE_GAIN: u8 = 3;
 /// What the turn after a rest, an outing or a race adds to every training.
 const RESTED_GAIN: u8 = 3;
 /// Added by the number of support cards on the training.
@@ -104,6 +104,9 @@ impl VisionCareerTracker {
                 before.pending_action = None;
                 crate::vision_career_uaf::advance_uaf_turn(self, turn - 1, turn, controls);
                 if !other || !differs(&self.uaf.history) {
+                    if other && shown.contains(&None) {
+                        self.uaf.before_restored_action = Some(before);
+                    }
                     return true;
                 }
             }
