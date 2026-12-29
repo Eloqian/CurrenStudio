@@ -128,7 +128,7 @@ fn opening(rt: &mut RuntimeController, game: &crate::CommittedSnapshot, deck: [(
     tracker.uaf.history.init_turn1();
     tracker.uaf.history.tile_level_gains = [Some(3); 5];
     tracker.uaf.history.training_colors = [UafSportColor::Blue, UafSportColor::Red, UafSportColor::Yellow, UafSportColor::Blue, UafSportColor::Red].map(Some);
-    tracker.card_bonds = [Some(20); 8];
+    tracker.card_bonds = [Some(20); 9];
     tracker.zhong_ma_blue = Some([3, 1, 4, 2, 0]);
     let b = tracker.bundle.as_mut().unwrap();
     (b.max_vital, b.lobby_vital, b.swept_mask, b.sweep_complete) = (Some(100), Some(100), 31, true);
@@ -312,6 +312,58 @@ fn the_search_plays_with_every_friend_and_group_card() {
     let _ = std::fs::remove_dir_all(&models);
 }
 
+/// Two successive previews of a career with no Ryoka card. A blue background
+/// looked like the badge of the only speed card on the second training.
+#[test]
+fn ryoka_without_a_card_keeps_her_bond_but_never_adds_a_card_bonus() {
+    let cfg = uma_core::AppConfig::default();
+    let data = uma_brain::game_data::GameData::decode(&crate::runtime_tests::game_data_files()).unwrap();
+    let service = EngineService::new(cfg.clone());
+    let mut proposal = crate::runtime_tests::proposal("npc");
+    (proposal.scenario, proposal.max_turn, proposal.turn) = (ScenarioKind::Uaf, 78, 1);
+    let game = service.commit_vision(proposal).unwrap();
+    let mut rt = RuntimeController::from_config(&cfg);
+    let deck = [30173, 30010, 30178, 30179, 30183, 30187];
+    opening(&mut rt, &game, deck.map(|id| (id, 4)), [&[]; 5]);
+    let tracker = &mut rt.vision_tracker;
+    tracker.card_bonds[8] = None;
+    let index: uma_vision::CardSignatureIndex = serde_json::from_str(
+        include_str!("../../../../../resources/vision_refs/partner_portrait_signatures.json")).unwrap();
+    let refs = crate::PartnerReferences { cards: Some(&data.cards), portraits: Some(&index), deck_seen: true };
+    let person = |id, card_type, bond_pct| uma_vision::ObservedPartner {
+        occupied: true, card_type, bond_pct, portrait_vector: Some(index.entry_vectors(id).next().unwrap().to_vec()),
+        ..Default::default()
+    };
+    let read = |tracker: &crate::vision_career::VisionCareerTracker| tracker.assemble_uaf_input(
+        &cfg.races, Some(&data.catalog), Some(&data.cards), Default::default()).unwrap();
+    for (slot, badge, bond) in [(3, None, None), (3, None, Some(0)), (2, Some(0), None), (2, Some(0), Some(8))] {
+        let mut tile = tracker.bundle.as_ref().unwrap().tiles[slot].clone().unwrap();
+        tile.partners = vec![person(104, badge, bond)];
+        if slot == 2 {
+            tile.partners.extend([person(30173, Some(1), Some(30)), person(30010, Some(4), Some(19))]);
+        }
+        tracker.record_swept_tile(slot, tile, None, refs);
+        let (input, needs) = read(tracker);
+        assert_eq!(input.npcs[2].friendship, bond);
+        assert_eq!(input.npcs[2].at_train, std::array::from_fn(|i| i == slot));
+        assert_eq!(input.friend.kind, 0);
+        assert!(!input.cards[2].at_train[slot]);
+        if let Some(bond) = bond {
+            assert!(needs.complete(), "{:?}", needs.items);
+            let x = uma_brain::encode_uaf_nn_v2(&input, &uma_brain::compile_objective(&cfg.training), &uma_brain::legal_action_mask(&input));
+            assert!((x[275] - f32::from(bond) / 100.).abs() < 1e-6);
+            assert_eq!(x[279 + slot], 1.);
+            let expected = if slot == 3 { 1. } else { 1.43 };
+            assert!((input.tiles[slot].unwrap().card_multiplier.unwrap() - expected).abs() < 1e-5);
+        } else {
+            assert!(needs.items.contains(&crate::follow::FollowMissing::new("npc_bonds", Some(slot), true)));
+        }
+        tracker.bundle.as_mut().unwrap().tiles[slot].as_mut().unwrap().partners.clear();
+    }
+    let (input, _) = read(tracker);
+    assert_eq!((input.npcs[2].friendship, input.npcs[2].at_train), (Some(8), [false; 5]));
+}
+
 #[test]
 fn partner_multiplier_and_confirmed_bonds_reach_the_r83_input() {
     let data = uma_brain::game_data::GameData::decode(&crate::runtime_tests::game_data_files()).unwrap();
@@ -344,7 +396,7 @@ fn partner_multiplier_and_confirmed_bonds_reach_the_r83_input() {
     tracker.uaf.history.friend_stage = Some(0);
     tracker.uaf.history.tile_level_gains = [Some(3); 5];
     tracker.uaf.history.training_colors = [Some(UafSportColor::Blue); 5];
-    tracker.card_bonds = [Some(80); 8];
+    tracker.card_bonds = [Some(80); 9];
     tracker.zhong_ma_blue = Some([0, 9, 9, 0, 0]);
     let b = tracker.bundle.as_mut().unwrap();
     (b.max_vital, b.lobby_vital, b.swept_mask, b.sweep_complete) = (Some(100), Some(67), 31, true);

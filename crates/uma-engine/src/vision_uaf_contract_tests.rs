@@ -124,7 +124,7 @@ fn readiness_requires_six_filled_limit_breaks_and_projects_hint_target() {
         failure_bias: 0, charming: false, positive: false,
     });
     tr.zhong_ma_blue = Some([0, 9, 9, 0, 0]);
-    tr.card_bonds = [Some(80); 8];
+    tr.card_bonds = [Some(80); 9];
     tr.uaf.history.tile_level_gains = [Some(3); 5];
     for slot in 0..5 {
         tr.record_swept_tile(slot, ObservedTileDetail {

@@ -206,7 +206,7 @@ impl ReadingNeeds {
         // Someone on a training shows the bond there, so that page is read again.
         for (i, tile) in b.tiles.iter().enumerate() {
             if tile.iter().flat_map(|t| &t.partners).filter_map(|p| p.npc_slot)
-                .any(|npc| npc < 2 && input.npcs[npc].friendship.is_none())
+                .any(|npc| input.npcs.get(npc).is_some_and(|p| p.friendship.is_none()))
             {
                 needs.need(&format!("tile_{}", i + 1), "npc_bonds", Some(i), true);
             }

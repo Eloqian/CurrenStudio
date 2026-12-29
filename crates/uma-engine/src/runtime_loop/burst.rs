@@ -198,7 +198,7 @@ impl RuntimeFrameBridge {
             cards: rt.card_db.as_ref(), portraits: rt.partner_index.as_deref(), deck_seen: tracker.uaf.deck_seen,
         };
         // The ordinary steps look at that training until it is settled.
-        if refs.ring_unsettled(&tracker.deck_slots, &detail) {
+        if refs.ring_unsettled(tracker, &detail) {
             return;
         }
         let Some((instance, epoch, run)) = tracker.bundle.as_ref()

@@ -128,7 +128,7 @@ fn save(dir: &Temp, turn: u16) -> String {
     {
         let mut rt = e.runtime.lock().unwrap();
         let v = &mut rt.vision_tracker;
-        v.card_bonds = [24, 27, 27, 39, 36, 17, 0, 0].map(Some);
+        v.card_bonds = [24, 27, 27, 39, 36, 17, 0, 0, 8].map(Some);
         v.max_vital = Some(100);
         v.permanent_levels = [Some(1); 5];
     }
@@ -172,7 +172,7 @@ fn same_turn_restart_rebinds_grades_and_requires_a_fresh_sweep() {
         let v = &rt.vision_tracker;
         assert_eq!(v.uma_id, Some(100201));
         assert!(v.started_from_turn1);
-        assert_eq!(v.card_bonds, [24, 27, 27, 39, 36, 17, 0, 0].map(Some));
+        assert_eq!(v.card_bonds, [24, 27, 27, 39, 36, 17, 0, 0, 8].map(Some));
         assert_eq!(v.permanent_levels, [Some(1); 5]);
         assert_eq!(v.max_vital, Some(100));
         assert_eq!(
@@ -202,6 +202,22 @@ fn same_turn_restart_rebinds_grades_and_requires_a_fresh_sweep() {
 }
 
 #[test]
+fn a_legacy_checkpoint_keeps_all_eight_bonds_and_no_unseen_ryoka_bond() {
+    let dir = Temp::new();
+    save(&dir, 3);
+    let mut old: serde_json::Value = serde_json::from_slice(&fs::read(dir.file()).unwrap()).unwrap();
+    assert_eq!(old.as_object_mut().unwrap().remove("ryoka_npc_bond").unwrap(), 8);
+    fs::write(dir.file(), old.to_string()).unwrap();
+
+    let e = dir.engine();
+    feed(&e, SceneId::Training, None, hud(3));
+    let rt = e.runtime.lock().unwrap();
+    assert_eq!(rt.vision_tracker.card_bonds[..8], [24, 27, 27, 39, 36, 17, 0, 0].map(Some));
+    assert_eq!(rt.vision_tracker.card_bonds[8], None);
+    assert!(!dir.file().with_extension("json.bak").exists());
+}
+
+#[test]
 fn unseen_turn_keeps_what_was_read_but_not_the_alarms() {
     let dir = Temp::new();
     save(&dir, 3);
@@ -211,7 +227,7 @@ fn unseen_turn_keeps_what_was_read_but_not_the_alarms() {
     let v = &rt.vision_tracker;
     assert_eq!(v.uma_id, Some(100201));
     assert!(v.deck_slots.iter().all(Option::is_some));
-    assert_eq!(v.card_bonds, [24, 27, 27, 39, 36, 17, 0, 0].map(Some));
+    assert_eq!(v.card_bonds, [24, 27, 27, 39, 36, 17, 0, 0, 8].map(Some));
     assert_eq!((v.permanent_levels, v.max_vital), ([Some(1); 5], Some(100)));
     assert_eq!(v.uaf.history.last_turn_not_train, None);
     assert_eq!(v.verified_alarms_used_in_run(), None);
@@ -316,6 +332,7 @@ fn corrupt_wrong_version_and_invalid_fields_are_set_aside_on_load() {
         ("/permanent_levels/1", 127),
         ("/aptitudes/grades/surface/1", 8),
         ("/card_bonds/0", 101),
+        ("/ryoka_npc_bond", 101),
         ("/last_turn", 0),
         ("/last_turn", 79),
     ] {

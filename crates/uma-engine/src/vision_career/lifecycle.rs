@@ -67,8 +67,8 @@ impl VisionCareerTracker {
             };
             if from_t1 && scenario == ScenarioKind::Uaf {
                 self.uaf.history.init_turn1();
-                // Both staff members start every career as strangers.
-                self.card_bonds[6..].fill(Some(0));
+                // The director and reporter start at zero. Ryoka depends on the deck.
+                self.card_bonds[6..8].fill(Some(0));
             }
             return next_id;
         }
@@ -78,8 +78,7 @@ impl VisionCareerTracker {
             self.alarm_race_verified = true;
             if scenario == ScenarioKind::Uaf {
                 self.uaf.history.init_turn1();
-                // Both staff members start every career as strangers.
-                self.card_bonds[6..].fill(Some(0));
+                self.card_bonds[6..8].fill(Some(0));
             }
         }
         if scene != SceneId::AlarmPrompt {

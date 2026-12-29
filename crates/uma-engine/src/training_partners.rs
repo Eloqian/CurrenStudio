@@ -2,6 +2,10 @@
 
 use uma_vision::{ObservedDeckSlot, ObservedPartner, ObservedTileDetail};
 
+/// Training-page portraits in the same order as the UAF network. The last one
+/// belongs to the scenario only when neither of her support cards is in the deck.
+const NPC_PORTRAITS: [u32; 3] = [102, 103, 104];
+
 /// Lookup sources shared by the sweep and offline frame replay.
 #[derive(Default, Clone, Copy)]
 pub struct PartnerReferences<'a> {
@@ -26,9 +30,13 @@ impl PartnerReferences<'_> {
 
     /// The portrait of a group card is there before its ring has faded in. Until then the page
     /// does not tell what the training is worth.
-    pub(crate) fn ring_unsettled(&self, deck: &[Option<ObservedDeckSlot>; 6], tile: &ObservedTileDetail) -> bool {
-        self.groups(deck).contains(&Some(true))
-            && tile.partners.iter().any(|p| p.card_type == Some(5) && p.ring.is_none())
+    pub(crate) fn ring_unsettled(&self, tracker: &crate::vision_career::VisionCareerTracker, tile: &ObservedTileDetail) -> bool {
+        self.groups(&tracker.deck_slots).contains(&Some(true))
+            && tile.partners.iter().filter(|p| p.card_type == Some(5) && p.ring.is_none()).any(|p| {
+                // A false badge on someone without a card has no ring to wait for.
+                let ctx = TileEvalCtx::new(*self, &tracker.deck_slots);
+                !matches!(ctx.by_portrait(&ctx.scores(p, &tracker.partner_vectors)), Some(PartnerId::Npc(_)))
+            })
     }
 
     /// Which cards of the deck are group cards.
@@ -40,7 +48,7 @@ impl PartnerReferences<'_> {
 /// How much each person looks like the portrait, at the alignment that suits them best.
 struct Scores {
     /// The staff were stored from the page itself, so only the exact place counts.
-    npcs: [Option<f32>; 2],
+    npcs: [Option<f32>; 3],
     live: [Option<f32>; 6],
     indexed: [Option<f32>; 6],
     /// `indexed` at the exact place only.
@@ -50,12 +58,12 @@ struct Scores {
 struct TileEvalCtx<'a> {
     refs: PartnerReferences<'a>,
     ids: [Option<u32>; 6],
+    has_ryoka_card: Option<bool>,
     types: [Option<u8>; 6],
-    cached: &'a [Option<Vec<f32>>; 6],
 }
 
 const LIVE_MATCH: f32 = 0.84;
-/// Staff look at least 0.97 like themselves. Cards reach 0.70 of the reporter.
+/// In the recorded frames Ryoka scores at least 0.96. Cards reach 0.70 of the reporter.
 const STAFF_MATCH: f32 = 0.85;
 /// By this much a portrait has to look more like somebody outside the deck.
 const STRANGER_MARGIN: f32 = 0.12;
@@ -89,13 +97,37 @@ fn likeness<'a>(portraits: impl Iterator<Item = &'a [f32]>, reference: &[f32]) -
         .filter(|s| s.is_finite()).reduce(f32::max)
 }
 
-impl TileEvalCtx<'_> {
-    fn scores(&self, part: &ObservedPartner) -> Scores {
+impl<'a> TileEvalCtx<'a> {
+    fn new(refs: PartnerReferences<'a>, deck: &[Option<ObservedDeckSlot>; 6]) -> Self {
+        let ids = deck.each_ref().map(|s| s.as_ref()?.card_id);
+        let types = ids.map(|id| refs.card_type(id?));
+        let has_ryoka_card = crate::vision_career_uaf::deck_has_ryoka(deck);
+        Self { refs, ids, types, has_ryoka_card }
+    }
+
+    fn staff_score(&self, part: &ObservedPartner, id: u32) -> Option<f32> {
+        self.refs.portraits?.entry_vectors(id)
+            .filter_map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v)).reduce(f32::max)
+    }
+
+    /// A restored formation can belong to the previous career. A clear Ryoka face
+    /// with the opposite role must not write a bond until the formation is shown.
+    fn role_conflict(&self, part: &ObservedPartner) -> bool {
+        let friend_badge = part.card_type == Some(5);
+        !self.refs.deck_seen && self.has_ryoka_card.is_some_and(|in_deck| in_deck != friend_badge)
+            && self.staff_score(part, NPC_PORTRAITS[2]).is_some_and(|s| s >= STAFF_MATCH)
+    }
+
+    fn scores(&self, part: &ObservedPartner, cached: &[Option<Vec<f32>>; 6]) -> Scores {
         let entries = |id| self.refs.portraits.into_iter().flat_map(move |index| index.entry_vectors(id));
         Scores {
-            npcs: [102, 103].map(|id| entries(id)
-                .filter_map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v)).reduce(f32::max)),
-            live: self.cached.each_ref().map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v.as_deref()?)),
+            npcs: NPC_PORTRAITS.map(|id| {
+                if id == NPC_PORTRAITS[2] && self.has_ryoka_card != Some(false) {
+                    return None;
+                }
+                self.staff_score(part, id)
+            }),
+            live: cached.each_ref().map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v.as_deref()?)),
             indexed: self.ids.map(|id| entries(id?).filter_map(|v| likeness(alignments(part), v)).reduce(f32::max)),
             exact: self.ids.map(|id| entries(id?)
                 .filter_map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v)).reduce(f32::max)),
@@ -107,7 +139,8 @@ impl TileEvalCtx<'_> {
         let deck = scores.strongest();
         let top = best(&deck);
         if let Some((slot, score)) = best(&scores.npcs) {
-            let second = scores.npcs[1 - slot].into_iter().chain(top.map(|(_, s)| s)).fold(0.0, f32::max);
+            let second = scores.npcs.iter().enumerate().filter_map(|(i, &s)| if i == slot { None } else { s })
+                .chain(top.map(|(_, s)| s)).fold(0.0, f32::max);
             if score >= STAFF_MATCH && score - second >= 0.12 {
                 return Some(PartnerId::Npc(slot));
             }
@@ -165,12 +198,15 @@ impl PartnerReferences<'_> {
         cached: &mut [Option<Vec<f32>>; 6],
         tile: &mut ObservedTileDetail,
     ) {
-        let ids = deck.each_ref().map(|slot| slot.as_ref()?.card_id);
-        let types = ids.map(|id| self.card_type(id?));
+        let ctx = TileEvalCtx::new(*self, deck);
+        let types = ctx.types;
         let group = self.groups(deck);
         for part in tile.partners.iter_mut().filter(|p| p.occupied) {
-            let ctx = TileEvalCtx { refs: *self, ids, types, cached };
-            let scores = ctx.scores(part);
+            if ctx.role_conflict(part) {
+                (part.deck_slot, part.npc_slot) = (None, None);
+                continue;
+            }
+            let scores = ctx.scores(part, cached);
             let portrait = ctx.by_portrait(&scores);
             // A badge cannot break a close contest with staff: they have no badge.
             let staff = best(&scores.npcs);
@@ -191,7 +227,11 @@ impl PartnerReferences<'_> {
             };
             (part.deck_slot, part.npc_slot) = (None, None);
             match named {
-                Some(PartnerId::Npc(s)) => part.npc_slot = Some(s),
+                Some(PartnerId::Npc(s)) => {
+                    part.npc_slot = Some(s);
+                    // Sky behind an unbadged face can look like the speed icon.
+                    part.card_type = None;
+                }
                 Some(PartnerId::Deck(s)) => {
                     part.deck_slot = Some(s);
                     part.card_type = types[s].or(part.card_type);
@@ -221,18 +261,23 @@ impl PartnerReferences<'_> {
     /// when the deck has no card of its type.
     pub(crate) fn sees_stranger(&self, deck: &[Option<ObservedDeckSlot>; 6], tile: &ObservedTileDetail) -> bool {
         let Some(index) = self.portraits else { return false };
-        let ids = deck.each_ref().map(|slot| slot.as_ref()?.card_id);
-        if ids.contains(&None) {
+        let ctx = TileEvalCtx::new(*self, deck);
+        if ctx.ids.contains(&None) {
             return false;
         }
-        let types = ids.map(|id| self.card_type(id?));
-        tile.partners.iter().filter(|p| p.occupied && p.card_type.is_some() && p.npc_slot.is_none()).any(|part| {
-            if !types.contains(&None) && !types.contains(&part.card_type) {
+        tile.partners.iter().filter(|p| p.occupied && p.npc_slot.is_none()).any(|part| {
+            if ctx.role_conflict(part) {
+                return true;
+            }
+            if part.card_type.is_none() {
+                return false;
+            }
+            if !ctx.types.contains(&None) && !ctx.types.contains(&part.card_type) {
                 return true;
             }
             let score = |id| index.entry_vectors(id).filter_map(|v| likeness(alignments(part), v)).reduce(f32::max);
-            let own = ids.into_iter().flatten().filter_map(score).fold(0.0, f32::max);
-            index.entries.iter().filter(|e| !matches!(e.id, 102 | 103))
+            let own = ctx.ids.into_iter().flatten().filter_map(score).fold(0.0, f32::max);
+            index.entries.iter().filter(|e| !NPC_PORTRAITS.contains(&e.id))
                 .filter_map(|e| likeness(alignments(part), &e.vector))
                 .any(|v| v >= 0.78 && v - own >= STRANGER_MARGIN)
         })

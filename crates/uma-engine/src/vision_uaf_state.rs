@@ -447,7 +447,7 @@ impl VisionUafHistory {
         bundle: &crate::vision_career::VisionTurnBundle,
         rule_turn: uma_brain::RuleTurnInput,
         deck_slots: &[Option<ObservedDeckSlot>; 6],
-        card_bonds: &[Option<u8>; 8],
+        card_bonds: &crate::vision_career::PartnerBonds,
         zhong_ma_blue: Option<[i32; 5]>,
         card_db: Option<&uma_brain::CardDatabase>,
     ) -> UafTurnInput {
@@ -458,8 +458,13 @@ impl VisionUafHistory {
             card.friendship = card_bonds[i].or_else(|| Self::starting_bond(deck_slots, i, card_db));
         }
         let friend = self.friend_state(deck_slots, card_bonds, &mut cards, card_db);
+        // Off screen keep the last reading. On screen training_tiles replaces it
+        // with this turn's bar, which could be obscured after the bond changed.
+        if friend.kind == 0 {
+            npcs[2].friendship = card_bonds[8];
+        }
         let tiles = self.training_tiles(bundle, &mut cards, &mut npcs, deck_slots, card_db);
-        for (npc, bond) in npcs.iter_mut().zip(&card_bonds[6..]) {
+        for (npc, bond) in npcs[..2].iter_mut().zip(&card_bonds[6..8]) {
             // As with a card nobody has seen yet, this is the least the bond can be. 记者 comes on turn 13.
             npc.friendship = bond.or((npc.at_train == [false; 5]).then_some(0));
         }

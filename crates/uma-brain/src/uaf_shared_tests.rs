@@ -88,6 +88,21 @@ fn a_value_carried_over_or_unread_is_named() {
 }
 
 #[test]
+fn only_the_scenario_ryoka_on_a_training_needs_the_third_npc_bond() {
+    let mut b = board();
+    b.npcs[2].friendship = None;
+    assert!(b.unconfirmed_for_shared().is_empty());
+    b.npcs[2].at_train[2] = true;
+    assert_eq!(b.unconfirmed_for_shared(), ["npc_bonds"]);
+    for kind in [1, 2] {
+        b.friend = UafFriendState { kind, stage_known: true, deck_slot: Some(1), ..Default::default() };
+        assert!(b.unconfirmed_for_shared().is_empty());
+        let x = encode_uaf_nn_v2(&b, &spec(), &legal_action_mask(&b));
+        assert_eq!(x[275..284], [0.; 9]);
+    }
+}
+
+#[test]
 fn channel_239_counts_only_the_points_still_unspent() {
     let b = board();
     let x = encode_uaf_nn_v2(&b, &spec(), &legal_action_mask(&b));

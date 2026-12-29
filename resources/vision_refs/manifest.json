@@ -42,7 +42,7 @@
       "kind": "template",
       "scenario": null,
       "relative_path": "partner_portrait_signatures.json",
-      "sha256": "ec45e3779a4e629a929d6f786d10d2fdb5a4359e018bf49637c002690f4f4ee5",
+      "sha256": "46e198aa17ff8cfb687d88456ade564871ed88da42844fcaa5255eb255ef4c3f",
       "source": "CN game training partner portraits, 16x16 RGB descriptors",
       "license": "see THIRD_PARTY_NOTICES.md"
     },

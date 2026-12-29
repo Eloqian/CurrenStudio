@@ -33,13 +33,14 @@ fn axis(i: usize) -> Vec<f32> {
     v
 }
 
-/// One picture of its own for every card of `DECK`, the two staff and an outsider.
+/// The deck, the two staff, an outsider and Ryoka's training-page portrait.
 const OUTSIDER: u32 = 30028;
 fn runtime() -> RuntimeController {
     let mut rt = RuntimeController::from_config(&AppConfig::default());
     rt.card_db = Some(crate::runtime_tests::data_with_effectless_card().cards);
-    let entries = DECK.into_iter().chain([102, 103, OUTSIDER]).enumerate()
-        .map(|(i, id)| CardSignature { id, vector: axis(i) }).collect();
+    let entries = DECK.into_iter().chain([102, 103, OUTSIDER, 104]).enumerate()
+        .map(|(i, id)| CardSignature { id, vector: axis(i) })
+        .chain([CardSignature { id: 30188, vector: axis(9) }]).collect();
     rt.partner_index = Some(Arc::new(CardSignatureIndex { version: 1, side: 16, white_mask: false, entries }));
     rt.follow = Some(Default::default());
     rt
@@ -116,14 +117,14 @@ fn a_formation_page_with_another_deck_ends_the_career_on_record() {
     show(&mut rt, SceneId::SystemModal, &formation(DECK));
     let run = show(&mut rt, SceneId::CultivationLobby, &lobby(20));
     rt.vision_tracker.zhong_ma_blue = Some([9; 5]);
-    rt.vision_tracker.card_bonds = [Some(80); 8];
+    rt.vision_tracker.card_bonds = [Some(80); 9];
     assert_eq!(show(&mut rt, SceneId::SystemModal, &formation(DECK)), run);
     assert_eq!(rt.vision_tracker.zhong_ma_blue, Some([9; 5]));
     let mut other = DECK;
     other[2] = OUTSIDER;
     assert_ne!(show(&mut rt, SceneId::SystemModal, &formation(other)), run);
     assert_eq!(ids(&rt), other.map(Some));
-    assert_eq!((rt.vision_tracker.zhong_ma_blue, rt.vision_tracker.card_bonds), (None, [None; 8]));
+    assert_eq!((rt.vision_tracker.zhong_ma_blue, rt.vision_tracker.card_bonds), (None, [None; 9]));
 }
 
 #[test]
@@ -193,7 +194,80 @@ fn trainings_seen_before_the_formation_page_do_not_have_to_be_opened_again() {
     assert_eq!(people(&rt), [(None, None), (None, None), (None, Some(0))]);
     show(&mut rt, SceneId::SystemModal, &formation(DECK));
     assert_eq!(people(&rt), [(Some(2), None), (Some(3), None), (None, Some(0))]);
-    assert_eq!(rt.vision_tracker.card_bonds, [None, None, Some(40), Some(60), None, None, Some(20), None]);
+    assert_eq!(rt.vision_tracker.card_bonds, [None, None, Some(40), Some(60), None, None, Some(20), None, None]);
+}
+
+#[test]
+fn the_deck_decides_whether_ryoka_is_a_card_when_following_or_changing_careers() {
+    let mut other = DECK;
+    other[0] = OUTSIDER;
+    let mut rt = runtime();
+    show(&mut rt, SceneId::CultivationLobby, &lobby(2));
+    let picture = training(2, 2, &[(9, Some(0), 8)]);
+    show(&mut rt, SceneId::Training, &picture);
+    assert_eq!(rt.vision_tracker.card_bonds[8], None);
+    show(&mut rt, SceneId::SystemModal, &formation(other));
+    let who = |rt: &RuntimeController| {
+        let person = &rt.vision_tracker.bundle.as_ref().unwrap().tiles[2].as_ref().unwrap().partners[0];
+        (person.deck_slot, person.npc_slot)
+    };
+    assert_eq!(who(&rt), (None, Some(2)));
+    assert_eq!(rt.vision_tracker.card_bonds[8], Some(8));
+    rt.vision_tracker.uaf.deck_seen = false;
+    for _ in 0..2 {
+        show(&mut rt, SceneId::Training, &picture);
+    }
+    assert!(!wants_the_deck(&rt));
+
+    for (deck, person, expected, bond) in [
+        (DECK, (0, Some(5), 45), (Some(0), None), (Some(45), None)),
+        (other, (9, None, 0), (None, Some(2)), (None, Some(0))),
+    ] {
+        show(&mut rt, SceneId::SystemModal, &formation(deck));
+        assert_eq!(rt.vision_tracker.card_bonds, [None; 9]);
+        assert!(rt.vision_tracker.partner_vectors.iter().all(Option::is_none));
+        show(&mut rt, SceneId::CultivationLobby, &lobby(2));
+        show(&mut rt, SceneId::Training, &training(2, 2, &[person]));
+        assert_eq!(who(&rt), expected);
+        assert_eq!((rt.vision_tracker.card_bonds[0], rt.vision_tracker.card_bonds[8]), bond);
+    }
+}
+
+#[test]
+fn a_ryoka_role_that_conflicts_with_a_restored_deck_must_not_change_any_bond() {
+    let mut other = DECK;
+    other[0] = OUTSIDER;
+    for (old, badge) in [(other, Some(5)), (DECK, None), (DECK, Some(0))] {
+        let mut rt = runtime();
+        show(&mut rt, SceneId::SystemModal, &formation(old));
+        show(&mut rt, SceneId::CultivationLobby, &lobby(2));
+        rt.vision_tracker.uaf.deck_seen = false;
+        let before = rt.vision_tracker.card_bonds;
+        for _ in 0..3 {
+            show(&mut rt, SceneId::Training, &training(2, 2, &[(9, badge, 8)]));
+        }
+        assert!(wants_the_deck(&rt), "unconfirmed deck {old:?}, badge {badge:?}");
+        assert_eq!(rt.vision_tracker.card_bonds, before);
+        // If the page confirms the old deck, the misleading badge no longer holds it up.
+        show(&mut rt, SceneId::SystemModal, &formation(old));
+        assert!(!wants_the_deck(&rt));
+        assert_eq!(rt.vision_tracker.card_bonds[if old == DECK { 0 } else { 8 }], Some(8));
+    }
+}
+
+#[test]
+fn automatic_training_can_complete_a_preview_read_before_the_deck_in_follow_mode() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::CultivationLobby, &lobby(2));
+    show(&mut rt, SceneId::Training, &training(2, 2, &[(9, None, 8)]));
+    assert_eq!(rt.vision_tracker.card_bonds[8], None);
+    rt.follow = None;
+    let mut deck = DECK;
+    deck[0] = OUTSIDER;
+    show(&mut rt, SceneId::SystemModal, &formation(deck));
+    assert_eq!(rt.vision_tracker.card_bonds[8], Some(8));
+    let b = rt.vision_tracker.bundle.as_ref().unwrap();
+    assert_eq!(b.tiles[2].as_ref().unwrap().partners[0].npc_slot, Some(2));
 }
 
 fn status(rt: &mut RuntimeController, scene: SceneId, controls: &ObservedControls) -> FollowStatus {

@@ -16,7 +16,7 @@ fn first_turn(dir: &Temp, sick: bool) -> EngineService {
     {
         let mut rt = e.runtime.lock().unwrap();
         let v = &mut rt.vision_tracker;
-        v.card_bonds = [24, 27, 27, 39, 36, 17, 0, 14].map(Some);
+        v.card_bonds = [24, 27, 27, 39, 36, 17, 0, 14, 8].map(Some);
         v.max_vital = Some(104);
         v.zhong_ma_blue = Some([3, 1, 4, 2, 0]);
         v.uaf.history.training_colors = [Blue, Red, Blue, Red, Red].map(Some);
@@ -41,7 +41,7 @@ fn act(e: &EngineService, reason: &str, train: i32) {
 }
 
 /// What the next lobby finds in memory. The page itself shows the uses of the consultation.
-fn known(e: &EngineService) -> (VisionUafHistory, [Option<u8>; 8], Option<u16>, Vec<&'static str>) {
+fn known(e: &EngineService) -> (VisionUafHistory, crate::vision_career::PartnerBonds, Option<u16>, Vec<&'static str>) {
     let rt = e.runtime.lock().unwrap();
     let v = &rt.vision_tracker;
     let mut history = v.uaf.history.clone();
@@ -82,7 +82,7 @@ fn a_program_closed_right_after_the_tap_knows_the_next_turn_like_one_that_ran_on
         });
         assert_eq!(ran_on, restarted, "{name}");
         assert_eq!(restarted.0.last_turn_not_train, trained, "{name}");
-        assert_eq!(restarted.1, [24, 27, 27, 39, 36, 17, 0, 14].map(Some), "{name}");
+        assert_eq!(restarted.1, [24, 27, 27, 39, 36, 17, 0, 14, 8].map(Some), "{name}");
         if trained.is_some() {
             assert_eq!(restarted.3, Vec::<&str>::new(), "{name}");
         }

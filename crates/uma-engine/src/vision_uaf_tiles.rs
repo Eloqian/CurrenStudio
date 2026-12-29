@@ -86,8 +86,9 @@ impl VisionUafHistory {
                     if part.has_hint == Some(true) && deck_types[ds] != Some(5) {
                         cards[ds].is_hint = true;
                     }
-                } else if let Some(ns) = part.npc_slot.filter(|&n| n < 3) {
-                    npcs[ns].at_train[i] = true;
+                } else if let Some(npc) = part.npc_slot.and_then(|n| npcs.get_mut(n)) {
+                    npc.at_train[i] = true;
+                    npc.friendship = part.bond_pct;
                 }
             }
             let stat_gains = [

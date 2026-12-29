@@ -56,6 +56,28 @@ fn a_career_that_went_on_unseen_keeps_its_record_until_a_page_speaks_against_it(
     }
 }
 
+/// The first picture after a restart can be the formation modal, before any dated HUD.
+#[test]
+fn the_live_formation_precedes_a_saved_deck_for_the_same_trainee() {
+    for first in [IDS[0], 30188, 10104] {
+        let dir = Temp::new();
+        save(&dir, 3);
+        let e = dir.engine();
+        let mut live = prep();
+        live.formation_summary = true;
+        live.prep_confirm_aptitudes = None;
+        live.deck_slots.as_mut().unwrap()[0].card_id = Some(first);
+        feed(&e, SceneId::SystemModal, None, live);
+        feed(&e, SceneId::CultivationLobby, None, hud(3));
+        let rt = e.runtime.lock().unwrap();
+        let tracker = &rt.vision_tracker;
+        assert!(tracker.uaf.deck_seen);
+        assert_eq!(tracker.deck_slots[0].as_ref().unwrap().card_id, Some(first));
+        assert_eq!(tracker.card_bonds[8], (first == IDS[0]).then_some(8));
+        assert_eq!(tracker.card_bonds[0], (first == IDS[0]).then_some(24));
+    }
+}
+
 /// One picture in the middle of a career was taken for a setup page.
 #[test]
 fn a_setup_page_puts_the_record_aside_and_the_next_turn_page_decides() {
@@ -75,6 +97,6 @@ fn a_setup_page_puts_the_record_aside_and_the_next_turn_page_decides() {
         let e = dir.engine();
         feed(&e, SceneId::PrepConfirm, None, prep());
         feed(&e, SceneId::CultivationLobby, None, hud(1));
-        assert_eq!(e.runtime.lock().unwrap().vision_tracker.card_bonds[..], [None, None, None, None, None, None, Some(0), Some(0)]);
+        assert_eq!(e.runtime.lock().unwrap().vision_tracker.card_bonds[..], [None, None, None, None, None, None, Some(0), Some(0), None]);
     }
 }

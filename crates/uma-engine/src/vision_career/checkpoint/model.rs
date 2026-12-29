@@ -100,7 +100,10 @@ pub(super) struct VisionCareerCheckpoint {
     #[serde(skip_serializing_if = "Option::is_none")]
     entered_race: Option<EnteredRace>,
     skill_visit_turn: Option<u16>,
+    // Keep the eight-slot array readable by earlier releases.
     card_bonds: [Option<u8>; 8],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ryoka_npc_bond: Option<u8>,
     permanent_levels: [Option<u8>; 5],
     max_vital: Option<u16>,
     is_qie_zhe: Option<bool>,
@@ -119,6 +122,10 @@ pub(super) struct VisionCareerCheckpoint {
 }
 
 impl VisionCareerCheckpoint {
+    pub(super) fn card_id(&self, slot: usize) -> Option<u32> {
+        self.deck_slots.get(slot)?.as_ref()?.card_id
+    }
+
     fn complete_deck(&self) -> Option<VerifiedDeck> {
         let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] = self.deck_slots else {
             return None;
@@ -166,7 +173,8 @@ impl VisionCareerCheckpoint {
             alarm_declined_turn: v.alarm_declined_turn.filter(|&turn| turn == v.last_turn),
             entered_race: race.active_entered_race(game).filter(|_| game.turn == v.last_turn),
             skill_visit_turn: v.skill_visit_turn,
-            card_bonds: v.card_bonds,
+            card_bonds: std::array::from_fn(|i| v.card_bonds[i]),
+            ryoka_npc_bond: v.card_bonds[8],
             permanent_levels: v.permanent_levels,
             max_vital: v.max_vital,
             is_qie_zhe: v.is_qie_zhe,
@@ -204,7 +212,7 @@ impl VisionCareerCheckpoint {
                         && s.card_id.is_none_or(|id| (1..=999_999).contains(&id))
                 })
             })
-            && self.card_bonds.iter().flatten().all(|&b| b <= 100)
+            && self.card_bonds.iter().flatten().chain(&self.ryoka_npc_bond).all(|&b| b <= 100)
             && self
                 .permanent_levels
                 .iter()
@@ -237,14 +245,21 @@ impl VisionCareerCheckpoint {
         &self, tracker: &mut VisionCareerTracker, turn: u16, scene: SceneId, controls: &ObservedControls,
     ) -> Restored {
         tracker.uma_id = self.uma_id;
-        tracker.deck_slots = self.deck_slots.map(|s| s.map(DeckSlot::observed));
+        // The live formation can be visible before the first dated page.
+        for (current, saved) in tracker.deck_slots.iter_mut().zip(self.deck_slots) {
+            let Some(saved) = saved else { continue };
+            let live = current.get_or_insert_with(|| saved.observed());
+            live.card_id = live.card_id.or(saved.card_id);
+            live.limit_break = live.limit_break.or(saved.limit_break);
+        }
         tracker.prep_seen = self.prep_seen;
         tracker.started_from_turn1 = self.started_from_turn1;
         tracker.zhong_ma_blue = self.zhong_ma_blue;
         tracker.alarms_used_in_run = self.alarms_used_in_run;
         tracker.free_alarms_in_run = self.free_alarms_in_run;
         tracker.skill_visit_turn = self.skill_visit_turn;
-        tracker.card_bonds = self.card_bonds;
+        tracker.card_bonds[..8].copy_from_slice(&self.card_bonds);
+        tracker.card_bonds[8] = self.ryoka_npc_bond;
         tracker.permanent_levels = self.permanent_levels;
         tracker.max_vital = self.max_vital;
         tracker.is_qie_zhe = self.is_qie_zhe;

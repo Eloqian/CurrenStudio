@@ -236,8 +236,51 @@ fn two_cards_of_a_type_are_compared_each_at_their_own_framing() {
 }
 
 
+#[test]
+fn the_scenario_friend_competes_with_the_deck_before_a_badge_can_name_a_card() {
+    let db = crate::runtime_tests::packaged_cards();
+    let other = [30173, 30010, 30178, 30179, 30183, 30187];
+    let mut entries: Vec<_> = other.into_iter().chain(NPC_PORTRAITS).enumerate()
+        .map(|(i, id)| CardSignature { id, vector: vector(i) }).collect();
+    // The two cards and the scenario NPC have the same face.
+    entries.extend([30188, 10104].map(|id| CardSignature { id, vector: vector(8) }));
+    let index = CardSignatureIndex { version: 1, side: 16, white_mask: false, entries };
+    let attempt = |last, badge, tied, seen| {
+        let mut ids = other.map(Some);
+        ids[5] = last;
+        let deck = std::array::from_fn(|slot| Some(ObservedDeckSlot {
+            slot, card_id: ids[slot], limit_break: Some(4), live_vector: None,
+        }));
+        let refs = PartnerReferences { cards: Some(db), portraits: Some(&index), deck_seen: seen };
+        let mut tile = ObservedTileDetail { partners: vec![participant(8, badge)], ..Default::default() };
+        let mut cache = std::array::from_fn(|_| None);
+        if tied {
+            cache[2] = Some(vector(8));
+        }
+        refs.resolve_tile_partners(&deck, &mut cache, &mut tile);
+        let p = &tile.partners[0];
+        assert_eq!(cache[2].is_some(), tied);
+        if p.npc_slot.is_some() {
+            assert!(!refs.sees_stranger(&deck, &tile));
+            assert_eq!(p.card_type, None);
+        }
+        (p.deck_slot, p.npc_slot)
+    };
+    for seen in [false, true] {
+        for badge in [None, Some(0), Some(5)] {
+            let npc = (seen || badge != Some(5)).then_some(2);
+            assert_eq!(attempt(Some(other[5]), badge, false, seen), (None, npc));
+            assert_eq!(attempt(Some(other[5]), badge, true, seen), (None, None));
+        }
+        assert_eq!(attempt(None, None, false, seen), (None, None));
+        for id in [30188, 10104] {
+            assert_eq!(attempt(Some(id), Some(5), false, seen), (Some(5), None));
+        }
+    }
+}
+
 /// One JSON object per line. Paths are relative to the manifest. The six deck IDs are
-/// in screen order. Expected partners are card IDs, 102/103 for staff or null for unknown.
+/// in screen order. Expected partners are card IDs, 102/103/104 for staff or null for unknown.
 #[test]
 #[ignore = "set CURREN_PARTNER_CASES to an annotated private screenshot manifest"]
 fn recorded_training_partners() {
@@ -271,7 +314,7 @@ fn recorded_training_partners() {
         let mut tile = observe_selected_tile(0, &frame, &mapper, &layout, &[], 0.8, inputs);
         refs.resolve_tile_partners(&deck, &mut Default::default(), &mut tile);
         let actual: Vec<_> = tile.partners.iter().map(|p| {
-            p.deck_slot.map(|s| case.deck[s]).or_else(|| p.npc_slot.map(|n| [102, 103][n]))
+            p.deck_slot.map(|s| case.deck[s]).or_else(|| p.npc_slot.map(|n| NPC_PORTRAITS[n]))
         }).collect();
         count += 1;
         if actual != case.partners {

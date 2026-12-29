@@ -216,15 +216,13 @@ pub(crate) fn collect_training(
     scene: SceneId,
     controls: &ObservedControls,
 ) {
-    let Some(follow) = rt.follow.as_mut() else {
-        return;
-    };
     let refs = crate::PartnerReferences {
         cards: rt.card_db.as_ref(),
         portraits: rt.partner_index.as_deref(),
         deck_seen: rt.vision_tracker.uaf.deck_seen,
     };
     rt.vision_tracker.rename_partners(refs);
+    let Some(follow) = rt.follow.as_mut() else { return };
     follow
         .training
         .collect(&mut rt.vision_tracker, scene, controls, refs);

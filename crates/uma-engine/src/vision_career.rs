@@ -83,6 +83,9 @@ impl VisionTurnBundle {
     }
 }
 
+/// Six support cards, the director, the reporter, and Ryoka without her card.
+pub(crate) type PartnerBonds = [Option<u8>; 9];
+
 #[derive(Debug, Default)]
 pub(crate) struct VisionCareerTracker {
     checkpoint: Option<Box<checkpoint::Store>>,
@@ -98,7 +101,7 @@ pub(crate) struct VisionCareerTracker {
     pub deck_slots: [Option<ObservedDeckSlot>; 6],
     pub deck_vectors: [Option<Vec<f32>>; 6],
     pub permanent_levels: [Option<u8>; 5],
-    pub card_bonds: [Option<u8>; 8],
+    pub card_bonds: PartnerBonds,
     pub zhong_ma_blue: Option<[i32; 5]>,
     pub max_vital: Option<u16>,
     pub is_qie_zhe: Option<bool>,
@@ -122,13 +125,13 @@ pub(crate) struct VisionCareerTracker {
     pub bundle: Option<VisionTurnBundle>,
 }
 
-pub(crate) fn keep_bonds(bonds: &mut [Option<u8>; 8], tile: &ObservedTileDetail) {
+pub(crate) fn keep_bonds(bonds: &mut PartnerBonds, tile: &ObservedTileDetail) {
     for part in &tile.partners {
         let Some(pct) = part.bond_pct else { continue };
         if let Some(ds) = part.deck_slot.filter(|&s| s < 6) {
             bonds[ds] = Some(pct);
-        } else if let Some(ns) = part.npc_slot.filter(|&n| n < 2) {
-            bonds[6 + ns] = Some(pct);
+        } else if let Some(bond) = part.npc_slot.and_then(|n| bonds[6..].get_mut(n)) {
+            *bond = Some(pct);
         }
     }
 }
