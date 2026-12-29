@@ -21,13 +21,12 @@ const RING: [(f32, [f32; 3]); 9] = [
     (360., [129., 230., 154.]),
 ];
 
-/// The first person on a training page with the friend badge and a bond of about 60.
+/// The first person on a training page with a bond of about 60.
 /// `strength` is how far the ring has faded in, `None` for no ring at all. Its thin inner line is there first.
 fn page(strength: Option<f32>) -> Frame {
     let mapper = ViewportMapper::from_size(720, 1280).unwrap();
     let first = &layout().partners[0];
     let (face, bar) = (first.portrait.pixels(&mapper).unwrap(), first.bond_bar.as_ref().unwrap().region.pixels(&mapper).unwrap());
-    let badge = first.type_badge.unwrap().pixels(&mapper).unwrap();
     let middle = (face.x as f32 + face.width as f32 / 2., face.y as f32 + face.height as f32 / 2.);
     let mut bytes = Vec::with_capacity(720 * 1280 * 4);
     for y in 0..1280u32 {
@@ -44,7 +43,6 @@ fn page(strength: Option<f32>) -> Frame {
                 pixel = std::array::from_fn(|i| SKY[i] + (ring[i] - SKY[i]) * strength);
             }
             if inside(bar) { pixel = if (x - bar.x) * 5 < bar.width * 3 { [150., 230., 40.] } else { [112., 108., 118.] }; }
-            if inside(badge) { pixel = if (x + y) % 5 < 2 { [255., 255., 255.] } else { [255., 196., 30.] }; }
             bytes.extend(pixel.map(|v| v.round() as u8).into_iter().chain([255]));
         }
     }
@@ -57,7 +55,8 @@ fn read(first: u32, strength: Option<f32>) -> (VisionCareerTracker, uma_brain::U
     let refs = TilePartnerRefs { rows: &[], deck_vectors: &Default::default(), npc_vectors: &Default::default(), ocr: None, five_status: [None; 5] };
     let mut seen = observe_selected_tile(0, &frame, &mapper, &layout(), &[], 0.8, refs);
     assert_eq!(seen.partners.len(), 1);
-    assert_eq!((seen.partners[0].card_type, seen.partners[0].bond_pct), (Some(5), Some(61)));
+    assert_eq!((seen.partners[0].card_type, seen.partners[0].bond_pct), (None, Some(61)));
+    seen.partners[0].deck_slot = Some(0); // This fixture isolates the ring from the badge.
     (seen.stat_gains, seen.skill_pt_gain, seen.fail_rate, seen.vital_delta_pct) = ([Some(5); 5], Some(4), Some(0), Some(-10.));
     let mut tracker = VisionCareerTracker::default();
     let lobby = crate::ObservedControls {

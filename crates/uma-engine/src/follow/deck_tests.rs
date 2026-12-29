@@ -237,16 +237,22 @@ fn the_deck_decides_whether_ryoka_is_a_card_when_following_or_changing_careers()
 fn a_ryoka_role_that_conflicts_with_a_restored_deck_must_not_change_any_bond() {
     let mut other = DECK;
     other[0] = OUTSIDER;
-    for (old, badge) in [(other, Some(5)), (DECK, None), (DECK, Some(0))] {
+    for (old, badge, bare, conflict) in [
+        (other, Some(5), false, true), (DECK, None, true, true),
+        (other, None, false, false), (DECK, None, false, false),
+        (other, Some(0), false, false), (DECK, Some(2), false, false),
+    ] {
         let mut rt = runtime();
         show(&mut rt, SceneId::SystemModal, &formation(old));
         show(&mut rt, SceneId::CultivationLobby, &lobby(2));
         rt.vision_tracker.uaf.deck_seen = false;
         let before = rt.vision_tracker.card_bonds;
+        let mut preview = training(2, 2, &[(9, badge, 8)]);
+        preview.selected_tile_detail.as_mut().unwrap().partners[0].uncovered_rim = bare;
         for _ in 0..3 {
-            show(&mut rt, SceneId::Training, &training(2, 2, &[(9, badge, 8)]));
+            show(&mut rt, SceneId::Training, &preview);
         }
-        assert!(wants_the_deck(&rt), "unconfirmed deck {old:?}, badge {badge:?}");
+        assert_eq!(wants_the_deck(&rt), conflict, "unconfirmed deck {old:?}, badge {badge:?}");
         assert_eq!(rt.vision_tracker.card_bonds, before);
         // If the page confirms the old deck, the misleading badge no longer holds it up.
         show(&mut rt, SceneId::SystemModal, &formation(old));

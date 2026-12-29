@@ -70,7 +70,7 @@ fn career(scenario: ScenarioKind, turn: u16) -> (VisionCareerTracker, CardDataba
 
 
 
-// Raw RGBA crop with a blue support badge and an orange bond bar. No glow probe.
+// Raw RGBA crop of an orange bond bar. The deck slot is known independently.
 fn partner(bond: u32) -> ObservedPartner {
     let mapper = ViewportMapper::from_size(400, 720).unwrap();
     let mut pixels = vec![0; 400 * 720 * 4];
@@ -78,16 +78,13 @@ fn partner(bond: u32) -> ObservedPartner {
         corners,
         zone: AnchorZone::Scale,
     };
-    let badge = region([0.1, 0.2, 0.15, 0.24]);
     let bar = region([0.25, 0.4, 0.5, 0.41]);
-    for r in [bar, badge] {
-        let rect = r.pixels(&mapper).unwrap();
+    {
+        let rect = bar.pixels(&mapper).unwrap();
         for y in rect.y..rect.y + rect.height {
             for x in rect.x..rect.x + rect.width {
                 let offset = ((y * 400 + x) * 4) as usize;
-                let color = if r == badge {
-                    [12, 160, 255, 255]
-                } else if x - rect.x < (rect.width * bond + 50) / 100 {
+                let color = if x - rect.x < (rect.width * bond + 50) / 100 {
                     [255, 130, 12, 255]
                 } else {
                     [42, 42, 42, 255]
@@ -106,7 +103,7 @@ fn partner(bond: u32) -> ObservedPartner {
     };
     let layout = PartnerSlotLayout {
         portrait: region([0.1, 0.2, 0.5, 0.4]),
-        type_badge: Some(badge),
+        type_badge: None,
         bond_bar: Some(BondBarSpec {
             region: bar,
             tier_colors: [[190., 240.], [90., 140.], [20., 45.], [48., 62.]].map(|hue_deg| {
@@ -142,13 +139,11 @@ fn a_bond_of_80_read_from_the_bar_makes_a_friendship_training() {
         cards: Some(&db),
         ..Default::default()
     };
-    assert_eq!(refs.card_type(30137), Some(5));
+    assert_eq!(refs.card_type(30137), Some(6));
     for (bond, expected) in [(79, 0), (80, 1)] {
-        let part = partner(bond);
-        assert_eq!(
-            (part.bond_pct, part.card_type, part.is_rainbow),
-            (Some(bond as u8), Some(0), None)
-        );
+        let mut part = partner(bond);
+        assert_eq!((part.bond_pct, part.is_rainbow), (Some(bond as u8), None));
+        part.deck_slot = Some(1); // 30002, Speed
         let mut tile = tracker.bundle.as_ref().unwrap().tiles[0].clone().unwrap();
         tile.partners = vec![part];
         tracker.record_swept_tile(0, tile, None, refs);

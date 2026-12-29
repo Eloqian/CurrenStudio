@@ -236,13 +236,44 @@ fn a_false_group_badge_on_ryoka_does_not_hold_the_sweep_for_a_ring() {
     let refs = crate::PartnerReferences { cards: Some(crate::runtime_tests::packaged_cards()), portraits: Some(&index), deck_seen: true };
     b.select(1, Some(9));
     b.controls.selected_tile_detail.as_mut().unwrap().partners.push(uma_vision::ObservedPartner {
-        occupied: true, card_type: Some(5), bond_pct: Some(8), ring: None,
+        occupied: true, card_type: Some(6), bond_pct: Some(8), ring: None,
         portrait_vector: Some(index.entry_vectors(104).next().unwrap().to_vec()), ..Default::default()
     });
     let (_, recorded) = b.sweep.step(&b.game, SceneId::Training, 1, 1, &b.controls, &mut b.tracker, refs);
     assert!(recorded);
     assert_eq!(b.bundle().tiles[1].as_ref().unwrap().partners[0].npc_slot, Some(2));
     assert_eq!(b.tracker.card_bonds[8], Some(8));
+}
+
+#[test]
+fn only_the_group_in_a_mixed_deck_needs_its_ring_even_with_an_unreadable_badge() {
+    let mut b = Board::new(ScenarioKind::Uaf);
+    let ids = [30137, 30188, 30010, 30178, 30183, 30187];
+    b.tracker.deck_slots = std::array::from_fn(|slot| Some(uma_vision::ObservedDeckSlot {
+        slot, card_id: Some(ids[slot]), limit_break: Some(4), live_vector: None,
+    }));
+    let index: uma_vision::CardSignatureIndex =
+        serde_json::from_str(include_str!("../../../../resources/vision_refs/partner_portrait_signatures.json")).unwrap();
+    let refs = crate::PartnerReferences { cards: Some(crate::runtime_tests::packaged_cards()), portraits: Some(&index), deck_seen: true };
+    for (badge, expected) in [(Some(5), Some(1)), (Some(6), Some(0)), (None, None)] {
+        let mut detail = uma_vision::ObservedTileDetail {
+            partners: vec![uma_vision::ObservedPartner { occupied: true, card_type: badge, ..Default::default() }],
+            ..Default::default()
+        };
+        assert_eq!(refs.ring_unsettled(&b.tracker, &detail), expected == Some(0));
+        refs.resolve_tile_partners(&b.tracker.deck_slots, &mut Default::default(), &mut detail);
+        assert_eq!(detail.partners[0].deck_slot, expected);
+    }
+    for id in [30188, 30137, 30178, 102] {
+        for badge in [None, Some(5), Some(6)] {
+            let p = uma_vision::ObservedPartner {
+                occupied: true, card_type: badge, portrait_vector: Some(index.entry_vectors(id).next().unwrap().to_vec()),
+                ..Default::default()
+            };
+            let detail = uma_vision::ObservedTileDetail { partners: vec![p], ..Default::default() };
+            assert_eq!(refs.ring_unsettled(&b.tracker, &detail), id == 30137, "{id} {badge:?}");
+        }
+    }
 }
 
 /// The ring of a group card fades in after the numbers. The same page is looked at until it is there.
@@ -253,7 +284,7 @@ fn a_group_card_whose_ring_is_not_settled_keeps_the_training_open() {
         b.tracker.deck_slots[0] = Some(uma_vision::ObservedDeckSlot { slot: 0, card_id: Some(first), limit_break: Some(4), live_vector: None });
         b.select(1, Some(9));
         b.controls.selected_tile_detail.as_mut().unwrap().partners = vec![uma_vision::ObservedPartner {
-            occupied: true, card_type: Some(5), bond_pct: Some(40), ring, ..Default::default()
+            occupied: true, card_type: Some(6), bond_pct: Some(40), ring, ..Default::default()
         }];
         let refs = crate::PartnerReferences { cards: Some(crate::runtime_tests::packaged_cards()), portraits: None, deck_seen: true };
         let (action, recorded) = b.sweep.step(&b.game, SceneId::Training, 1, 1, &b.controls, &mut b.tracker, refs);

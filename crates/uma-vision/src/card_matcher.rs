@@ -352,6 +352,8 @@ pub struct ObservedPartner {
     pub deck_slot: Option<usize>,
     pub npc_slot: Option<usize>,
     pub card_type: Option<u8>,
+    /// The white edge of the portrait is visible where a badge would have covered it.
+    pub uncovered_rim: bool,
     pub portrait_vector: Option<Vec<f32>>,
     pub portrait_shifted_vectors: Vec<Vec<f32>>,
     pub bond_pct: Option<u8>,
@@ -363,38 +365,11 @@ pub struct ObservedPartner {
     pub is_rainbow: Option<bool>,
 }
 
-/// Classify a support slot's top-left type badge (`0=Speed..4=Wit, 5=Friend/Group`).
+mod badge;
+
+/// Read the badge alone (0 = Speed through 4 = Wit, 5 = Friend, 6 = Group).
 pub fn classify_partner_type_badge(frame: &Frame, mapper: &ViewportMapper, region: AnchoredRegion) -> Option<u8> {
-    let crop = region.crop(frame, mapper)?;
-    let (mut sat, mut white, mut olive, mut buckets, mut total) = (0u32, 0u32, 0u32, [0u32; 5], 0u32);
-    let (mut orange, mut yellow) = (0u32, 0u32);
-    for rgb in crate::color_probe::samples(&crop) {
-        total += 1;
-        let c = hsv(rgb);
-        white += u32::from(c.s <= 0.22 && c.v >= 0.88);
-        if c.s >= 0.36 && c.v >= 0.45 {
-            sat += 1;
-            if (185.0..=230.0).contains(&c.h_deg) { buckets[0] += 1; }
-            else if c.h_deg >= 349.0 || c.h_deg <= 16.0 { buckets[1] += 1; }
-            else if (17.0..=46.0).contains(&c.h_deg) {
-                buckets[2] += 1;
-                // A badge is brighter than wood behind it.
-                if c.s >= 0.55 && c.v >= 0.85 {
-                    if c.h_deg >= 39.0 { yellow += 1; } else { orange += 1; }
-                }
-            } else if (318.0..=348.0).contains(&c.h_deg) { buckets[3] += 1; }
-            else if (140.0..=180.0).contains(&c.h_deg) { buckets[4] += 1; }
-            else if (65.0..=135.0).contains(&c.h_deg) { olive += 1; }
-        }
-    }
-    if total == 0 || sat * 100 < total * 25 { return None; }
-    if white * 100 >= total * 34 && olive * 100 >= total * 18 { return Some(5); }
-    // The Power badge shades from orange. The Friend badge is one yellow with a large white face.
-    // How much white there is besides depends on the wall behind.
-    if yellow >= orange * 4 && yellow * 100 >= total * 18 && white * 100 >= total * 24 { return Some(5); }
-    let (best_i, best_c) = buckets.iter().copied().enumerate().max_by_key(|(_, c)| *c)?;
-    if olive > best_c && olive * 100 >= total * 20 { return Some(5); }
-    (best_c * 100 >= total * 22).then_some(best_i as u8)
+    badge::read(&region.crop(frame, mapper)?).0
 }
 
 pub fn observe_partner_slot(
@@ -444,7 +419,8 @@ pub(crate) fn inspect_partner(frame: &Frame, mapper: &ViewportMapper, slot: &Par
         .map_or((None, None), |v| match_slot_vectors(v, deck_vectors, npc_vectors, 0.78, 0.10));
     let bond = slot.bond_bar.as_ref().and_then(|b| b.observe(frame, mapper));
     if !occupied && bond.is_none() && deck_slot.is_none() && npc_slot.is_none() { return None; }
-    let card_type = slot.type_badge.and_then(|r| classify_partner_type_badge(frame, mapper, r));
+    let (card_type, uncovered_rim) = slot.type_badge.and_then(|r| r.crop(frame, mapper))
+        .map(|crop| badge::read(&crop)).unwrap_or_default();
     let portrait_shifted_vectors = if masked_vec.is_some() {
         portrait_places(slot.portrait)
             .filter_map(|place| CardSignature::from_partner_portrait(frame, mapper, place)).collect()
@@ -457,6 +433,7 @@ pub(crate) fn inspect_partner(frame: &Frame, mapper: &ViewportMapper, slot: &Par
         deck_slot,
         npc_slot,
         card_type,
+        uncovered_rim,
         portrait_vector: masked_vec.or(raw_vec),
         portrait_shifted_vectors,
         bond_pct: bond.and_then(|(pct, _)| pct),

@@ -23,25 +23,31 @@ enum PartnerId {
 
 impl PartnerReferences<'_> {
     pub(crate) fn card_type(&self, id: u32) -> Option<u8> {
-        let ty = u8::try_from(self.cards?.card_type(i32::try_from(id).ok()?)?).ok()?;
-        // The badge palette combines Friend (5) and Group (6).
-        Some(if ty == 6 { 5 } else { ty })
+        u8::try_from(self.cards?.card_type(i32::try_from(id).ok()?)?).ok()
     }
 
     /// The portrait of a group card is there before its ring has faded in. Until then the page
     /// does not tell what the training is worth.
     pub(crate) fn ring_unsettled(&self, tracker: &crate::vision_career::VisionCareerTracker, tile: &ObservedTileDetail) -> bool {
-        self.groups(&tracker.deck_slots).contains(&Some(true))
-            && tile.partners.iter().filter(|p| p.card_type == Some(5) && p.ring.is_none()).any(|p| {
-                // A false badge on someone without a card has no ring to wait for.
-                let ctx = TileEvalCtx::new(*self, &tracker.deck_slots);
-                !matches!(ctx.by_portrait(&ctx.scores(p, &tracker.partner_vectors)), Some(PartnerId::Npc(_)))
-            })
+        let group = self.groups(&tracker.deck_slots);
+        if !group.contains(&Some(true)) {
+            return false;
+        }
+        let ctx = TileEvalCtx::new(*self, &tracker.deck_slots);
+        tile.partners.iter().filter(|p| p.occupied && p.ring.is_none()).any(|p| {
+            // The face can identify a group before its badge appears. With no
+            // clear face only a group symbol is evidence for a ring.
+            match ctx.by_portrait(&ctx.scores(p, &tracker.partner_vectors)) {
+                Some(PartnerId::Deck(s)) => group[s] == Some(true),
+                Some(PartnerId::Npc(_)) => false,
+                None => p.card_type == Some(6),
+            }
+        })
     }
 
     /// Which cards of the deck are group cards.
     pub(crate) fn groups(&self, deck: &[Option<ObservedDeckSlot>; 6]) -> [Option<bool>; 6] {
-        deck.each_ref().map(|slot| Some(self.cards?.card_type(i32::try_from(slot.as_ref()?.card_id?).ok()?)? == 6))
+        deck.each_ref().map(|slot| Some(self.card_type(slot.as_ref()?.card_id?)? == 6))
     }
 }
 
@@ -110,12 +116,20 @@ impl<'a> TileEvalCtx<'a> {
             .filter_map(|v| likeness(part.portrait_vector.iter().map(Vec::as_slice), v)).reduce(f32::max)
     }
 
-    /// A restored formation can belong to the previous career. A clear Ryoka face
-    /// with the opposite role must not write a bond until the formation is shown.
-    fn role_conflict(&self, part: &ObservedPartner) -> bool {
-        let friend_badge = part.card_type == Some(5);
-        !self.refs.deck_seen && self.has_ryoka_card.is_some_and(|in_deck| in_deck != friend_badge)
+    /// A restored deck does not establish which role Ryoka has in this career.
+    /// A friend mark or an exposed rim can contradict it. An unreadable mark
+    /// leaves her unnamed, without reporting a different career or writing a bond.
+    fn restored_role_matches(&self, part: &ObservedPartner) -> Option<bool> {
+        if !self.refs.deck_seen && let Some(in_deck) = self.has_ryoka_card
             && self.staff_score(part, NPC_PORTRAITS[2]).is_some_and(|s| s >= STAFF_MATCH)
+        {
+            return match part.card_type {
+                Some(5) => Some(in_deck),
+                None if part.uncovered_rim => Some(!in_deck),
+                _ => None,
+            };
+        }
+        Some(true)
     }
 
     fn scores(&self, part: &ObservedPartner, cached: &[Option<Vec<f32>>; 6]) -> Scores {
@@ -200,9 +214,9 @@ impl PartnerReferences<'_> {
     ) {
         let ctx = TileEvalCtx::new(*self, deck);
         let types = ctx.types;
-        let group = self.groups(deck);
+        let group = types.map(|ty| ty.map(|ty| ty == 6));
         for part in tile.partners.iter_mut().filter(|p| p.occupied) {
-            if ctx.role_conflict(part) {
+            if ctx.restored_role_matches(part) != Some(true) {
                 (part.deck_slot, part.npc_slot) = (None, None);
                 continue;
             }
@@ -229,7 +243,6 @@ impl PartnerReferences<'_> {
             match named {
                 Some(PartnerId::Npc(s)) => {
                     part.npc_slot = Some(s);
-                    // Sky behind an unbadged face can look like the speed icon.
                     part.card_type = None;
                 }
                 Some(PartnerId::Deck(s)) => {
@@ -266,8 +279,10 @@ impl PartnerReferences<'_> {
             return false;
         }
         tile.partners.iter().filter(|p| p.occupied && p.npc_slot.is_none()).any(|part| {
-            if ctx.role_conflict(part) {
-                return true;
+            match ctx.restored_role_matches(part) {
+                Some(true) => {}
+                Some(false) => return true,
+                None => return false,
             }
             if part.card_type.is_none() {
                 return false;

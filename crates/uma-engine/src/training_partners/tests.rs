@@ -105,6 +105,13 @@ fn staff_outscore_misleading_badges_and_supports_do_without_a_badge() {
 
 
 #[test]
+fn an_unknown_group_cannot_take_the_only_friend_slot() {
+    let (people, cache) = resolve(vec![participant(11, Some(6))], true);
+    assert_eq!((people[0].deck_slot, people[0].npc_slot), (None, None));
+    assert!(cache.iter().all(Option::is_none));
+}
+
+#[test]
 fn a_unique_badge_settles_a_joint_portrait_tie_without_caching_it() {
     let mut p = participant(0, Some(5));
     let v = p.portrait_vector.as_mut().unwrap();
@@ -252,7 +259,9 @@ fn the_scenario_friend_competes_with_the_deck_before_a_badge_can_name_a_card() {
             slot, card_id: ids[slot], limit_break: Some(4), live_vector: None,
         }));
         let refs = PartnerReferences { cards: Some(db), portraits: Some(&index), deck_seen: seen };
-        let mut tile = ObservedTileDetail { partners: vec![participant(8, badge)], ..Default::default() };
+        let mut ryoka = participant(8, badge);
+        ryoka.uncovered_rim = badge.is_none();
+        let mut tile = ObservedTileDetail { partners: vec![ryoka], ..Default::default() };
         let mut cache = std::array::from_fn(|_| None);
         if tied {
             cache[2] = Some(vector(8));
@@ -268,7 +277,7 @@ fn the_scenario_friend_competes_with_the_deck_before_a_badge_can_name_a_card() {
     };
     for seen in [false, true] {
         for badge in [None, Some(0), Some(5)] {
-            let npc = (seen || badge != Some(5)).then_some(2);
+            let npc = (seen || badge.is_none()).then_some(2);
             assert_eq!(attempt(Some(other[5]), badge, false, seen), (None, npc));
             assert_eq!(attempt(Some(other[5]), badge, true, seen), (None, None));
         }
@@ -292,6 +301,12 @@ fn recorded_training_partners() {
         file: PathBuf,
         deck: [u32; 6],
         partners: Vec<Option<u32>>,
+        #[serde(default)]
+        badge_expected: Option<Vec<Option<u8>>>,
+        #[serde(default)]
+        uncovered_rim: Option<Vec<bool>>,
+        #[serde(default)]
+        deck_seen: Option<bool>,
     }
 
     let manifest = PathBuf::from(std::env::var_os("CURREN_PARTNER_CASES").unwrap());
@@ -312,6 +327,18 @@ fn recorded_training_partners() {
             rows: &[], deck_vectors: &Default::default(), npc_vectors: &Default::default(), ocr: None, five_status: [None; 5],
         };
         let mut tile = observe_selected_tile(0, &frame, &mapper, &layout, &[], 0.8, inputs);
+        if let Some(expected) = case.uncovered_rim {
+            let read: Vec<_> = tile.partners.iter().map(|p| p.uncovered_rim).collect();
+            assert_eq!(read, expected, "exposed portrait rim on frame {}", count + 1);
+        }
+        if let Some(expected) = case.badge_expected {
+            let read: Vec<_> = tile.partners.iter().map(|p| p.card_type).collect();
+            if read != expected {
+                failed += 1;
+                eprintln!("raw badges on frame {}: expected {expected:?}, got {read:?}", count + 1);
+            }
+        }
+        let refs = PartnerReferences { deck_seen: case.deck_seen.unwrap_or(true), ..refs };
         refs.resolve_tile_partners(&deck, &mut Default::default(), &mut tile);
         let actual: Vec<_> = tile.partners.iter().map(|p| {
             p.deck_slot.map(|s| case.deck[s]).or_else(|| p.npc_slot.map(|n| NPC_PORTRAITS[n]))

@@ -47,10 +47,10 @@ fn gains_that_fit_both_answers_stay_unknown() {
     assert_eq!(read([8; 5].map(Some), maybe_friendship, 10).0, None);
     // A group can have its friendship training at any bond.
     for ring in [None, Some(true)] {
-        let group = || vec![ObservedPartner { card_type: Some(5), is_rainbow: ring, ..card(40) }];
+        let group = || vec![ObservedPartner { card_type: Some(6), is_rainbow: ring, ..card(40) }];
         assert_eq!(read_with(Some(6), [8; 5].map(Some), std::array::from_fn(|_| group()), 10).0, None);
     }
-    // 都留岐凉花 wears the same badge and never has one.
+    // 都留岐凉花 is a friend, not a group.
     let her = std::array::from_fn(|_| vec![ObservedPartner { card_type: Some(5), ..card(90) }]);
     assert_eq!(read_with(Some(5), [8; 5].map(Some), her.clone(), 10).0, None, "her bond alone used to leave this open and still does");
     let her = her.map(|tile| tile.into_iter().map(|p| ObservedPartner { bond_pct: Some(40), ..p }).collect());

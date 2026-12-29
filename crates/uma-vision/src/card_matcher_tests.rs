@@ -307,7 +307,7 @@ fn partner_slot_marks_occupied_unknown_portrait_and_masks_corner_badges() {
     paint(&mut frame, &mapper, portrait, |x, y, w, h| {
         [(x * 255 / w) as u8, (y * 255 / h) as u8, 120]
     });
-    paint(&mut frame, &mapper, badge, |_, _, _, _| [40, 180, 250]); // blue speed badge
+    paint(&mut frame, &mapper, badge, |_, _, _, _| [40, 180, 250]); // clear sky
     paint(&mut frame, &mapper, bar, |x, _, w, _| {
         if x * 2 < w { [20, 220, 40] } else { [50, 50, 50] }
     });
@@ -315,7 +315,7 @@ fn partner_slot_marks_occupied_unknown_portrait_and_masks_corner_badges() {
         .expect("occupied slot must be reported even when deck_vectors is empty");
     assert!(obs.occupied);
     assert_eq!((obs.deck_slot, obs.npc_slot), (None, None));
-    assert_eq!(obs.card_type, Some(0));
+    assert_eq!((obs.card_type, obs.uncovered_rim), (None, false));
     assert!(obs.portrait_vector.is_some());
 
     // Without bond bar or matched vector, background badge color must NOT report an occupied slot!
@@ -330,27 +330,52 @@ fn partner_slot_marks_occupied_unknown_portrait_and_masks_corner_badges() {
     );
 }
 
-/// 26 December, turn 2: a Power card in front of a white window sill was read as a Friend card.
 #[test]
-fn power_and_friend_badges_do_not_depend_on_the_wall_behind() {
+fn the_symbol_and_its_colour_must_agree() {
     let mapper = ViewportMapper::from_size(720, 1280).unwrap();
-    let badge = AnchoredRegion { corners: [0.835, 0.145, 0.866, 0.168], zone: AnchorZone::Scale };
-    // The measured colors: orange to yellow from top to bottom, and one yellow.
-    let power = [[253, 128, 18], [253, 150, 25], [253, 163, 28], [253, 178, 32]];
+    let badge = AnchoredRegion {
+        corners: [100. / 720., 200. / 1280., 110. / 720., 210. / 1280.], zone: AnchorZone::Scale,
+    };
+    let white = [255; 3];
+    let mut frame = blank(720, 1280);
+    let read = |frame: &Frame| classify_partner_type_badge(frame, &mapper, badge);
+    // White arm on orange, yellow face on white. Both over a warm background.
+    let arm = [0, 0, 0b1111 << 3, 0b11 << 3, 8, 12, 12 | 7 << 6, 12 | 31 << 5, 28 | 15 << 6, 0, 0];
+    let yellow = [253, 189, 40];
+    let orange = [253, 150, 25];
+    let blue = [40, 180, 250];
     for wall in [[250, 246, 240], [150, 110, 70]] {
-        for (friend, expected) in [(false, Some(2)), (true, Some(5))] {
-            let mut frame = blank(720, 1280);
-            paint(&mut frame, &mapper, badge, |x, y, w, h| {
-                let (x, y) = (x * 100 / w, y * 100 / h);
-                let face = if friend { 24..76 } else { 34..66 };
-                if x < 10 || y < 10 { wall }
-                else if face.contains(&x) && face.contains(&y) { [255, 255, 255] }
-                else if friend { [253, 189, 40] }
-                else { power[(y / 25) as usize] }
-            });
-            assert_eq!(classify_partner_type_badge(&frame, &mapper, badge), expected, "{wall:?} {friend}");
-        }
+        paint(&mut frame, &mapper, AnchoredRegion { corners: [0., 0., 0.2, 0.2], ..badge }, |_, _, _, _| wall);
+        paint(&mut frame, &mapper, badge, |x, y, _, _| if arm[y as usize] & (1 << x) != 0 { white } else { orange });
+        assert_eq!(read(&frame), Some(2));
+        paint(&mut frame, &mapper, badge, |x, y, _, _| {
+            let width = [0, 5, 7, 9, 9, 9, 9, 7, 5, 5, 5][y as usize];
+            if x.abs_diff(5) * 2 < width { yellow } else { white }
+        });
+        assert_eq!(read(&frame), Some(5));
     }
+    // The green group symbol shares the white background with the yellow friend.
+    paint(&mut frame, &mapper, badge, |x, y, _, _| {
+        let outer = x.abs_diff(5);
+        if y == 0 || y == 1 && outer >= 3 || y == 2 && outer >= 4
+            || y == 10 && outer >= 3 || y == 7 && x == 10 { white } else { [100, 186, 43] }
+    });
+    assert_eq!(read(&frame), Some(6));
+    // The same arm in the colour of the shoe, plain sky, a white patch and stripes.
+    paint(&mut frame, &mapper, badge, |x, y, _, _| if arm[y as usize] & (1 << x) != 0 { white } else { blue });
+    assert_eq!(read(&frame), None);
+    for color in [blue, orange, yellow, [148, 107, 70], [63, 201, 94], white] {
+        paint(&mut frame, &mapper, badge, |_, _, _, _| color);
+        assert_eq!(badge::read(&badge.crop(&frame, &mapper).unwrap()), (None, false));
+        paint(&mut frame, &mapper, badge, |x, y, _, _| if x.abs_diff(5).max(y.abs_diff(5)) < 3 { white } else { color });
+        assert_eq!(read(&frame), None);
+        paint(&mut frame, &mapper, badge, |x, y, _, _| if (x+y) % 5 < 2 { white } else { color });
+        assert_eq!(read(&frame), None);
+    }
+    paint(&mut frame, &mapper, badge, |x, y, _, _| match x + y {
+        0..12 => blue, 12..16 => white, _ => [93, 81, 66],
+    });
+    assert_eq!(badge::read(&badge.crop(&frame, &mapper).unwrap()), (None, true));
 }
 
 /// The borrowed card of a scenario character has a banner over the last rows of its picture.
