@@ -17,13 +17,17 @@ pub(crate) struct RunEvidence {
     factors: Option<String>,
     /// The accepted roll first.
     rolls: Vec<crate::vision_factor::RolledFactors>,
+    accepted: Option<crate::FactorChoice>,
     skills: Option<usize>,
     final_five_status: Option<[u16; 5]>,
 }
 
 impl RunEvidence {
-    pub(crate) fn note_accepted_rolls(&mut self, rolls: Vec<crate::vision_factor::RolledFactors>) {
+    pub(crate) fn note_accepted_rolls(
+        &mut self, rolls: Vec<crate::vision_factor::RolledFactors>, choice: Option<crate::FactorChoice>,
+    ) {
         self.rolls = rolls;
+        self.accepted = choice;
     }
 
     pub(crate) fn accepted_roll(&self) -> Option<&uma_vision::ObservedFactorScreen> {
@@ -130,7 +134,8 @@ pub(crate) fn observe_return(
     parity.run_summary_skills_learned = evidence.skills;
     let final_stats = evidence.final_five_status;
     // The page in the game decides who is trained. The setting may leave the choice to it.
-    let trainee_name = rt.vision_tracker.uma_id.and_then(|id| u32::try_from(id).ok()).or(cfg.prep.trainee_id).map(|id| {
+    let trainee_id = rt.vision_tracker.uma_id.and_then(|id| u32::try_from(id).ok());
+    let trainee_name = trainee_id.or(cfg.prep.trainee_id).map(|id| {
         rt.catalog
             .as_deref()
             .and_then(|c| c.trainee_by_id(id))
@@ -141,6 +146,8 @@ pub(crate) fn observe_return(
     rt.router
         .mark_vision_run_completed(&pending.origin)
         .then(|| {
+            let factors = rt.parity.run_evidence.accepted.take();
+            rt.finish_report(&pending.origin, Some(rt.router.completed_runs()), trainee_id, final_stats, factors);
             rt.vision_tracker.note_run_completed();
             rt.parity.record_run_completed(
                 cfg,

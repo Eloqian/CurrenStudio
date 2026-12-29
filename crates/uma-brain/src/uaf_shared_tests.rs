@@ -46,13 +46,14 @@ fn only_the_shared_contract_is_valid() {
 fn a_searched_decision_names_the_release_that_answered() {
     for (revision, label) in [("r82", "uaf_search_r82"), ("r83", "uaf_search_r83")] {
         let mut network = UafDecision {
+            forecast: None,
             source: UafDecisionSource::Search { revision: String::new(), rollouts: 0 }, action: UafAction::Rest,
             value_mean: 0., value_stdev: 0., value: 0., top_candidates: Vec::new(), elapsed_ms: 0.,
         };
         let own = UafAction::Rest.to_index().unwrap();
         network.top_candidates = [UafAction::Outing, UafAction::Rest]
             .map(|action| UafCandidate { action, policy_prob: 0.5, score: 0., behind: None }).to_vec();
-        let reply = crate::uaf_search::UafSearchReply { action: own, behind: vec![(own, 0.), (99, 3.)], race_loss: Some(207.), rollouts: 8, elapsed_ms: 5 };
+        let reply = crate::uaf_search::UafSearchReply { forecast: None, action: own, behind: vec![(own, 0.), (99, 3.)], race_loss: Some(207.), rollouts: 8, elapsed_ms: 5 };
         let decision = reply.decide(revision, network).unwrap();
         assert_eq!(decision.source.engine_label(), label);
         let behind = |c: &UafCandidate| c.behind;

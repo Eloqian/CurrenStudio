@@ -22,8 +22,10 @@ pub(super) fn materialize_vision_solve(
     }
     let mut searching = false;
     if needs.complete() && let Some(solver) = solver {
-        match solver.solve_nn(&input, &uma_brain::compile_objective(&cfg.training)) {
+        let spec = uma_brain::compile_objective(&cfg.training);
+        match solver.solve_nn(&input, &spec) {
             Ok(decision) => {
+                tracker.forecast(&input, &spec.objective_hash, &decision);
                 let input_rev = tracker.bundle.as_ref()?.input_rev;
                 tracker.uaf.reading.decided = Some(Decided { identity: game.identity.clone(), input_rev, decision });
             }

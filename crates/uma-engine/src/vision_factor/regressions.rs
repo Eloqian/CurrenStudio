@@ -341,6 +341,8 @@ fn a_question_that_names_other_factors_is_left_once_and_then_answered() {
     // The comparison ends at the same card, so the question was misread.
     taps(&run.result(&card()), 360);
     taps(&run.step(SceneId::FactorConfirm, Some(named(3))), 20);
+    assert!(run.ctrl.accepted_career().is_some());
+    assert!(run.ctrl.accepted_choice().is_none(), "the game can finish without a trustworthy choice");
     for shown in [None, Some(named(2)), Some(ObservedFactorScreen { unreadable_row: true, ..named(3) }), Some(Default::default())] {
         let mut run = Replay::new();
         taps(&run.result(&card()), 360);

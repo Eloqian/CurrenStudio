@@ -298,6 +298,12 @@ impl FollowTraining {
         (status, advice)
     }
 
+    pub(super) fn record_forecast(&self, tracker: &mut VisionCareerTracker) {
+        if let Some(Cached { input, objective_hash, decision: Ok(decision), .. }) = &self.cached {
+            tracker.forecast(input, objective_hash, decision);
+        }
+    }
+
     /// Whether the search has answered. Until then the same cards keep the advice they had,
     /// because one number that is read differently seldom changes it.
     fn answered(&mut self, asked: Cached) -> bool {

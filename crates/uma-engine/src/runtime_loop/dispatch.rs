@@ -363,13 +363,14 @@ impl RuntimeFrameBridge {
                                     }
                                     "confirm selected factors" => {
                                         let rolls = rt.vision_factor_carousel.accepted_rolls();
-                                        if let Some(roll) = rolls.first().map(|roll| &roll.factors) {
-                                            if roll.blue_stars == 3 || roll.red_stars == 3 {
-                                                let (title, body) = crate::parity_ops::format_factor_notice(roll, false);
-                                                rt.notices.send(crate::ExtendedAlertTopic::ThreeStarFactor, g.identity.run_id.clone(), title, body, now_ms);
-                                            }
-                                            rt.parity.run_evidence.note_accepted_rolls(rolls);
+                                        if let Some(roll) = rolls.first().map(|roll| &roll.factors)
+                                            && (roll.blue_stars == 3 || roll.red_stars == 3)
+                                        {
+                                            let (title, body) = crate::parity_ops::format_factor_notice(roll, false);
+                                            rt.notices.send(crate::ExtendedAlertTopic::ThreeStarFactor, g.identity.run_id.clone(), title, body, now_ms);
                                         }
+                                        let accepted = rt.vision_factor_carousel.accepted_choice();
+                                        rt.parity.run_evidence.note_accepted_rolls(rolls, accepted);
                                     }
                                     _ => {}
                                 }

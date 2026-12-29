@@ -124,6 +124,8 @@ impl VisionFactorCarouselController {
     fn new_set(&mut self, count: u8, remaining: Option<u32>) {
         (self.count, self.remaining, self.last_idx) = (count, remaining, None);
         self.observed.clear();
+        self.choice = None;
+        self.unpublished = false;
         self.last_view.clear();
         self.coverage = Coverage::default();
     }
@@ -197,6 +199,10 @@ impl VisionFactorCarouselController {
                 if other && !self.doubted {
                     tap(cancel, "leave the confirmation of another card")
                 } else {
+                    if other {
+                        // Proceed as before, but this question cannot prove which card was kept.
+                        self.last_idx = None;
+                    }
                     tap(accept, "confirm selected factors")
                 }
             }
@@ -241,6 +247,7 @@ impl VisionFactorCarouselController {
         let Some((index, count)) = position(fs).filter(|&(_, count)| count > 1 || self.count < 2) else {
             // Without its dots the card on screen cannot be told from the others, so it is kept.
             return if stood {
+                self.last_idx = None;
                 router.review_vision_roll(ctx, None, fs.confirm_tap, 0, None)
             } else {
                 wait("await carousel index")

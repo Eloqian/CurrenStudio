@@ -61,8 +61,17 @@ impl UafSearchRequest {
     }
 }
 
+/// Display-only forecast. Gains compare each evaluated action with the policy
+/// choice from the same round. They are signed and do not rank the actions.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UafForecast {
+    pub baseline: f64,
+    pub gains: Vec<(UafAction, f64)>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct UafSearchReply {
+    pub forecast: Option<UafForecast>,
     pub action: usize,
     /// How far every action it played out ended behind the chosen one.
     pub behind: Vec<(usize, f64)>,
@@ -122,6 +131,7 @@ impl UafSearchReply {
             network.top_candidates.push(UafCandidate { action: UafAction::Race, policy_prob: 0., score: f64::NEG_INFINITY, behind: self.race_loss });
         }
         network.source = UafDecisionSource::Search { revision: revision.into(), rollouts: self.rollouts };
+        network.forecast = self.forecast;
         network.action = action;
         network.elapsed_ms = self.elapsed_ms as f64;
         Ok(network)

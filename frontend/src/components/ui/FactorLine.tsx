@@ -8,7 +8,7 @@ const COLORS = {
   white: "var(--cs-ink-soft)",
 } as const;
 
-function factorLabel({ kind, name }: FactorPoints): string {
+export function factorLabel({ kind, name }: FactorPoints): string {
   if (kind === "blue") return STATS.find((stat) => stat.key === name)?.label ?? name;
   if (kind === "red") return (APTITUDE_LABELS as Record<string, string>)[name] ?? name;
   return name || "固有技能";

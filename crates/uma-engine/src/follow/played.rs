@@ -119,14 +119,29 @@ impl Played {
         let hers = history.came_along(shown);
         let alone = hers == Some(false) || history.friend_cannot_come(&tracker.deck_slots, turn);
         let with_her = |kind: &Kind| matches!(kind, Kind::Outing { is_friend: Some(true) });
-        let proven = ways.iter().find(|kind| {
+        let proved = |kind: &&Kind| {
             if with_her(kind) { hers == Some(true) } else { alone && !shown.contains(&None) && after(kind) == shown }
-        });
+        };
+        let proven = ways.iter().find(proved);
         let fits = |kind: &&Kind| {
             hers != Some(!with_her(kind)) && !after(kind).iter().zip(shown).any(|(known, shown)| known.zip(shown).is_some_and(|(a, b)| a != b))
         };
         let doubted = proven.is_none() || shown.contains(&None);
         let chosen = proven.or_else(|| ways.first().filter(fits)).cloned();
+        // Equal colour totals can fit several different trainings. Only the
+        // printed gains can distinguish them when more than one slot fits.
+        let paid = |kind: &&Kind| matches!(kind, Kind::Train { slot, .. } if paid_training(tracker, *slot, &stats) == Some(true));
+        let unique = ways.iter().filter(fits).filter(paid).count() == 1;
+        let witnessed = chosen.as_ref().filter(|kind| {
+            (unique && paid(kind)) || (proved(kind) && ways.iter().filter(proved).count() == 1)
+        });
+        let pending = match (&chosen, page) {
+            (Some(Kind::Train { slot, .. }), Page::Training(selected)) if *slot == selected && witnessed.is_none() => Some(selected),
+            _ => None,
+        };
+        if let Some(board) = &tracker.bundle {
+            tracker.luck.manual(turn, witnessed, pending, board, history);
+        }
         let history = &mut tracker.uaf.history;
         history.pending_action = None;
         if let Some(kind) = chosen {
@@ -153,6 +168,12 @@ fn totals(controls: &ObservedControls) -> [Option<u16>; 3] {
     }
 }
 
+fn paid_training(tracker: &VisionCareerTracker, slot: u8, after: &[Option<u16>; 5]) -> Option<bool> {
+    let b = tracker.bundle.as_ref()?;
+    let gains = b.tiles[usize::from(slot)].as_ref()?.stat_gains;
+    (0..5).try_fold(true, |same, i| Some(same && b.stats[i]?.checked_add(gains[i]?)? == after[i]?))
+}
+
 /// Everything the turn can have ended with, the page's own answer first.
 fn ways(tracker: &VisionCareerTracker, page: Page, trainings: Option<[Kind; 5]>, after: &[Option<u16>; 5]) -> Vec<Kind> {
     let train = |slot: u8| trainings.as_ref().map(|kinds| kinds[usize::from(slot)].clone());
@@ -161,11 +182,7 @@ fn ways(tracker: &VisionCareerTracker, page: Page, trainings: Option<[Kind; 5]>,
     let deck_unknown = tracker.deck_slots.iter().all(Option::is_none);
     let outing = |friend| Kind::Outing { is_friend: Some(friend) };
     // Trainings of one colour raise the same levels. The five numbers can still name one.
-    let paid = |slot: u8| {
-        let b = tracker.bundle.as_ref()?;
-        let gains = b.tiles[usize::from(slot)].as_ref()?.stat_gains;
-        (0..5).try_fold(true, |same, i| Some(same && b.stats[i]? + gains[i]? == after[i]?))
-    };
+    let paid = |slot| paid_training(tracker, slot, after);
     let others = |first: Option<u8>| {
         let mut slots: Vec<u8> = (0..5).filter(|&slot| Some(slot) != first).collect();
         slots.sort_by_key(|&slot| paid(slot) != Some(true));

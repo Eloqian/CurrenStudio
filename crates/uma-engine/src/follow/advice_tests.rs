@@ -3,6 +3,7 @@ use uma_brain::{UafCandidate, UafDecisionSource};
 
 fn decision(action: UafAction, points: &[(UafAction, Option<f64>)]) -> UafDecision {
     UafDecision {
+        forecast: None,
         source: UafDecisionSource::Search { revision: "test".into(), rollouts: 1 },
         action, value_mean: 0., value_stdev: 0., value: 0., elapsed_ms: 1.,
         top_candidates: points.iter().map(|&(action, behind)| UafCandidate { action, policy_prob: 0., score: 0., behind }).collect(),

@@ -36,6 +36,7 @@ pub mod vision_aptitudes;
 mod verified_deck;
 pub use verified_deck::VerifiedDeck;
 mod vision_assemble;
+pub mod career_report;
 mod vision_career;
 mod training_partners;
 mod uaf_search_process;
@@ -139,6 +140,8 @@ pub struct EnginePublicSnapshot {
     pub follow: Option<follow::FollowStatus>,
     pub latest_skill_plan: Option<SkillPlanSummary>,
     pub latest_factor_choice: Option<FactorChoice>,
+    #[serde(default)]
+    pub career: career_report::CareerView,
     pub latest_flow_intent: Option<ActionIntent>,
     /// The long wait the session is in. Unlike the intent it stays while the picture moves.
     #[serde(default)]
@@ -296,10 +299,11 @@ impl EngineService {
             .latest()
             .filter(|game| game.identity.instance_id == committer.instance_id())
             .cloned();
-        let (uaf, latest_ai_advice) = {
+        let (uaf, latest_ai_advice, career) = {
             let rt = self.runtime.lock().expect("runtime mutex poisoned");
             let tracker = &rt.vision_tracker;
-            (tracker.bundle.as_ref().and_then(|b| b.uaf_state.clone()), tracker.uaf.reading.advice())
+            (tracker.bundle.as_ref().and_then(|b| b.uaf_state.clone()), tracker.uaf.reading.advice(),
+                rt.career_view(committer.instance_id(), capture.last_scene))
         };
         let run_status = self.run_status.read().expect("run_status poisoned").clone();
 
@@ -319,6 +323,7 @@ impl EngineService {
             follow: views.follow,
             latest_skill_plan: views.latest_skill_plan,
             latest_factor_choice: views.latest_factor_choice,
+            career,
             latest_flow_intent: views.latest_flow_intent,
             waiting: views.waiting.map(Into::into),
             active_tool: views.active_tool,
@@ -393,6 +398,12 @@ impl EngineService {
         vision_tracker.suspend();
         *rt = RuntimeController {
             vision_tracker,
+            // Finished records are filtered by instance, just like the file
+            // loaded at startup. Never lose its location on a reconnect.
+            parity: crate::runtime_loop::RuntimeParityState {
+                archive: std::mem::take(&mut rt.parity.archive),
+                ..Default::default()
+            },
             handoff: std::mem::take(&mut rt.handoff),
             scene_recognizer: std::mem::take(&mut rt.scene_recognizer),
             stability_regions: std::mem::take(&mut rt.stability_regions),

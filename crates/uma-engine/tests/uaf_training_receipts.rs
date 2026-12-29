@@ -229,6 +229,7 @@ fn commit_training_live_reconciliation_protects_single_tap_and_closes_on_turn_ad
     let commit = |turn: u16, frame_id| {
         let cfg = AppConfig::default();
         let model = uma_brain::UafDecision {
+            forecast: None,
             source: uma_brain::UafDecisionSource::OnnxModel {
                 provider: "fixture".into(), track: "shared".into(),
                 contract_version: "uaf_dual_v2".into(), schema_version: "uaf_nn_v2.1".into(),

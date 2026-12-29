@@ -215,6 +215,10 @@ fn the_search_accepts_an_input_built_from_our_own_tables() {
     let decision = &rt.vision_tracker.uaf.reading.decided.as_ref().unwrap().decision.clone();
     assert!(matches!(decision.source, uma_brain::UafDecisionSource::Search { rollouts, .. } if rollouts > 0));
 
+    // Both the baseline and the chosen action survived the process boundary.
+    let forecast = decision.forecast.as_ref().unwrap();
+    assert!(forecast.baseline.is_finite() && forecast.gains.iter().any(|(a, _)| *a == decision.action));
+    assert_eq!(rt.vision_tracker.log.luck.len(), 1);
     let screen = crate::runtime_tests::screen(SceneId::Training);
     let options: Vec<_> = [0, 1, 2, 3, 4, 6, 8].into_iter().map(|train| crate::flow::TurnOption {
         train, target: (100 + train * 10, 1000), visual_score: None, consumes: None,
@@ -260,6 +264,34 @@ fn the_search_accepts_an_input_built_from_our_own_tables() {
     let options = told.status.advice.unwrap().options;
     assert!(options[0].chosen && options.iter().filter(|o| o.chosen).count() == 1);
     assert!(options[0].behind == Some(0.) && options.iter().filter(|o| o.behind.is_some()).count() > 1, "{options:?}");
+    // Play an evaluated training. The second board has a known change in
+    // skill points. A cancelled or an unconfirmed tap cannot produce a point.
+    let (slot, gain) = forecast.gains.iter().find_map(|(action, gain)| match action {
+        uma_core::UafAction::Train { consultation: uma_core::UafConsultationKind::None, slot } => Some((*slot, gain)),
+        _ => None,
+    }).expect("a plain training was evaluated");
+    let key = format!("turn-1-action-{slot}");
+    rt.note_turn_action(&game, &uma_core::ActionIntent::ConsumableTap {
+        x: 1, y: 1, consumable: uma_core::ConsumableKind::CommitTraining, action_key: key.clone(), reason: String::new(),
+    }, &[]);
+    let tracker = &mut rt.vision_tracker;
+    crate::vision_career_uaf::advance_uaf_turn(tracker, 1, 2, &controls);
+    tracker.record_receipt(uma_core::ConsumableKind::CommitTraining, &key, true);
+    let mut next = input.clone();
+    next.turn = 2;
+    next.rule_turn.turn = Some(2);
+    next.skill_pt = Some(130);
+    next.last_turn_not_train = Some(false);
+    let goal = uma_brain::compile_objective(&cfg.training);
+    let result = loop {
+        match solver.as_ref().unwrap().solve_nn(&next, &goal) {
+            Err(pending) if pending == uma_brain::UAF_SEARCH_PENDING => std::thread::sleep(std::time::Duration::from_millis(10)),
+            result => break result.unwrap(),
+        }
+    };
+    tracker.forecast(&next, &goal.objective_hash, &result);
+    let value = result.forecast.unwrap().baseline - forecast.baseline - gain;
+    assert_eq!(tracker.log.luck[1], crate::career_report::LuckPoint {turn: 2, joined: true, total: value.round() as i32});
     drop(solver);
     service.attach_uaf_solver(None);
     let _ = std::fs::remove_dir_all(&models);

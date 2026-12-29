@@ -192,15 +192,27 @@ impl VisionSkillShopController {
 
 /// Journaled ID/price pairs survive a restart. A legacy key without a batch has no proof of cost.
 pub(crate) fn expected_skill_sp(key: &str) -> Option<u32> {
+    let (_, entries, opening) = payment_parts(key)?;
+    entries.split(',').try_fold(opening, |sp, entry| sp.checked_sub(payment_item(entry)?.cost?))
+}
+
+fn payment_parts(key: &str) -> Option<(&str, &str, u32)> {
     let (batch, opening) = key.rsplit_once("-sp")?;
-    let (_, entries) = batch.rsplit_once("-batch")?;
-    entries
-        .split(',')
-        .try_fold(opening.parse::<u32>().ok()?, |sp, entry| {
-            let (id, cost) = entry.split_once(':')?;
-            id.parse::<u32>().ok()?;
-            sp.checked_sub(cost.parse().ok()?)
-        })
+    let (prefix, entries) = batch.rsplit_once("-batch")?;
+    Some((prefix, entries, opening.parse().ok()?))
+}
+
+fn payment_item(entry: &str) -> Option<crate::career_report::LearnedSkill> {
+    let (id, cost) = entry.split_once(':')?;
+    Some(crate::career_report::LearnedSkill { id: id.parse().ok()?, cost: Some(cost.parse().ok()?) })
+}
+
+/// Only called for reconciled payments. Run IDs can themselves contain hyphens.
+pub(crate) fn skill_payment(key: &str) -> Option<(&str, Vec<crate::career_report::LearnedSkill>)> {
+    let (prefix, entries, _) = payment_parts(key)?;
+    let (turn, _) = prefix.strip_prefix("vision-skill-buy-")?.rsplit_once("-r")?;
+    let (run, _) = turn.rsplit_once('-')?;
+    Some((run, entries.split(',').map(payment_item).collect::<Option<_>>()?))
 }
 
 #[cfg(test)]

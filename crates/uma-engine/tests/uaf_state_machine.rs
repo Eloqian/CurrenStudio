@@ -113,6 +113,7 @@ fn router_executes_owned_consultation_plan_with_two_step_confirm_modal() {
         ..Default::default()
     };
     let decision = uma_brain::UafDecision {
+        forecast: None,
         source: uma_brain::UafDecisionSource::OnnxModel { provider: "fixture".into(), track: "breeder".into(), contract_version: "uaf_dual_v1".into(), schema_version: "uaf_nn_v2.1".into() },
         action: UafAction::Train { consultation: UafConsultationKind::RedToBlue, slot: 0 },
         value_mean: 100.0,

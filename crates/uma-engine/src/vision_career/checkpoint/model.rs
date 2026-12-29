@@ -90,6 +90,7 @@ pub(super) struct VisionCareerCheckpoint {
     deck_slots: [Option<DeckSlot>; 6],
     pub last_turn: u16,
     started_from_turn1: bool,
+    pub(super) log: crate::career_report::CareerLog,
     prep_seen: bool,
     alarm_run_verified: bool,
     alarm_race_verified: bool,
@@ -196,6 +197,7 @@ impl VisionCareerCheckpoint {
             deck_slots,
             last_turn: v.last_turn,
             started_from_turn1: v.started_from_turn1,
+            log: v.log.clone(),
             prep_seen: v.prep_seen,
             alarm_run_verified: v.alarm_run_verified,
             alarm_race_verified: v.alarm_race_verified,
@@ -294,6 +296,8 @@ impl VisionCareerCheckpoint {
         }
         tracker.prep_seen = self.prep_seen;
         tracker.started_from_turn1 = self.started_from_turn1;
+        tracker.log.clone_from(&self.log);
+        tracker.luck = Default::default();
         tracker.zhong_ma_blue = self.zhong_ma_blue;
         tracker.alarms_used_in_run = self.alarms_used_in_run;
         tracker.free_alarms_in_run = self.free_alarms_in_run;

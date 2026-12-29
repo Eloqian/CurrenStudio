@@ -141,6 +141,17 @@ export function createDemoState() {
     },
   };
 
+  const sample = [0, -60, 110, 185, 13, -80, 154, 75, 260, 224, 401, 354, 490, 412, 555, 630];
+  const luck = sample.map((total, i) => ({ total, turn: 1 + Math.round(i * 39 / 15), joined: i > 0 }));
+  snapshot.career = {
+    luck, today: [-245, 630], scoring: false,
+    previous: {
+      number: 1, trainee_id: 1, first_turn: 1, elapsed_ms: 1_420_000, finished_ms: Date.now(),
+      stats: [1380, 851, 1103, 904, 950], skills: [{ id: 67, cost: 85 }, { id: 68, cost: 125 }],
+      skill_spent: 210, factors: snapshot.latest_factor_choice,
+      luck: luck.map((point, i) => ({ ...point, turn: 1 + Math.round(i * 76 / 15) })),
+    },
+  };
   const config = createDefaultConfig();
   config.prep.trainee_id = 1;
   config.prep.borrow_card_id = 11;

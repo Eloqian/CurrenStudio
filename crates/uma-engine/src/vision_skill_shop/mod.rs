@@ -22,7 +22,7 @@ pub(crate) use visit::{
     skill_policy_signature,
 };
 mod vision_plan;
-pub(crate) use batch::{SkillModal, expected_skill_sp, observe_skill_modal};
+pub(crate) use batch::{SkillModal, expected_skill_sp, observe_skill_modal, skill_payment};
 pub(crate) use state::{VisionSkillShopController, is_non_shop_career_scene};
 pub(crate) use vision_plan::{ShopContext, nothing_configured};
 pub(crate) use evo_bind::{bind_skill_evolution, resolve_evolved_skill_ids};

@@ -534,6 +534,33 @@ export interface FactorChoice {
   rolls: FactorChoiceRoll[];
 }
 
+export interface LuckPoint {
+  turn: number;
+  total: number;
+  /** Starts a new segment if no previous result could be compared. */
+  joined: boolean;
+}
+
+export interface CareerReport {
+  number: number | null;
+  trainee_id: number | null;
+  elapsed_ms: number | null;
+  first_turn: number | null;
+  finished_ms: number;
+  stats: FiveStats | null;
+  skills: { id: number; cost: number | null }[];
+  skill_spent: number | null;
+  factors: FactorChoice | null;
+  luck: LuckPoint[];
+}
+
+export interface CareerView {
+  luck: LuckPoint[];
+  previous: CareerReport | null;
+  today: [number, number] | null;
+  scoring: boolean;
+}
+
 export interface EnginePublicSnapshot {
   /** Goes up with every change of the settings, whoever made it. */
   config_rev: number;
@@ -555,6 +582,7 @@ export interface EnginePublicSnapshot {
   follow: FollowStatus | null;
   latest_skill_plan: SkillPlanSummary | null;
   latest_factor_choice: FactorChoice | null;
+  career: CareerView;
   ops_decision: string | null;
   daily_progress: DailyTaskProgress[];
   sidecars_ready: {

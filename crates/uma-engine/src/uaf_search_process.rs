@@ -158,10 +158,13 @@ struct Ready {
 struct Stage {
     ids: Vec<usize>,
     rank_score: Vec<f64>,
+    #[serde(default)]
+    forecast: Vec<f64>,
 }
 
 #[derive(Deserialize)]
 struct Reply {
+    prior: Option<usize>,
     id: Option<String>,
     status: String,
     action: Option<usize>,
@@ -292,7 +295,7 @@ impl Worker {
     fn send(&mut self) {
         let Some(job) = &self.job else { return };
         let Some(request) = &job.request else {
-            self.finish(Ok(UafSearchReply { action: 0, behind: Vec::new(), race_loss: None, rollouts: 0, elapsed_ms: 0 }));
+            self.finish(Ok(UafSearchReply { forecast: None, action: 0, behind: Vec::new(), race_loss: None, rollouts: 0, elapsed_ms: 0 }));
             return;
         };
         let seed = request.seed();
@@ -351,6 +354,25 @@ fn check_ready(line: &str, model_sha256: &str, revision: &str, profile: &str) ->
     Ok(())
 }
 
+/// The old search program has no forecast. Its decisions are still usable.
+fn forecast(reply: &Reply) -> Option<uma_brain::uaf_search::UafForecast> {
+    let prior = reply.prior?;
+    let last = reply.stages.last()?;
+    let baseline = *last.forecast.get(last.ids.iter().position(|&id| id == prior)?)?;
+    let mut gains = Vec::new();
+    for stage in reply.stages.iter().rev() {
+        let p = stage.ids.iter().position(|&id| id == prior)?;
+        let base_score = *stage.rank_score.get(p)?;
+        for (&id, &score) in stage.ids.iter().zip(&stage.rank_score) {
+            let action = uma_core::UafAction::from_index(id)?;
+            if !gains.iter().any(|(a, _)| *a == action) {
+                gains.push((action, score - base_score));
+            }
+        }
+    }
+    Some(uma_brain::uaf_search::UafForecast { baseline, gains })
+}
+
 /// Every action in the last round it took part in, against the chosen one in that same round.
 fn behind(stages: &[Stage], chosen: usize) -> Vec<(usize, f64)> {
     let mut found: Vec<(usize, f64)> = Vec::new();
@@ -374,7 +396,10 @@ fn parse_reply(line: &str, id: &str) -> Result<Option<UafSearchReply>, String> {
     }
     match (reply.status.as_str(), reply.action, reply.rollouts, reply.elapsed_ms) {
         ("ok", Some(action), Some(rollouts), Some(elapsed_ms)) =>
-            Ok(Some(UafSearchReply { action, behind: behind(&reply.stages, action), race_loss: reply.race_loss, rollouts, elapsed_ms })),
+            Ok(Some(UafSearchReply {
+                forecast: forecast(&reply), action, behind: behind(&reply.stages, action),
+                race_loss: reply.race_loss, rollouts, elapsed_ms,
+            })),
         ("timeout", ..) => Ok(None),
         ("missing", ..) => Err(format!("uaf_input_incomplete:{}", reply.missing.join(","))),
         (status, ..) => Err(format!("uaf_search_{status}: {}", reply.error.unwrap_or_default())),

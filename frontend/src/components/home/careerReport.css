@@ -1,0 +1,201 @@
+/* The same plot lives in the home page, the narrow view and the last result. */
+:root {
+  --luck-high: var(--cs-primary);
+  --luck-low: #7273db;
+  --luck-above: #cb264c;
+  --luck-below: #5358bc;
+  --luck-grid: color-mix(in srgb, var(--cs-border) 70%, transparent);
+}
+html[data-theme="velvet-coral"] {
+  --luck-high: #ff7493;
+  --luck-low: #9da5ff;
+  --luck-above: #ff90aa;
+  --luck-below: #b2baff;
+}
+.cs-luck, .cs-previous, .cs-report { min-width: 0; color: var(--cs-ink); container-type: inline-size; }
+.cs-luck { border-top: 1px solid var(--luck-grid); padding-top: 13px; }
+.cs-luck-row, .cs-luck-title, .cs-luck-change, .cs-luck-extrema button, .cs-luck-today,
+.cs-luck-fold, .cs-previous header, .cs-previous-body, .cs-previous-kept, .cs-previous-kept span,
+.cs-previous-kept b, .cs-report-who, .cs-report-head, .cs-report-clock small, .cs-previous-id small,
+.cs-report-stats>div>div, .cs-report-tabs-line, .cs-report-tabs, .cs-report-tabs button,
+.cs-report-skills li, .cs-report-rolls small { display: flex; align-items: center; }
+.cs-luck-row { gap: 7px 13px; flex-wrap: wrap; min-height: 35px; }
+.cs-luck-title { font-size: 14px; font-weight: 750; gap: 6px; }
+.cs-horseshoe { color: var(--luck-high); flex: none; }
+.cs-luck-hint { margin-left: -10px; padding: 3px; color: var(--cs-ink-soft); cursor: pointer; }
+.cs-luck-hint:hover { color: var(--luck-above); }
+.cs-luck-value { font-size: 32px; line-height: 1; }
+.cs-luck-change { padding-left: 13px; gap: 5px; font-size: 11.5px; border-left: 1px solid var(--cs-border); color: var(--cs-ink-muted); }
+.cs-luck-change b { font-size: 14px; }
+.cs-luck .cs-luck-zoom { margin-left: auto; font-size: 11.5px; display: flex; padding: 6px; }
+.cs-luck-row small, .cs-luck-detail small, .cs-previous small, .cs-report small { font-size: 11.5px; font-weight: 500; color: var(--cs-ink-muted); }
+.cs-luck-plot {
+  cursor: crosshair; position: relative; min-width: 0; margin: 6px 0 0; border-radius: 8px;
+  user-select: none; touch-action: pan-y; color: var(--cs-ink-soft);
+}
+.cs-luck-plot:focus-visible { outline: 2px solid var(--cs-primary-border); outline-offset: 3px; }
+.cs-luck-plot svg { display: block; overflow: visible; }
+.cs-luck-plot text { font-size: 11px; font-weight: 500; fill: var(--cs-ink-muted); }
+.cs-luck-plot text:not([text-anchor]) { text-anchor: middle; }
+.cs-luck-plot .this-year { fill: var(--luck-above); font-weight: bold; }
+.cs-luck-plot.mini { pointer-events: none; flex: 1; margin: 0; }
+.cs-luck-tip {
+  position: absolute; z-index: 3; width: min(194px, 100%); padding: 10px 12px;
+  border-radius: 12px; background: var(--cs-surface-elevated); border: 1px solid var(--cs-border);
+  box-shadow: 0 6px 20px #4913351a; font-size: 11.5px; color: var(--cs-ink-muted); pointer-events: none;
+}
+.cs-luck-tip b { color: var(--cs-ink); }
+.cs-luck-tip div { margin-top: 5px; }
+.cs-luck-tip span { float: right; font-weight: bold; }
+.cs-luck-note { color: var(--cs-ink-muted); font-size: 12px; line-height: 1.75; margin-top: 10px; }
+.cs-luck-small { padding: 0; border: 1px solid var(--cs-border); border-radius: 14px; }
+.cs-luck-fold { padding: 9px 12px; width: 100%; gap: 9px; cursor: pointer; }
+.cs-luck-fold .cs-luck-title { font-size: 12px; }
+.cs-luck-fold .cs-luck-value { font-size: 20px; }
+.cs-luck-fold .cs-luck-change { padding: 0; border: none; margin-left: auto; }
+.cs-luck-fold .cs-luck-change b { font-size: 12px; }
+.cs-luck-fold .cs-luck-change svg { display: none; }
+.cs-luck-fold>svg { margin-left: auto; flex: none; }
+.cs-luck-fold .cs-horseshoe { width: 18px; }
+.cs-luck-fold:hover { background: var(--luck-grid); border-radius: inherit; }
+
+/* Keep the report out of the click path of the automatic career. */
+dialog.cs-report-dialog {
+  max-height: 92dvh; width: min(754px, calc(100% - 24px)); color: var(--cs-ink);
+  margin: auto; padding: 0; overscroll-behavior: contain; scrollbar-gutter: auto;
+  box-shadow: 0 18px 60px #1b0a2138; container-type: inline-size;
+}
+dialog.cs-report-dialog::backdrop { background-color: rgba(21, 12, 29, .48); }
+.cs-report-dialog .cs-report-close { position: absolute; right: 13px; top: 13px; padding: 7px; z-index: 1; }
+.cs-luck-detail { padding: 20px 24px; }
+.cs-luck-detail header {
+  font-size: 17px; font-weight: 800; border-bottom: 1px solid var(--cs-border);
+  padding: 0 32px 14px 0; margin-bottom: 16px;
+}
+.cs-luck-detail header small { margin-left: 8px; }
+.cs-luck-detail .cs-report-tabs { margin-left: auto; }
+.cs-luck-detail .cs-luck-plot { margin: 13px 0 18px; }
+.cs-luck-extrema { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cs-luck-extrema button {
+  cursor: pointer; gap: 7px; flex-wrap: wrap; font-size: 12px; color: var(--cs-ink-muted);
+  border: 1px solid var(--cs-border); background: var(--cs-inset); border-radius: 12px; padding: 11px 14px;
+}
+.cs-luck-extrema button:hover { border-color: var(--cs-border-strong); }
+.cs-luck-extrema b { font-size: 16px; }
+.cs-luck-extrema small { margin-left: auto; }
+.cs-luck-today { gap: 9px; flex-wrap: wrap; font-size: 12px; color: var(--cs-ink-muted); margin: 15px 0; }
+.cs-luck-today b { font-size: 14px; }
+.cs-luck-detail>.cs-luck-note:last-child { padding-top: 12px; border-top: 1px solid var(--luck-grid); }
+.cs-previous { padding: 13px 18px 15px; }
+.cs-previous header { gap: 8px; }
+.cs-previous h3 { font-size: 14px; font-weight: bold; }
+.cs-previous header .cs-btn { margin-left: auto; font-size: 12px; gap: 3px; padding: 5px; }
+.cs-previous-body { gap: 15px; padding: 10px 0; }
+.cs-report-who { gap: 11px; font-size: 15px; }
+.cs-report-who>b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cs-previous-id { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 10px; min-width: 0; }
+.cs-previous-id .cs-report-who { display: contents; }
+.cs-previous-id .cs-report-who>:first-child { grid-row: 1/3; }
+.cs-previous-id small, .cs-report-clock small { gap: 4px; }
+.cs-previous-score, .cs-previous-spent { padding-left: 15px; border-left: 1px solid var(--cs-border); flex: none; }
+.cs-previous-score b, .cs-previous-spent b { font-size: 20px; display: block; margin-top: 2px; }
+.cs-previous-spent { margin-left: auto; }
+.cs-previous-spent b { font-size: 15px; }
+.cs-previous-kept {
+  margin-top: 3px; border-radius: 11px; background: var(--cs-inset); width: 100%; padding: 10px 13px;
+  gap: 5px 20px; flex-wrap: wrap; font-size: 12px; cursor: pointer;
+}
+.cs-previous-kept:hover { background: var(--cs-inset-hover); }
+.cs-previous-kept span { gap: 5px; font-weight: 600; }
+.cs-previous-kept span:first-child { color: var(--cs-ink-muted); font-weight: 500; }
+.cs-previous-kept i { width: 7px; height: 7px; border-radius: 50%; }
+.cs-previous-kept em { color: var(--cs-gold); font-style: normal; letter-spacing: 1px; }
+.cs-previous-kept b { margin-left: auto; gap: 3px; font-size: 14px; }
+
+.cs-report-head {
+  position: relative; padding: 20px 58px 18px 23px; gap: 16px;
+  background: var(--cs-hero-gradient); border-bottom: 1px solid var(--cs-border);
+}
+.cs-report-head::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--cs-silk-bar);
+}
+.cs-report-head .cs-report-who { font-size: 21px; min-width: 0; }
+.cs-report-heading { display: grid; font-size: 13px; color: var(--luck-above); gap: 3px; flex: none; }
+.cs-report-clock { margin-left: auto; text-align: right; flex: none; }
+.cs-report-clock strong { display: block; font-size: 22px; margin-top: 4px; }
+.cs-report-clock small { justify-content: end; }
+.cs-report-body { padding: 17px 24px 21px; }
+.cs-report .cs-luck { padding-top: 0; border-top: 0; }
+.cs-report-stats { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 10px; margin-top: 16px; }
+.cs-report-stats>div { padding: 9px 11px; min-width: 0; }
+.cs-report-stats>div>div { gap: 5px; font-size: 12px; font-weight: 650; color: var(--cs-ink-muted); }
+.cs-report-stats>div>div>:last-child { margin-left: auto; }
+.cs-report-stats strong { font-size: 23px; display: block; margin-top: 6px; }
+.cs-report-tabs-line {
+  border-top: 1px solid var(--luck-grid); padding-top: 15px; margin-top: 16px;
+  justify-content: space-between; gap: 7px; flex-wrap: wrap; color: var(--cs-ink-muted); font-size: 12px;
+}
+.cs-report-tabs { background: var(--cs-inset); border-radius: 11px; padding: 3px; gap: 2px; }
+.cs-report-tabs button { padding: 5px 11px; gap: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border-radius: 8px; color: var(--cs-ink-muted); }
+.cs-report-tabs button[aria-pressed=true] { color: var(--luck-above); background: var(--cs-surface); box-shadow: 0 0 0 1px var(--cs-primary-border); }
+.cs-report-skills, .cs-report-factors, .cs-report-rolls {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); column-gap: 17px; margin-top: 10px; font-size: 12px;
+}
+.cs-report-skills li, .cs-report-factors>span { min-width: 0; padding: 7px 0; gap: 7px; border-bottom: 1px solid var(--luck-grid); }
+.cs-report-skills li>span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-report-skills small { margin-left: auto; flex: none; }
+.cs-report-factors { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 20px; }
+.cs-report-rolls { gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(100%,135px),1fr)); }
+.cs-report-rolls button { display: grid; align-items: center; grid-template-columns: 1fr auto; text-align: left; padding: 9px 11px; border-radius: 12px; border: 1px solid var(--cs-border); cursor: pointer; }
+.cs-report-rolls span { font-size: 11.5px; color: var(--cs-ink-muted); }
+.cs-report-rolls b { font-size: 16px; grid-column: 1; }
+.cs-report-rolls small { grid-area: 1/2/3/3; color: var(--cs-mint-text); gap: 2px; }
+.cs-report-rolls button[aria-pressed=true] { background: var(--cs-primary-soft); border-color: var(--cs-primary); }
+.cs-report-rolls button:hover, .cs-report-tabs button:hover { background-color: var(--cs-inset-hover); }
+@container (max-width: 565px) {
+  .cs-luck-detail { padding: 17px 14px; }
+  .cs-luck-row { gap: 7px; }
+  .cs-luck-title { gap: 4px; font-size: 13px; }
+  .cs-luck-hint { margin-left: -5px; }
+  .cs-luck-value { font-size: 24px; }
+  .cs-luck-change { padding-left: 0; border: none; }
+  .cs-luck-change b { font-size: 12px; }
+  .cs-luck-extrema button { padding: 9px; gap: 4px; }
+  .cs-luck-extrema small { margin-left: 0; width: 100%; }
+  .cs-previous-spent, .cs-luck-zoom span, .cs-luck-change svg, .cs-luck-extrema svg { display: none; }
+  .cs-previous-kept { gap: 6px 10px; font-size: 11px; padding-inline: 10px; }
+  .cs-previous-kept span:first-child { display: none; }
+  .cs-report-body { padding: 13px; }
+  .cs-report-head { gap: 8px; padding: 16px 40px 16px 13px; }
+  .cs-report-head .cs-report-who { font-size: 15px; gap: 5px; }
+  .cs-report-head .cs-report-who>:first-child { width: 37px; }
+  .cs-report-heading { font-size: 12px; }
+  .cs-report-clock strong { font-size: 17px; }
+  .cs-report-stats { gap: 5px; }
+  .cs-report-stats>div { padding: 6px 2px; text-align: center; }
+  .cs-report-stats>div>div { justify-content: center; }
+  .cs-report-stats>div>div>* { display: none; }
+  .cs-report-stats strong { font-size: 16px; }
+  .cs-report-skills { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 10px; }
+  .cs-report-skills li { gap: 4px; font-size: 11px; }
+  .cs-report-skills small { font-size: 10px; }
+  .cs-report-factors { grid-template-columns: 1fr; }
+}
+@container (max-width: 374px) {
+  .cs-luck-fold { gap: 5px; padding: 8px; }
+  .cs-luck-fold .cs-luck-value { font-size: 17px; }
+  .cs-luck-plot text { font-size: 10px; }
+  .cs-luck-detail .cs-report-tabs { margin-left: 0; }
+  .cs-previous-body { gap: 8px; }
+  .cs-previous-score { padding-left: 9px; }
+  .cs-previous-score b { font-size: 18px; }
+  .cs-previous-id { max-width: 126px; }
+  .cs-report-head .cs-report-who>:first-child { display: none; }
+}
+
+@container (max-width: 265px) {
+  .cs-previous header { flex-direction: column; align-items: start; gap: 5px; }
+  .cs-previous header .cs-btn { font-size: 11px; margin: 0; padding: 4px 0; white-space: normal; }
+  .cs-previous-body, .cs-previous-kept, .cs-previous header>svg { display: none; }
+  .cs-luck>.cs-luck-plot, .cs-luck-row .cs-horseshoe { display: none; }
+}

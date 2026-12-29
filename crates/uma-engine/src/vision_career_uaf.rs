@@ -284,13 +284,13 @@ pub(crate) fn advance_uaf_turn(
     }
     let stats = controls.hud_turn.as_ref().map_or([None; 5], |h| h.five_status);
     let history = &mut tracker.uaf.history;
-    // Entry alone is cancellable. Only an adjacent date with the illness
-    // visibly resolved can confirm this visit without a result panel.
+    // A visit can be cancelled. Without a result panel, illness must visibly clear on the next date.
     if matches!(history.pending_action.as_ref().map(|p| &p.kind), Some(PendingUafActionKind::Infirmary))
         && controls.illness != Some(false)
     {
         history.pending_action = None;
     }
+    tracker.luck.advance(prev_turn, new_turn, history);
     history.on_turn_advance(prev_turn, new_turn, stats);
     if history.friend_stage == Some(2) && history.friend_badge == Some(false) {
         // Every outing is used. The lobby of a summer camp cannot show it again.

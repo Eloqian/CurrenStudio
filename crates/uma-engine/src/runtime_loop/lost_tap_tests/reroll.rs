@@ -112,6 +112,7 @@ fn a_career_counts_at_home_once_the_game_has_shown_the_kept_trainee() {
         game.see(9_000, TitleStart, &Default::default());
         game.show(15_000, SystemModal, Some(0xF315), true, &notice);
         game.see(20_000, Home, &Default::default());
+        assert!(game.svc.snapshot().career.previous.is_none());
         assert_eq!(counted(&game), 0, "{scene:?} {tag:?}");
         // The career is still open, so its factors are accepted once more.
         assert_eq!(game.see(40_000, FactorResult, &list), [CONFIRM], "{}", game.intent());
@@ -121,6 +122,9 @@ fn a_career_counts_at_home_once_the_game_has_shown_the_kept_trainee() {
         game.see(49_000, TitleStart, &Default::default());
         for ms in [60_000, 61_000] {
             game.see(ms, Home, &Default::default());
+            let report = game.svc.snapshot().career.previous.unwrap();
+            assert_eq!(report.number, Some(1));
+            assert_eq!(report.factors.as_ref().unwrap().chosen, 0);
             assert_eq!(counted(&game), 1, "{scene:?} {tag:?} {ms}");
         }
     }

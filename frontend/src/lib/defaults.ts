@@ -224,6 +224,7 @@ export function createEmptySnapshot(): EnginePublicSnapshot {
     follow: null,
     latest_skill_plan: null,
     latest_factor_choice: null,
+    career: { luck: [], previous: null, today: null, scoring: false },
     ops_decision: null,
     daily_progress: [],
     sidecars_ready: { ocr_engine: false, game_catalog: false, uaf_model: false, skill_models: false },

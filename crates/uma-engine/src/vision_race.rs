@@ -99,6 +99,15 @@ pub(super) fn race_preview_matches(preview: &str, catalog_name: &str) -> bool {
     false
 }
 
+/// A petal can leave just 都 of 京都. Only a whole known venue can
+/// corroborate or contradict a race on either registration page.
+fn known_venue<'a>(text: Option<&'a str>, db: &GameCatalog) -> Option<&'a str> {
+    let text = text?;
+    let venue = text.strip_suffix("赛场").unwrap_or(text);
+    (!venue.is_empty() && db.all_races().any(|r| r.track.strip_suffix("赛场").unwrap_or(&r.track) == venue))
+        .then_some(venue)
+}
+
 /// Project only an unambiguous observed course into the catalog namespace.
 pub fn match_card_to_catalog(card: &ObservedRaceCard, turn: u16, catalog: &GameCatalog) -> Option<u32> {
     let name = normalize_text(&card.name_ocr);
@@ -106,10 +115,9 @@ pub fn match_card_to_catalog(card: &ObservedRaceCard, turn: u16, catalog: &GameC
     if name.is_empty() || card.grade == Some(ObservedRaceGrade::Maiden) {
         return None;
     }
+    let venue = known_venue(card.track_prefix.as_deref(), catalog);
     let track_matches = |course: &uma_brain::CatalogRaceCourse| {
-        card.track_prefix.as_ref().is_none_or(|t| {
-            course.track.is_empty() || course.track.starts_with(t)
-        })
+        venue.is_none_or(|t| course.track.is_empty() || course.track.starts_with(t))
     };
     let mut exact = catalog.all_races().filter(|course| {
         card.distance_m.is_none_or(|d| d == course.distance)
@@ -133,14 +141,14 @@ pub fn match_card_to_catalog(card: &ObservedRaceCard, turn: u16, catalog: &GameC
             && catalog_grade(&course.grade) == Some(grade)
             && track_matches(course)
     }).collect();
-    if candidates.len() > 1 && card.track_prefix.is_some() {
+    if candidates.len() > 1 && venue.is_some() {
         return title_of_one(&name, &candidates);
     }
     let course = candidates.first()?;
     (candidates.len() == 1
         // The title is drawn as artwork and often misread. The printed course
         // line names the race by itself once the track is known too.
-        && ((card.track_prefix.is_some() && !course.track.is_empty())
+        && ((venue.is_some() && !course.track.is_empty())
             || one_title_edit(&name, &normalize_text(&course.name))))
         .then_some(course.id)
 }
@@ -359,7 +367,7 @@ impl VisionRaceController {
             if self.enter_cooling_down(now_ms) {
                 wait("await race entry transition")
             } else {
-                self.reconcile_registration(ctx.game, &modal, controls.paid_race)
+                self.reconcile_registration(ctx.game, &modal, controls.paid_race, catalog)
             }
         } else {
             if !matches!(ctx.screen.scene, SceneId::Unknown | SceneId::RaceEntry) {

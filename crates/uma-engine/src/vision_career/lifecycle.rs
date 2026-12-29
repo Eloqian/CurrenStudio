@@ -71,6 +71,9 @@ impl VisionCareerTracker {
                 alarm_race_verified: from_t1,
                 ..Self::default()
             };
+            if entering_prep {
+                self.log.start_preparation();
+            }
             if from_t1 && scenario == ScenarioKind::Uaf {
                 self.uaf.history.init_turn1();
                 // The director and reporter start at zero. Ryoka depends on the deck.

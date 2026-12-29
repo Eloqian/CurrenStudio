@@ -443,6 +443,7 @@ impl UafSolver {
             })
             .collect();
         let network = UafDecision {
+            forecast: None,
             source: UafDecisionSource::OnnxModel {
                 provider: model.provider().to_owned(),
                 track: model.contract().track.clone(),

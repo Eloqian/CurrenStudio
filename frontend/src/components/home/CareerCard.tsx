@@ -5,8 +5,9 @@ import { turnLabel } from "../../lib/turnCalendar";
 import { useCatalogItems } from "../../lib/useCatalog";
 import { useStudioStore } from "../../store/useStudioStore";
 import type { UafTurnState } from "../../types/studio";
-import { CareerTrack, StatEmblem, UafGem } from "../icons/StudioIcons";
+import { StatEmblem, UafGem } from "../icons/StudioIcons";
 import { Badge, Card, SectionTitle, StatRankSeal } from "../ui/Primitives";
+import { LuckRibbon } from "./LuckRibbon";
 import { CatalogArt } from "../ui/CatalogArt";
 
 function Reading({ icon: Icon, color, label, value }: { icon: typeof Smile; color: string; label: string; value: string }) {
@@ -66,6 +67,7 @@ function SportsPanel({ uaf }: { uaf: UafTurnState }) {
 
 /** Current career as last read from the screen. Unread values show a dash. While following, the advice shows the rest. */
 export function CareerCard({ compact = false }: { compact?: boolean }) {
+  const luck = useStudioStore((s) => s.snapshot.career.luck);
   const game = useStudioStore((s) => s.snapshot.game);
   const uaf = useStudioStore((s) => s.snapshot.uaf);
   const targets = useStudioStore((s) => s.config.training.groups[0]?.targets);
@@ -90,7 +92,7 @@ export function CareerCard({ compact = false }: { compact?: boolean }) {
             )}
           </h3>
           <p className="text-[12.5px] mt-0.5" style={{ color: "var(--cs-ink-muted)" }}>
-            {seen?.turn ? turnLabel(game.turn) : "还没看到日期"}
+            {seen?.turn ? <>{turnLabel(game.turn)} · 第 {game.turn} / {game.max_turn} 回合</> : "还没看到日期"}
           </p>
         </div>
         <div className="flex gap-6">
@@ -100,20 +102,20 @@ export function CareerCard({ compact = false }: { compact?: boolean }) {
         </div>
       </div>}
 
-      {!compact && seen?.turn && <CareerTrack turn={game.turn} />}
+      {seen?.turn && <LuckRibbon points={luck} turn={game.turn} />}
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
         {STATS.map((stat, i) => {
           const value = seen?.five_status[i] ? game.five_status[i] : null;
           const target = targets?.[i] ?? 0;
           return (
             <div
               key={stat.key}
-              className="cs-inset px-3 py-2.5 flex flex-col gap-2"
+              className="cs-inset px-2.5 py-2.5 flex flex-col gap-2 min-w-0"
               style={{ borderTop: `3px solid ${stat.color}` }}
             >
-              <div className="flex items-center gap-1.5 text-[12.5px] font-bold" style={{ color: "var(--cs-ink-muted)" }}>
-                <StatEmblem index={i} size={20} />
+              <div className="flex items-center gap-1 whitespace-nowrap text-[12px] font-bold" style={{ color: "var(--cs-ink-muted)" }}>
+                <StatEmblem index={i} size={18} />
                 {stat.label}
                 {value !== null && (
                   <span className="ml-auto">

@@ -26,14 +26,14 @@ fn cn_streak_question(mapper: &ViewportMapper, boxes: &[OcrTextBox]) -> Option<O
     }))
 }
 
-/// Track, surface and distance as printed on a race card and in its dialog.
-pub type PrintedCourse = (String, String, u32);
+/// Venue, surface and distance. An overlay can hide just the venue on either page.
+pub type PrintedCourse = (Option<String>, String, u32);
 
 fn printed_course(boxes: &[OcrTextBox]) -> Option<PrintedCourse> {
     let mut lines = boxes.iter().filter_map(|b| b.confident_text(0.85))
         .filter(|t| (t.contains("草地") || t.contains("泥地")) && t.contains('米'));
     let (surface, distance, _, track) = super::parse_spec_line(lines.next()?);
-    lines.next().is_none().then_some((track?, surface?, distance?))
+    lines.next().is_none().then_some((track, surface?, distance?))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

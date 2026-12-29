@@ -63,6 +63,38 @@ fn first_turn(last: usize) -> Watch {
     watch
 }
 
+/// A date first seen on an event page. The later HUD includes both the
+/// training and event gains. Two linked trainings can have identical level gains.
+#[test]
+fn the_delayed_stats_must_distinguish_the_training_for_luck() {
+    use uma_core::{UafAction, UafConsultationKind};
+    for (other_speed, joined) in [(30, true), (10, false)] {
+        let mut watch = first_turn(0);
+        let v = &mut watch.1;
+        v.bundle.as_mut().unwrap().tiles[1].as_mut().unwrap().stat_gains[0] = Some(other_speed);
+        let mut input = uma_brain::UafTurnInput { turn: 1, skill_pt: Some(120), ..Default::default() };
+        input.state.training_colors = v.uaf.history.training_colors;
+        input.state.consultations_remaining = v.uaf.history.consultations_remaining;
+        let actual = UafAction::Train { consultation: UafConsultationKind::None, slot: 0 };
+        let mut answer = crate::vision_uaf_reading::Decided::fixture(uma_core::SnapshotIdentity {
+            instance_id: "test".into(), run_id: "first".into(), source_epoch: SourceEpoch(1), commit_seq: uma_core::CommitSeq(1),
+        }, UafAction::Rest).decision;
+        answer.forecast = Some(uma_brain::uaf_search::UafForecast { baseline: 3000., gains: vec![(actual, -30.), (UafAction::Rest, 0.)] });
+        v.forecast(&input, "target", &answer);
+        let mut event = hud(2, 110);
+        event.hud_turn.as_mut().unwrap().five_status = [None; 5];
+        watch.show(SceneId::EventChoice, &event);
+        watch.lobby(2, 110, [Some(14), Some(5), Some(5)]);
+        input.turn = 2;
+        input.state.color_totals = [Some(14), Some(5), Some(5)];
+        input.stats_disp = [110, 110, 110, 115, 115].map(Some);
+        let v = &mut watch.1;
+        v.forecast(&input, "target", &answer);
+        assert_eq!(v.log.luck[1].joined, joined);
+        if joined { assert_eq!(v.log.luck[1].total, 30); }
+    }
+}
+
 #[test]
 fn the_totals_of_the_next_turn_prove_the_training_the_player_took() {
     let blue = vec![6, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];

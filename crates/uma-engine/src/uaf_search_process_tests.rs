@@ -21,13 +21,29 @@ fn only_the_expected_program_and_network_are_accepted() {
 #[test]
 fn only_a_complete_answer_to_this_question_gives_an_action() {
     let ok = r#"{"action":33,"elapsed_ms":8771,"id":"a","input_rev":0,"prior":3,"rollouts":7168,"status":"ok","turn0":0}"#;
-    assert_eq!(parse_reply(ok, "a"), Ok(Some(UafSearchReply { action: 33, behind: Vec::new(), race_loss: None, rollouts: 7168, elapsed_ms: 8771 })));
+    assert_eq!(parse_reply(ok, "a"), Ok(Some(UafSearchReply { forecast: None, action: 33, behind: Vec::new(), race_loss: None, rollouts: 7168, elapsed_ms: 8771 })));
     assert_eq!(parse_reply(ok, "b").unwrap_err(), "uaf_search_other_question");
     assert_eq!(parse_reply(r#"{"id":"a","status":"timeout","elapsed_ms":20000}"#, "a"), Ok(None));
     assert_eq!(parse_reply(r#"{"id":"a","status":"missing","missing":["heat","vital"]}"#, "a").unwrap_err(),
         "uaf_input_incomplete:heat,vital");
     assert_eq!(parse_reply(r#"{"id":"a","status":"invalid","error":"seed"}"#, "a").unwrap_err(), "uaf_search_invalid: seed");
     assert!(parse_reply(r#"{"id":"a","status":"ok"}"#, "a").is_err());
+}
+
+#[test]
+fn a_forecast_uses_the_last_common_round_and_keeps_negative_gains() {
+    let line = r#"{"action":50,"elapsed_ms":4,"id":"a","prior":51,"rollouts":9,"status":"ok","stages":[
+        {"ids":[51,50,1],"forecast":[22,24,23],"rank_score":[95,100,80]},
+        {"ids":[50,51],"forecast":[27,26],"rank_score":[100,96]}]}"#;
+    let reply = parse_reply(line, "a").unwrap().unwrap();
+    let forecast = reply.forecast.unwrap();
+    assert_eq!(forecast.baseline, 26.);
+    assert_eq!(forecast.gains.iter().map(|(a, gain)| (a.to_index().unwrap(), *gain)).collect::<Vec<_>>(),
+        [(50, 4.), (51, 0.), (1, -15.)]);
+    let short = parse_reply(&line.replace("[27,26]", "[27]"), "a").unwrap().unwrap();
+    assert!(short.forecast.is_none());
+    assert_eq!(short.behind, reply.behind);
+    assert_eq!(short.action, reply.action);
 }
 
 /// 26 December, turn 30, as the program answered: rest against the outing.

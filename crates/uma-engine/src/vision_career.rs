@@ -98,6 +98,9 @@ pub(crate) struct VisionCareerTracker {
     prep_seen: bool,
     run_completed: bool,
     pub started_from_turn1: bool,
+    pub(crate) log: crate::career_report::CareerLog,
+    pub(crate) luck: crate::career_report::Luck,
+    pub(crate) passive: crate::career_report::Passive,
     pub uma_id: Option<i32>,
     pub prep_legacy_grades: Option<(i32, uma_core::ObservedFullAptitudes)>,
     pub deck_slots: [Option<ObservedDeckSlot>; 6],
@@ -153,6 +156,10 @@ fn is_prep(scene: SceneId) -> bool {
 }
 
 impl VisionCareerTracker {
+
+    pub(crate) fn owns_run(&self, id: &str) -> bool {
+        self.active_run.as_ref().is_some_and(|(_, _, run)| run == id)
+    }
 
     pub fn reset_all(&mut self) {
         self.trace.new_run();
@@ -232,6 +239,7 @@ impl VisionCareerTracker {
         let Some(turn) = hud_turn.or(cached_turn) else {
             return false;
         };
+        self.log.start(turn);
         if current.is_none_or(|b| b.turn != turn) {
             let mut conditions = None;
             if let Some(prev) = current {

@@ -233,7 +233,7 @@ fn without_a_win_the_best_suited_maiden_race_comes_before_the_dated_one() {
     assert_eq!(r.ctrl.active_entered_race(&r.game), Some((900_037, Some(ObservedRaceGrade::Maiden))));
     let modal = RaceConfirmModal {
         kind: RaceConfirmKind::Registration, premium_currency: false, displayed_title: Some("初级零腔战".into()),
-        course: Some(("函馆".into(), "草地".into(), 1800)), streak: None, proceed: Some((4, 5)), cancel: Some((8, 9)),
+        course: Some((Some("函馆".into()), "草地".into(), 1800)), streak: None, proceed: Some((4, 5)), cancel: Some((8, 9)),
     };
     assert!(matches!(r.modal(modal.clone()), ActionIntent::Wait { .. }));
     assert_eq!(r.modal(modal), tap((4, 5), "confirm race registration"));

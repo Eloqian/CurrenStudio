@@ -25,6 +25,13 @@ pub(super) struct Store {
     delete_pending: bool,
 }
 
+impl VisionCareerCheckpoint {
+    fn save_to(&self, path: &Path) -> Result<(), String> {
+        let json = serde_json::to_string(self).map_err(|e| e.to_string())?;
+        uma_device::write_file_atomic(path, &json)
+    }
+}
+
 impl Store {
     fn open(dir: &Path, trace: &mut Trace) -> Self {
         let path = dir.join(FILE);
@@ -123,10 +130,7 @@ impl Store {
             }
             return;
         }
-        let result = serde_json::to_string(&next)
-            .map_err(|e| e.to_string())
-            .and_then(|json| uma_device::write_file_atomic(&self.path, &json));
-        match result {
+        match next.save_to(&self.path) {
             Ok(()) => {
                 trace.write_result(next.last_turn, "saved", None, None);
                 self.delete_pending = false;
@@ -147,6 +151,7 @@ impl EngineService {
         let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
         let tracker = &mut rt.vision_tracker;
         tracker.checkpoint = Some(Box::new(Store::open(dir, &mut tracker.trace)));
+        rt.parity.archive = crate::career_report::Archive::open(dir);
     }
 }
 
@@ -202,6 +207,19 @@ impl VisionCareerTracker {
         }
     }
 
+    /// Manual review can precede the first dated screen after a restart.
+    /// Attach the receipt to the matching file only. The HUD still decides whether it belongs here.
+    pub(crate) fn settle_saved_order(&mut self, key: &str, paid: Option<&[crate::career_report::LearnedSkill]>) {
+        if let Some(store) = self.checkpoint.as_mut()
+            && let Some((saved, _)) = store.pending_checkpoint.as_mut()
+            && saved.log.settle_order(key, false, paid)
+            && let Err(e) = saved.save_to(&store.path)
+        {
+            self.trace.write_result(saved.last_turn, "write_error", None, None);
+            warn!("Cannot save the reviewed skill purchase: {e}");
+        }
+    }
+
     pub(crate) fn discard_checkpoint(&mut self) {
         if let Some(store) = self.checkpoint.as_mut() {
             store.discard();
@@ -238,8 +256,7 @@ impl VisionCareerTracker {
         // A replay can be visible before a readable HUD. Persist the
         // retraction before yielding, even across two consecutive restarts.
         if scene == SceneId::RaceEntry && pending.uaf_finish.take().is_some()
-            && let Err(e) = serde_json::to_string(pending).map_err(|e| e.to_string())
-                .and_then(|s| uma_device::write_file_atomic(&store.path, &s))
+            && let Err(e) = pending.save_to(&store.path)
         {
             warn!("Cannot retract provisional race result: {e}");
             self.trace.write_result(pending.last_turn, "retraction_error", None, None);
@@ -339,6 +356,7 @@ impl RuntimeController {
     pub(crate) fn note_turn_action(
         &mut self, game: &CommittedSnapshot, intent: &uma_core::ActionIntent, options: &[crate::flow::TurnOption],
     ) {
+        self.vision_tracker.log.note_order(intent);
         crate::vision_career_uaf::note_uaf_dispatched(&mut self.vision_tracker, game.turn, intent, options);
         if matches!(intent, uma_core::ActionIntent::Tap { reason, .. } if reason == crate::vision_race::CONFIRM_REGISTRATION)
             && let Some(turn) = game.valid_turn()

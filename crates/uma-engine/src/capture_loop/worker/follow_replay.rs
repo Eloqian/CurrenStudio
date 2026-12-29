@@ -142,7 +142,7 @@ impl Replay {
         let state = serde_json::json!({
             "scene": snap.capture.last_scene, "turn": snap.game.as_ref().map(|g| g.turn),
             "follow": snap.follow, "advice": snap.latest_ai_advice, "skills": snap.latest_skill_plan,
-            "factors": snap.latest_factor_choice, "selected": shown_training(&self.svc), "board": board(&self.svc),
+            "career": snap.career, "factors": snap.latest_factor_choice, "selected": shown_training(&self.svc), "board": board(&self.svc),
         });
         if state != self.shown {
             let row = serde_json::json!({"ms": ms, "wall": started.elapsed().as_millis() as u64,

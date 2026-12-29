@@ -71,6 +71,7 @@ pub(super) use return_home::observe_return;
 pub(crate) struct RuntimeParityState {
     pub pending_return: Option<return_home::PendingReturn>,
     pub(crate) run_evidence: return_home::RunEvidence,
+    pub(crate) archive: crate::career_report::Archive,
     pub side_story: Option<SideStoryScanner>,
     pub last_run_summary: Option<String>,
 }

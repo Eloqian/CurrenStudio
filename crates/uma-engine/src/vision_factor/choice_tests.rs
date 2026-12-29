@@ -38,6 +38,42 @@ fn the_chosen_roll_is_accepted_from_the_view_it_was_left_in() {
 }
 
 #[test]
+fn a_manually_selected_card_needs_a_matching_confirmation_and_the_end_of_the_list() {
+    let mut card = mk_roll(2, 3, (1, 2), ("long", 3), &[("追击", 1)]);
+    let mut confirm = card.clone();
+    let read = |c: &ObservedFactorScreen, other: &ObservedFactorScreen| {
+        VisionFactorCarouselController::follow_card(c, other, &Default::default())
+    };
+    assert_eq!(read(&card, &confirm).unwrap().chosen, 2);
+    confirm.blue_stat = Some(0);
+    assert!(read(&card, &confirm).is_none());
+    card.viewport.at_bottom = None;
+    assert!(read(&card, &card).is_none());
+}
+
+#[test]
+fn following_a_long_list_requires_contiguous_rows_on_the_same_roll() {
+    use VisionFactorCarouselController as Factors;
+    let [top, end] = views(1, (0, 3), &[("全国杯", 2), ("孤狼", 1), ("追击", 3)]);
+    let kept = |views: &[&ObservedFactorScreen]| {
+        let mut last = None;
+        for view in views { Factors::follow_view(&mut last, view, None); }
+        Factors::follow_card(last.as_ref().unwrap(), &top, &Default::default())
+    };
+    let choice = kept(&[&top, &end, &end, &top]).unwrap();
+    assert_eq!(choice.chosen, 1);
+    assert_eq!(choice.rolls[0].factors.len(), 6);
+    assert!(kept(&[&top]).is_none());
+    assert!(kept(&[&end]).is_none());
+    let gap = ObservedFactorScreen { white_factors: rows(&[("追击", 3)]), ..end.clone() };
+    let switched = ObservedFactorScreen { carousel_index: Some(0), ..end.clone() };
+    let rolled = ObservedFactorScreen { reroll_remaining: Some(1), ..end.clone() };
+    for other in [&gap, &switched, &rolled] {
+        assert!(kept(&[&top, other]).is_none());
+    }
+}
+
+#[test]
 fn compared_rolls_are_published_once_with_the_points_of_every_factor() {
     let mut run = Replay::new();
     run.cfg.factor_targets.white_weights.insert("追击".into(), 100);
@@ -68,6 +104,12 @@ fn compared_rolls_are_published_once_with_the_points_of_every_factor() {
     assert!(run.ctrl.accepted_rolls().is_empty());
     let confirm = ActionIntent::Tap { x: 1, y: 1, reason: "confirm selected factors".into() };
     run.ctrl.note_dispatched(run.frame, run.frame * 10, &confirm);
+    assert_eq!(run.ctrl.accepted_choice().unwrap().chosen, 1);
+    // A missing arrow can leave the lower-scoring card under the final dialog.
+    run.ctrl.last_idx = Some(0);
+    assert_eq!(run.ctrl.accepted_choice().unwrap().chosen, 0);
+    assert_eq!(run.ctrl.choice.as_ref().unwrap().chosen, 1);
+    run.ctrl.last_idx = Some(1);
     let rolls: Vec<_> = run.ctrl.accepted_rolls().iter().map(|r| (r.factors.carousel_title.clone(), r.score)).collect();
     assert_eq!(rolls, [(None, Some(138.0)), (Some("新因子1".into()), Some(58.0))]);
 }

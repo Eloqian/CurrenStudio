@@ -149,6 +149,7 @@ fn the_advice_stays_until_the_search_has_judged_the_new_reading() {
         let mut input = UafTurnInput { skill_pt: Some(skill_pt), ..Default::default() };
         (input.state.training_colors, input.state.consultations_remaining) = ([Some(UafSportColor::Red); 5], Some(left));
         Cached { input, objective_hash: String::new(), solver: Arc::clone(&solver), decision: decision.map(|action| UafDecision {
+            forecast: None,
             source: uma_brain::UafDecisionSource::Search { revision: "test".into(), rollouts: 1 }, action,
             value_mean: 0., value_stdev: 0., value: 0., elapsed_ms: 1., top_candidates: Vec::new(),
         }).map_err(str::to_owned) }

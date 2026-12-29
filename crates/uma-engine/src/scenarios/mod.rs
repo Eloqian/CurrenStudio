@@ -225,6 +225,10 @@ impl ScenarioRouter {
         self.results.finished_visit(identity, turn).is_some()
     }
 
+    pub(crate) fn completed_runs(&self) -> u32 {
+        self.results.completed
+    }
+
     pub fn mark_vision_run_completed(&mut self, identity: &SnapshotIdentity) -> bool {
         self.results.mark_vision_run_completed(identity)
     }

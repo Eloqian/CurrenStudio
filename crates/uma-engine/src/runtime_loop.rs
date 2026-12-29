@@ -122,7 +122,12 @@ impl RuntimeFrameBridge {
             parity.account_id.clone_from(&rt.account_id);
         }
         let kept_trainee = recognized_scene == SceneId::SystemModal && recognized_subpage == Some(0xF315);
-        if matches!(recognized_scene, SceneId::FactorResult | SceneId::FactorConfirm) || kept_trainee {
+        if stable && kept_trainee {
+            let rt = self.runtime.lock().expect("runtime mutex poisoned");
+            parity.final_five_status = rt.ocr.as_ref()
+                .and_then(|ocr| uma_vision::structural_screen::finished_stats(frame, mapper, ocr))
+                .map(|values| values.map(Some));
+        } else if matches!(recognized_scene, SceneId::FactorResult | SceneId::FactorConfirm) {
             parity.final_five_status = controls.hud_turn.as_ref().map(|hud| hud.five_status);
         }
         if stable {

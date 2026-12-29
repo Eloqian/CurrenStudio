@@ -535,6 +535,7 @@ type EnginePublicSnapshot = {
   active_consumable:ConsumableTx|null,active_consumable_instance_id?:string,
   active_consumable_unverified_endpoint:boolean,frame_stream:StreamMetrics,latest_ai_advice:DecisionAdvice|null,
   latest_skill_plan:SkillPlanSummary|null,latest_factor_choice:FactorChoice|null,
+  career:CareerView,
   latest_flow_intent:FlowIntent|null,waiting:string|null,ops_decision:string|null,daily_progress:Progress[],
   watchdog_stall:{level:"healthy"|"minor"|"major"|"critical",elapsed_ms:number,scene:string,reason:string}|null,
   sidecars_ready:{ocr_engine:boolean,game_catalog:boolean,uaf_model:boolean,skill_models:boolean},
@@ -598,6 +599,25 @@ next 只给一步，是补齐缺项或完成建议最近的一次点击：
 一回合里看过的训练不用再看。商量窗口只看不换时也都保留。
 
 latest_factor_choice 是最近一次读完整的因子评分。重抽期间只有当前这一组，到比较页后包含全部几组，chosen 是得分最高一组的 index。蓝因子的 name 为 speed、stamina、power、guts、wit，红因子为 red_weights 的键，绿因子和白因子为游戏里的名字。
+
+养成中和结算后使用同一份胡度记录。新增字段如下。
+
+```text
+CareerView {
+  luck:LuckPoint[], scoring:boolean, previous:CareerReport|null, today:[number,number]|null
+}
+LuckPoint { turn:number, total:number, joined:boolean }
+CareerReport {
+  number:number|null, trainee_id:number|null, first_turn:number|null,
+  elapsed_ms:number|null, finished_ms:number, stats:[number;5]|null,
+  skills:{id:number,cost:number|null}[], skill_spent:number|null, factors:FactorChoice|null, luck:LuckPoint[]
+}
+```
+
+- `luck` 按回合排列。初始基准和无法比较后的新起点标为 `joined=false`，不把未知按零变化画线。其余点记录有实际行动证据的累计分差，取整显示。近五次需要连续五次有效比较。
+- 推演取最后一轮基础动作的预测分。实际行动的收益用该行动和基础动作最后共同参与的一轮排序分相减。下次预测分减去上次预测分和行动收益，再加回两次之间确认花费的技能点乘 2.02。相谈和最终训练合算一次。它不参与训练选择或任何停止条件。
+- `today` 是当前模拟器北京时间当日从首回合记录的完赛胡度最低、最高值。没有可用值时为空。`previous` 只在同局结算确认后替换。跟随不增加自动批次计数，`number` 为空。用时从开始记录到回到主页，含暂停。完赛五维必须来自同一结算画面。
+- `scoring` 表明当前正在查看本局的因子评分。`previous.factors.chosen` 为最终确认的编号，可能与得分最高的一组不同。跟随模式只收录完整观察到的保留组，跨屏需有重叠行。无法确认保留组时 `previous.factors` 为空。技能只记已核实的扣点，手动购买无法拆分的价格为空。技能购买发出后，养成存档只用订单摘要关联后续回执。重启后核实的购买只有在摘要一致时才能计入该局，不能据此重发操作。只保存最近一局和每日最高、最低值到本机 `latest_career.json`，切换实例不混用。
 
 自动养成缺项时回到养成主页，把缺的内容再看一遍，看过的保留。这一遍之后仍然缺，才停在当前页面，run_status.reason_code 为 `uaf_input_incomplete`，missing 给出逐项原因，此时各项 blocking 均为 true。其他原因暂停时 missing 为空数组。界面可直接使用列表。
 

@@ -39,6 +39,7 @@ pub struct UafCandidate {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct UafDecision {
+    pub forecast: Option<crate::uaf_search::UafForecast>,
     pub source: UafDecisionSource,
     pub action: UafAction,
     pub value_mean: f64,

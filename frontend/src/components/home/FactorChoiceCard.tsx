@@ -20,7 +20,7 @@ function Rolls({ choice }: { choice: FactorChoice }) {
   const shown = choice.rolls.find((roll) => roll.index === picked) ?? choice.rolls[0]!;
   return (
     <Card className="p-5 flex flex-col gap-3">
-      <SectionTitle icon={Star} tone="gold" title="最近一次的因子得分" subtitle="按你在因子页设的分数算" />
+      <SectionTitle icon={Star} tone="gold" title="本局因子得分" subtitle="正在比较，保留结果以结算为准" />
       {choice.rolls.length === 1 ? (
         <p className="text-[12.5px] font-semibold">这一组 {roundPoints(shown.total)} 分</p>
       ) : (

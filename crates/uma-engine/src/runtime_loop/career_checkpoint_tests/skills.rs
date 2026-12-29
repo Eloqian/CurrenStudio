@@ -101,3 +101,49 @@ fn a_start_inside_the_final_shop_buys_nothing_before_it_knows_the_phase() {
     feed(&e, SceneId::SkillPurchase, None, shop(false));
     assert_eq!(tap_at(&e), Some((80, 90)));
 }
+
+#[test]
+fn a_skill_receipt_can_precede_or_follow_restoration_of_its_exact_order() {
+    use uma_core::{ActionIntent, ConsumableKind::PurchaseSkill};
+    use crate::executor::{PendingTxResolution as Review, PendingTxReview};
+    for (early, same_order, same_career, paid) in [
+        (true, true, true, true), (false, true, true, true), (true, false, true, true),
+        (true, true, false, true), (true, true, true, false),
+    ] {
+        let dir = Temp::new();
+        let e = dir.engine();
+        feed(&e, SceneId::PrepConfirm, None, prep());
+        feed(&e, SceneId::CultivationLobby, None, hud(31));
+        let game = e.snapshot().game.unwrap();
+        let order = format!("vision-skill-buy-{}-31-r0-batch200012:160-sp310", game.identity.run_id);
+        let intent = ActionIntent::ConsumableTap {
+            x: 1, y: 2, consumable: PurchaseSkill, action_key: order.clone(), reason: "pay".into(),
+        };
+        e.runtime.lock().unwrap().note_turn_action(&game, &intent, &[]);
+        assert!(!fs::read_to_string(dir.file()).unwrap().contains(&game.identity.run_id));
+        drop(e);
+        let sent = if same_order { order } else { order.replace("200012", "200022") };
+        resume::dispatch(&start(&dir), PurchaseSkill, &sent);
+        let e = dir.engine();
+        e.attach_device(Arc::new(Accepting), &dir.0.join("ledger.jsonl")).unwrap();
+        if !early { feed(&e, SceneId::CultivationLobby, None, hud(31)); }
+        let tx = e.snapshot().active_consumable.unwrap();
+        e.resolve_pending_transaction(&PendingTxReview {
+            tx_id: tx.tx_id, action_key: tx.action_key, account_id: None,
+            instance_id: game.identity.instance_id.clone(), evidence: "checked balance".into(),
+            outcome: if paid { Review::ConfirmedCompleted } else { Review::ConfirmedNotApplied },
+        }).unwrap();
+        assert!(!resume::pending(&e));
+        assert!(e.snapshot().career.previous.is_none());
+        drop(e);
+        let e = dir.engine();
+        if !same_career { feed(&e, SceneId::PrepConfirm, None, prep()); }
+        feed(&e, SceneId::CultivationLobby, None, hud(if same_career { 31 } else { 1 }));
+        let data: serde_json::Value = serde_json::from_slice(&fs::read(dir.file()).unwrap()).unwrap();
+        let skills = data["log"]["skills"].as_array().unwrap();
+        assert_eq!(skills.len(), usize::from(same_order && same_career && paid), "early={early} {sent}");
+        if let Some(first) = skills.first() {
+            assert_eq!(*first, serde_json::json!({"id":200012, "cost":160}));
+        }
+    }
+}

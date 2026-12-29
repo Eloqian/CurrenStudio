@@ -182,6 +182,9 @@ impl FollowSession {
         let cfg = &without_plans(cfg);
         let turn = pages::read_turn(rt, game, scene, controls, cfg);
         let (mut status, advice) = self.training.observe(rt, game, scene, controls, cfg, solver, turn.owner);
+        if advice.is_some() {
+            self.training.record_forecast(&mut rt.vision_tracker);
+        }
         if let Some(read) = self.training.friend.take() {
             rt.vision_tracker.uaf.history.keep_friend_stage(&read);
         }

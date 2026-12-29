@@ -18,6 +18,7 @@ pub fn train_until(s: &mut Sim, cfg: &AppConfig, last: u16, next: SceneId) {
     let first = s.view().game.turn;
     assert!(first <= last);
     let model = uma_brain::UafDecision {
+        forecast: None,
         source: uma_brain::UafDecisionSource::OnnxModel { provider: "fixture".into(), track: "breeder".into(), contract_version: "uaf_dual_v1".into(), schema_version: "uaf_nn_v2.1".into() },
         action: UafAction::Train { slot: 0, consultation: UafConsultationKind::None },
         value_mean: 0., value_stdev: 0., value: 0., top_candidates: vec![], elapsed_ms: 0.,

@@ -48,6 +48,49 @@ pub(crate) struct EnteredRace {
     mandatory: bool,
 }
 
+impl EnteredRace {
+    /// An unreadable title needs an unambiguous course on the dispatched day.
+    fn matches_dialog(&self, modal: &RaceConfirmModal, catalog: Option<&GameCatalog>) -> bool {
+        let title = modal.displayed_title.as_deref();
+        let named = title.is_some_and(|t| race_title_matches(t, &self.title));
+        let Some((venue, surface, distance)) = &modal.course else { return named };
+        let row = self.course.as_ref();
+        if row.is_some_and(|(_, s, d)| s != surface || d != distance) {
+            return false;
+        }
+        let listed = row.and_then(|(v, _, _)| v.as_deref());
+        // Even a maiden race missing from the catalog uses a known venue.
+        let (venue, listed) = match catalog {
+            Some(db) if db.all_races().any(|r| !r.track.is_empty()) =>
+                (known_venue(venue.as_deref(), db), known_venue(listed, db)),
+            _ => (venue.as_deref(), listed),
+        };
+        let Some((db, race)) = catalog.and_then(|db| Some((db, db.race_by_id(self.race_id)?))) else {
+            // Several maiden races can share their title.
+            return listed.zip(venue).map_or(named, |(a, b)| a == b);
+        };
+        let fits = |r: &uma_brain::CatalogRaceCourse| {
+            r.distance == *distance && r.surface == *surface && venue.is_none_or(|v| r.track.starts_with(v))
+        };
+        if !fits(race) || listed.is_some_and(|v| !race.track.starts_with(v)) {
+            return false;
+        }
+        if named {
+            return true;
+        }
+        let Some(day) = self.scope.turn.checked_sub(1) else { return false };
+        if !race.turns.contains(&day) || row.is_none() || listed.or(venue).is_none()
+            || title.is_some_and(|t| db.all_races().any(|r| r.id != race.id && race_title_matches(t, &r.name)))
+        {
+            return false;
+        }
+        // Never borrow the list's venue or grade to break a tie on the dialog.
+        let candidates: Vec<_> = db.all_races().filter(|r| r.turns.contains(&day) && fits(r)).collect();
+        candidates.len() == 1 || (venue.is_some()
+            && title.is_some_and(|t| title_of_one(&normalize_text(t), &candidates) == Some(race.id)))
+    }
+}
+
 impl VisionRaceController {
     /// Today's race is run whatever the setting for consecutive races says.
     pub(crate) fn runs_today(&self, game: &CommittedSnapshot) -> bool {
@@ -108,8 +151,9 @@ impl VisionRaceController {
         game: &CommittedSnapshot,
         modal: &RaceConfirmModal,
         paid_race: Option<bool>,
+        catalog: Option<&GameCatalog>,
     ) -> ActionIntent {
-        if paid_race == Some(true) {
+        if modal.premium_currency || paid_race == Some(true) {
             return stop("paid_prompt");
         }
         // 继续 on the open question takes the race.
@@ -161,8 +205,7 @@ impl VisionRaceController {
             }
             // On a goal day the list offers no other race.
             RaceConfirmKind::Registration if entry.mandatory => true,
-            _ => modal.displayed_title.as_deref().is_some_and(|t| race_title_matches(t, &entry.title))
-                || modal.course.is_some() && modal.course == entry.course,
+            _ => entry.matches_dialog(modal, catalog),
         };
         if !identified {
             return stop("race confirmation title unresolved or mismatched");
@@ -258,8 +301,8 @@ impl VisionRaceController {
                 race_id,
                 grade: card.grade,
                 title,
-                course: card.track_prefix.clone().zip(card.surface.clone()).zip(card.distance_m)
-                    .map(|((track, surface), distance)| (track, surface, distance)),
+                course: card.surface.clone().zip(card.distance_m)
+                    .map(|(surface, distance)| (card.track_prefix.clone(), surface, distance)),
                 mandatory: goal,
             });
         }
@@ -267,6 +310,9 @@ impl VisionRaceController {
     }
 }
 
+#[cfg(test)]
+#[path = "course_tests.rs"]
+mod course_tests;
 
 #[cfg(test)]
 mod direct_tests {
@@ -301,29 +347,29 @@ mod direct_tests {
         };
         let stopped = |intent| matches!(intent, ActionIntent::Stop { .. });
         let accept = tap((518, 836), "accept consecutive races");
-        assert_eq!(ctl.reconcile_registration(&game, &modal, None), accept);
+        assert_eq!(ctl.reconcile_registration(&game, &modal, None, None), accept);
         // The touch shines over the button for a moment. Nothing else is tapped.
         let covered = RaceConfirmModal { proceed: None, ..modal.clone() };
-        assert_eq!(ctl.reconcile_registration(&game, &covered, None), wait("await race confirmation control"));
+        assert_eq!(ctl.reconcile_registration(&game, &covered, None, None), wait("await race confirmation control"));
         ctl.note_dispatched(10, 200, &tap((361, 1082), "enter planned race"));
-        assert!(stopped(ctl.reconcile_registration(&game, &modal, Some(true))));
+        assert!(stopped(ctl.reconcile_registration(&game, &modal, Some(true), None)));
         assert!(stopped(ctl.reconcile_registration(&game, &RaceConfirmModal {
             displayed_title: Some("全国杯".into()), ..modal.clone()
-        }, None)));
+        }, None, None)));
         game.turn += 1;
-        assert_eq!(ctl.reconcile_registration(&game, &modal, None), accept);
+        assert_eq!(ctl.reconcile_registration(&game, &modal, None, None), accept);
         game.turn -= 1;
         ctl.allow_consecutive = None;
-        assert!(stopped(ctl.reconcile_registration(&game, &modal, None)));
+        assert!(stopped(ctl.reconcile_registration(&game, &modal, None, None)));
         ctl.allow_consecutive = Some(true);
-        assert_eq!(ctl.reconcile_registration(&game, &modal, None),
+        assert_eq!(ctl.reconcile_registration(&game, &modal, None, None),
             tap((518, 836), "confirm race registration"));
         ctl.allow_consecutive = Some(false);
-        let cancel = ctl.reconcile_registration(&game, &modal, None);
+        let cancel = ctl.reconcile_registration(&game, &modal, None, None);
         assert_eq!(cancel, tap((202, 836), "decline optional consecutive race"));
         ctl.note_dispatched(11, 1500, &cancel);
         assert!(ctl.active_entered_race(&game).is_none());
-        assert_eq!(ctl.reconcile_registration(&game, &modal, None), cancel);
+        assert_eq!(ctl.reconcile_registration(&game, &modal, None, None), cancel);
     }
 
     #[test]
@@ -344,18 +390,18 @@ mod direct_tests {
         };
         // Nobody chose this race, so the dialog is left and never accepted.
         let leave = tap((607, 3552), "leave a race confirmation that was not chosen");
-        assert_eq!(VisionRaceController::default().reconcile_registration(&game, &modal, None), leave);
+        assert_eq!(VisionRaceController::default().reconcile_registration(&game, &modal, None, None), leave);
         let closed = RaceConfirmModal { cancel: None, ..modal.clone() };
-        assert!(matches!(VisionRaceController::default().reconcile_registration(&game, &closed, None), ActionIntent::Stop { .. }));
+        assert!(matches!(VisionRaceController::default().reconcile_registration(&game, &closed, None, None), ActionIntent::Stop { .. }));
 
         // The title fades in after the buttons, or stays unread.
         let untitled = RaceConfirmModal { displayed_title: None, ..modal.clone() };
-        assert_eq!(VisionRaceController::default().reconcile_registration(&game, &untitled, None), leave);
+        assert_eq!(VisionRaceController::default().reconcile_registration(&game, &untitled, None, None), leave);
 
         // 宝塚纪念 was read as 宝家纪念. The printed course names the race.
-        let course = ("阪神".to_owned(), "草地".to_owned(), 2200);
+        let course = (Some("阪神".to_owned()), "草地".to_owned(), 2200);
         let misread = RaceConfirmModal { displayed_title: Some("宝家纪念".into()), course: Some(course.clone()), ..modal.clone() };
-        for (printed, confirmed) in [(Some(course), true), (Some(("京都".into(), "草地".into(), 2200)), false), (None, false)] {
+        for (printed, confirmed) in [(Some(course), true), (Some((Some("京都".into()), "草地".into(), 2200)), false), (None, false)] {
             let mut ctl = VisionRaceController {
                 proposed_entry: Some(EnteredRace {
                     scope: RaceScope::from(&game), race_id: 1012, grade: Some(ObservedRaceGrade::G1),
@@ -364,29 +410,29 @@ mod direct_tests {
                 ..Default::default()
             };
             ctl.entry_dispatched(100);
-            assert_eq!(matches!(ctl.reconcile_registration(&game, &misread, None), ActionIntent::Tap { .. }), confirmed);
+            assert_eq!(matches!(ctl.reconcile_registration(&game, &misread, None, None), ActionIntent::Tap { .. }), confirmed);
         }
 
         // A session that starts on the dialog has not read a date yet.
         let mut undated = game.clone();
         (undated.turn, undated.validity) = (0, Some(Default::default()));
         assert_eq!(
-            VisionRaceController::default().reconcile_registration(&undated, &modal, None),
+            VisionRaceController::default().reconcile_registration(&undated, &modal, None, None),
             tap((607, 3552), "return to lobby for race turn")
         );
 
         // A paid prompt stops. Any other race nobody chose is left.
         let mut ctl_paid = VisionRaceController::default();
         assert!(matches!(
-            ctl_paid.reconcile_registration(&game, &modal, Some(true)),
+            ctl_paid.reconcile_registration(&game, &modal, Some(true), None),
             ActionIntent::Stop { .. }
         ));
         let mut wrong_title = modal.clone();
         wrong_title.displayed_title = Some("全国杯".into());
-        assert_eq!(VisionRaceController::default().reconcile_registration(&game, &wrong_title, None), leave);
+        assert_eq!(VisionRaceController::default().reconcile_registration(&game, &wrong_title, None, None), leave);
         let mut consec = modal.clone();
         consec.kind = RaceConfirmKind::ConsecutiveWarning;
-        assert_eq!(VisionRaceController::default().reconcile_registration(&game, &consec, None), leave);
+        assert_eq!(VisionRaceController::default().reconcile_registration(&game, &consec, None, None), leave);
     }
 
     #[test]

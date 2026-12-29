@@ -97,6 +97,10 @@ impl RuntimeFrameBridge {
                 solver.as_ref(),
             );
             rt.follow = Some(follow);
+            let kept = scene == SceneId::SystemModal && tag == Some(0xF315);
+            let stats = rt.ocr.as_ref().filter(|_| kept)
+                .and_then(|ocr| uma_vision::structural_screen::finished_stats(frame, mapper, ocr));
+            rt.follow_result(&game.identity, scene, &controls, cfg, kept, stats);
             // What has been read so far survives a restart of the program.
             rt.checkpoint_after_frame(Some(game), scene, tag, &controls);
             reading

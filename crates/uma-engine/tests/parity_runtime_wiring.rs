@@ -135,6 +135,7 @@ fn uaf_static_fields_ryoka_outing_slot_alarm_used_in_run() {
     let scr = ScreenSnapshot { frame_id: 1, scene: SceneId::CultivationLobby, confidence: 1.0, stable: true };
     let cfg = AppConfig::default();
     let dec = UafDecision {
+        forecast: None,
         source: UafDecisionSource::OnnxModel { provider: "fixture".into(), track: "breeder".into(), contract_version: "uaf_dual_v1".into(), schema_version: "uaf_nn_v2.1".into() }, action: UafAction::Outing,
         value_mean: 0.0, value_stdev: 0.0, value: 0.0, top_candidates: vec![], elapsed_ms: 0.0,
     };

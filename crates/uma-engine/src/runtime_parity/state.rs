@@ -200,6 +200,7 @@ impl RuntimeController {
     ) {
         use uma_core::ConsumableKind::*;
         let key = tx.action_key.as_str();
+        self.vision_tracker.record_receipt(tx.kind, key, completed);
         match tx.kind {
             PurchaseSkill => self.vision_skill_shop.review_purchase(key, completed, self.catalog.as_deref()),
             UseAlarmClock => self.vision_tracker.review_alarm(key, completed),
@@ -216,6 +217,9 @@ impl RuntimeController {
 
     pub(crate) fn on_sighted(&mut self, receipt: &super::receipts::ReconciledTx) {
         self.ops.note_online();
+        self.vision_tracker.record_receipt(
+            receipt.kind, &receipt.action_key, receipt.sighted != Some(super::receipts::Sighted::NotApplied),
+        );
         let Some(seen) = receipt.sighted else { return };
         if receipt.kind == uma_core::ConsumableKind::UseScenarioItem {
             // The live board and count decide whether another swap is wanted.

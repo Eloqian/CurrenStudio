@@ -19,6 +19,7 @@ pub(crate) struct Decided {
 impl Decided {
     pub(crate) fn fixture(identity: SnapshotIdentity, action: uma_core::UafAction) -> Self {
         Self { identity, input_rev: 1, decision: UafDecision {
+            forecast: None,
             source: uma_brain::UafDecisionSource::Search { revision: "r83".into(), rollouts: 1 }, action,
             value_mean: 0., value_stdev: 0., value: 0., top_candidates: Vec::new(), elapsed_ms: 0.,
         } }

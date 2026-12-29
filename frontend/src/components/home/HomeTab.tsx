@@ -6,6 +6,7 @@ import { LiveScreen } from "../ui/LiveScreen";
 import { Card } from "../ui/Primitives";
 import { ActivityCard } from "./ActivityCard";
 import { AdviceCard } from "./AdviceCard";
+import { CareerReportCard } from "./CareerReportCard";
 import { CareerCard } from "./CareerCard";
 import { FactorChoiceCard } from "./FactorChoiceCard";
 import { FollowPanel } from "./FollowPanel";
@@ -38,6 +39,7 @@ function ScreenCard() {
 /** What is going on comes first, then the plan or the career it belongs to. */
 export function HomeTab() {
   const follow = useStudioStore((s) => s.snapshot.follow);
+  const scoring = useStudioStore((s) => s.snapshot.career.scoring);
   const career = useStudioStore((s) => careerShown(s.snapshot));
   const byGame = useStudioStore((s) => trainedByGame(s.snapshot));
   const idle = useStudioStore((s) => !s.snapshot.follow && ["idle", "complete"].includes(s.snapshot.run_status.state));
@@ -49,7 +51,8 @@ export function HomeTab() {
         {career && !byGame && !follow && <AdviceCard />}
         {career && !byGame && <CareerCard compact={follow !== null} />}
         {idle && <PlanStrip />}
-        {(career || idle) && <FactorChoiceCard />}
+        {career && scoring && <FactorChoiceCard />}
+        {(career || idle) && <CareerReportCard />}
       </div>
       <div className="flex flex-col-reverse lg:flex-col gap-4 min-w-0">
         <ScreenCard />

@@ -5,6 +5,7 @@ import { careerShown, currentTask, trainedByGame } from "../../lib/runSummary";
 import { turnLabel } from "../../lib/turnCalendar";
 import { useStudioStore } from "../../store/useStudioStore";
 import { FollowPanel } from "../home/FollowPanel";
+import { LuckRibbon } from "../home/LuckRibbon";
 import { RunNotes } from "../home/RunNotes";
 import { ConnectionBanner } from "./ConnectionStates";
 import { PendingActionBanner } from "./PendingActionBanner";
@@ -56,6 +57,7 @@ export function CompactHudView() {
         </button>
       )}
       {follow && <FollowPanel follow={follow} />}
+      {career && <LuckRibbon compact points={snapshot.career.luck} />}
       {game && career && (
         <section className="cs-card p-3 flex flex-col gap-2">
           {!follow && (

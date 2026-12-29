@@ -8,6 +8,8 @@ use crate::universal_modal::{ModalText, any_contains, classify_modal_frame, syst
 use crate::color_probe::{HsvRange, hsv, samples};
 use crate::{AnchoredRegion, HsvColor, OcrTextBox, UniversalScreenHit, is_green_button, is_white_button};
 
+mod finished;
+pub use finished::finished_stats;
 mod prep_headers;
 pub use prep_headers::classify_prep_header_ocr;
 
