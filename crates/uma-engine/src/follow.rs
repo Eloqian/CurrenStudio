@@ -86,6 +86,9 @@ pub struct FollowStatus {
     /// The turn all of this belongs to.
     pub turn: Option<u16>,
     pub advice: Option<FollowAdvice>,
+    /// Conditional advice only. In order: never trained with Ryoka, trained together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encounter_choices: Option<[FollowAdvice; 2]>,
     pub next: Option<FollowStep>,
     pub missing: Vec<FollowMissing>,
     pub event: Option<FollowEvent>,
@@ -186,7 +189,16 @@ impl FollowSession {
             self.training.record_forecast(&mut rt.vision_tracker);
         }
         if let Some(read) = self.training.friend.take() {
-            rt.vision_tracker.uaf.history.keep_friend_stage(&read);
+            let history = &mut rt.vision_tracker.uaf.history;
+            history.keep_friend_stage(&read);
+            // An unconfirmed first training cannot be resolved by opening an
+            // outing when she is not on the list. Keep the solver requirement.
+            if history.friend_stage.is_none() && history.friend_outings_used == Some(0)
+                && (history.friend_badge == Some(false) || history.friend_unlisted)
+                && let Some(missing) = status.missing.iter_mut().find(|m| m.code == "friend_stage")
+            {
+                missing.code = "friend_encounter".into();
+            }
         }
         status.board = board::of(&rt.vision_tracker, game, scene);
         status.goal = rt.vision_race.place_goal(game).map(|open| FollowGoal {

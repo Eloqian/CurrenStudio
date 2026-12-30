@@ -122,7 +122,7 @@ impl VisionUafHistory {
         db?.initial_bond(i32::try_from(card.card_id?).ok()?, card.limit_break?)
     }
 
-    pub(super) fn friend_state(
+    pub(crate) fn friend_state(
         &self,
         deck: &Deck,
         observed_bonds: &crate::vision_career::PartnerBonds,

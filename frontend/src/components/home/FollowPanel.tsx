@@ -169,6 +169,17 @@ export function FollowPanel({ follow }: { follow: FollowStatus }) {
       )}
       {follow.event && <FollowEvent event={follow.event} traineeUnknown={blocking.some(({ code }) => code === "trainee_identity")} />}
       {advice && <Advice advice={advice} next={step} board={board} />}
+      {!advice && follow.encounter_choices && (
+        <div className="cs-silk rounded-2xl p-4 flex flex-col gap-2" role="status">
+          <p className="text-[13px] font-bold">之前有没有和都留岐凉花一起训练过？两种情况的建议不同。</p>
+          {follow.encounter_choices.map((choice, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-3">
+              <b className="text-[14px]" style={{ color: "var(--cs-primary-text)" }}>{i ? "练过" : "没练过"}</b>
+              {choice.swaps.length ? <Steps advice={choice} /> : <strong className="text-[20px]">{adviceTitle(choice)}</strong>}
+            </div>
+          ))}
+        </div>
+      )}
       {!advice && step && <NextStep text={step} big />}
       {phase === "searching" && !advice && (
         <p className="flex items-center gap-2 text-[16px] font-bold" style={{ color: "var(--cs-ink)" }} role="status">

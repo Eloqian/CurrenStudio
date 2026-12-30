@@ -279,7 +279,7 @@ fn automatic_training_can_complete_a_preview_read_before_the_deck_in_follow_mode
 fn status(rt: &mut RuntimeController, scene: SceneId, controls: &ObservedControls) -> FollowStatus {
     let run = show(rt, scene, controls);
     let mut p = crate::runtime_tests::proposal(&run);
-    (p.scenario, p.max_turn, p.turn, p.source_epoch) = (ScenarioKind::Uaf, 78, 20, EPOCH);
+    (p.scenario, p.max_turn, p.turn, p.source_epoch) = (ScenarioKind::Uaf, 78, rt.vision_tracker.bundle.as_ref().unwrap().turn, EPOCH);
     let game = crate::StateCommitter::new("test", uma_core::StateSource::Vision).commit(p).unwrap();
     let mut follow = rt.follow.take().unwrap();
     let reading = follow.observe(rt, &game, scene, controls, &AppConfig::default(), None);
@@ -306,6 +306,38 @@ fn the_stage_of_the_scenario_friend_read_once_counts_on_the_next_turn() {
     status(&mut rt, SceneId::Training, &training(20, 0, &[(0, Some(5), 30)]));
     assert!(!asks_for_her_stage(&status(&mut rt, SceneId::CultivationLobby, &badged_lobby(false))));
     assert!(rt.vision_tracker.uaf.history.friend_stage.is_some());
+}
+
+/// T2, before debut. No outing badge and no fresh reading of the friend.
+#[test]
+fn missing_first_encounter_needs_a_bond_not_an_outing() {
+    let mut rt = runtime();
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    let mut page = lobby(2);
+    page.uaf.lobby = Some(uma_vision::UafLobbyObservation {
+        friend_badge: Some(false), color_totals: [5, 5, 15].map(Some), ..Default::default()
+    });
+    show(&mut rt, SceneId::CultivationLobby, &page);
+    let h = &mut rt.vision_tracker.uaf.history;
+    h.friend_outings_used = Some(0);
+    h.friend_stage = None;
+    h.doubt.bond = Some(25);
+    rt.vision_tracker.card_bonds[0] = None;
+    let waiting = status(&mut rt, SceneId::CultivationLobby, &page);
+    assert!(waiting.missing.iter().any(|m| m.blocking && m.code == "friend_encounter"));
+    assert!(!asks_for_her_stage(&waiting));
+    assert_eq!(rt.vision_tracker.uaf.history.friend_stage, None, "the old bond is not evidence");
+    let single = FollowStatus {
+        missing: waiting.missing.into_iter().filter(|m| m.code == "friend_encounter").collect(),
+        ..Default::default()
+    };
+    for scene in [SceneId::Training, SceneId::CultivationLobby] {
+        assert_eq!(advice::next_step(scene, &page, &single, [1; 5]), None);
+    }
+    status(&mut rt, SceneId::Training, &training(2, 0, &[(0, Some(5), 35)]));
+    let ready = status(&mut rt, SceneId::CultivationLobby, &page);
+    assert!(!ready.missing.iter().any(|m| m.code.starts_with("friend_")));
+    assert_eq!(rt.vision_tracker.uaf.history.friend_stage, Some(1));
 }
 
 /// Joined after her outings began. The panel sends the player to the list, so the list has to answer.

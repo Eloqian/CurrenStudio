@@ -6,10 +6,11 @@ use crate::{CommittedSnapshot, DecisionAdvice, ObservedControls, PartnerReferenc
 use std::sync::Arc;
 use uma_brain::{UafDecision, UafSolver, UafTurnInput};
 use uma_core::{AppConfig, SceneId, SourceEpoch, UafAction, UafSportColor};
-
+mod encounter;
 #[derive(Debug, Default)]
 pub(super) struct FollowTraining {
     cached: Option<Cached>,
+    comparison: Option<encounter::Comparison>,
     pub(super) missing_cards: Vec<uma_brain::uaf_input::MissingCard>,
     pub(super) raw: Vec<String>,
     board: Option<Board>,
@@ -22,7 +23,6 @@ pub(super) struct FollowTraining {
     read: Option<Read>,
     /// How often each training was opened on this board, and the one opened last.
     pub(super) views: ([u8; 5], Option<usize>),
-    /// Her bond shows her stage only on some turns.
     pub(super) friend: Option<uma_brain::UafFriendState>,
 }
 
@@ -111,6 +111,7 @@ impl FollowTraining {
                 turn: b.turn,
             });
             self.cached = None;
+            self.comparison = None;
             self.last_remaining = None;
             self.plan = None;
             (self.owner, self.goal_due) = (None, None);
@@ -183,7 +184,7 @@ impl FollowTraining {
         let doubted = tracker.uaf.career_doubted;
         if doubted {
             // Nothing on record is known to belong to this career.
-            (self.plan, self.cached, self.owner, self.goal_due) = (None, None, None, None);
+            (self.plan, self.cached, self.comparison, self.owner, self.goal_due) = (None, None, None, None, None);
         }
         if scene == SceneId::UafConsultation {
             status.turn = game.valid_turn();
@@ -262,8 +263,10 @@ impl FollowTraining {
         }
         let advice = if !needs.complete() {
             self.cached = None;
+            self.compare_encounter(rt, &input, cfg, solver, &mut needs, &mut status);
             None
         } else {
+            self.comparison = None;
             let solver = solver.expect("model available");
             let dates = uma_brain::resolve_planned_race_turns(races, game.scenario, catalog);
             let spec = uma_brain::compile_objective_with_races(&cfg.training, &dates);

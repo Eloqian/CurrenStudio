@@ -262,7 +262,7 @@ fn only_unreachable(missing: &[&FollowMissing]) -> bool {
         // Without a training they stand on, the staff are not there this turn.
         "npc_bonds" => m.slot.is_none(),
         // The lobby asks for it whenever its button has the badge.
-        code => matches!(code, "friend_stage" | "blue_factors" | "model_unavailable" | "model_inference_failed"
+        code => matches!(code, "friend_stage" | "friend_encounter" | "blue_factors" | "model_unavailable" | "model_inference_failed"
             | "no_legal_actions" | "game_data_missing"
             | "trainee_growth" | "race_calendar" | "previous_turn_action"),
     })

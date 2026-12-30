@@ -478,7 +478,7 @@ type FollowAdvice = {kind:FollowKind, slot:number|null, label:string|null, swaps
   reasons:FollowReason[], options:FollowOption[]}
 type FollowStep = {code:string, slot?:number}
 type FollowStatus = {phase:"waiting"|"collecting"|"searching"|"ready", turn:number|null,
-  advice:FollowAdvice|null, next:FollowStep|null, missing:MissingItem[],
+  advice:FollowAdvice|null, encounter_choices?:[FollowAdvice, FollowAdvice], next:FollowStep|null, missing:MissingItem[],
   event:FollowEvent|null, goal:FollowGoal|null,
   goal_due:"first_win"|"fans"|"places"|null, infirmary:boolean, board:FollowTile[]|null}
 // 正在进行的名次目标：到第 deadline 回合为止，在 grade 以上的比赛里进前 rank 名 count 次。done 是已经达成的次数，有回合没看到时为 null
@@ -575,6 +575,8 @@ type UpdateStatus = {state:"none"|"loading"|"ready"|"installing"|"installed"|"fa
 跟随只在本次连接内生效，重启时为 null。开启后 run_status 为 idle，开始养成、日常或小工具时自动关闭。跟随从不点击。waiting 表示当前画面没有要玩家决定的事。collecting 表示还有 blocking 缺项，或事件的标题、选项还没显示完整。searching 表示都看到了，正在计算；同一回合、同样五格颜色和相谈次数下，某个数字读得和刚才不同时，advice 仍是上一次的建议，算完再换。推演没有回音时也保持 searching，下一张截图重新算。ready 时 advice 是现在该做的事。换到别的页面或回合会立刻换掉旧建议；人物晃动或切换训练的一瞬间（不超过 0.6 秒）保留原建议。已经读到的内容会存盘，中途重开程序可以接着用。隔了不止一回合时仍接着用，先报 `career_changed` 请玩家打开「编成信息」核对；角色、卡组不同，或项目等级比存盘时低，就按新的一局从头记。
 
 advice 适用于所有页面，turn 是它所属的回合。`latest_ai_advice` 只在训练建议由模型算出时有值，事件页没有 advice，`event` 给出事件和选项，效果用 id 查事件资料。技能商店、技能进化和因子页没有建议，由玩家自己决定。
+
+跟随时，若只差确认有没有和都留岐凉花一起训练过，且已知外出次数为零、外出按钮无角标或名单确认没有她，会对两种情况分别做完整推演。动作和商量步骤一致时，`advice` 直接给出共同建议，原因含 `encounter_agrees`。不一致时，`advice` 留空，`encounter_choices` 按没练过、练过的顺序各给一条建议。两种结果都不写入友人进度、胡度或自动养成，读到新羁绊后恢复正常推演。证据不足且还不能比较时，`friend_encounter` 提示查看她在训练格里的羁绊。只有看到外出按钮的角标才提示打开名单。
 
 | advice.kind | 含义 | slot / label / swaps / options |
 |---|---|---|

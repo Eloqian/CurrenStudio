@@ -1,5 +1,5 @@
 import type { MissingItem } from "../types/studio";
-import { STATS, UAF_COLORS, UAF_COLOR_ORDER } from "./labels";
+import { STATS, UAF_COLORS, UAF_COLOR_ORDER } from "./labels.ts";
 
 /** Parts of one training's details. They are read together when that training is selected. */
 const TRAINING_CODES = new Set(["training_slot", "training_gain", "training_skill_points", "training_failure_rate", "training_preview"]);
@@ -51,7 +51,8 @@ const HINTS: Record<string, Hint> = {
   aptitudes: "角色适性，打开能力详情看一下，用来算目标还剩几天能跑",
   conditions: "身上的状态，打开“能力详情”翻到底",
   blue_factors: "继承的蓝色因子。第二年 4 月起才打开跟随就看不到了，这一局给不了训练建议",
-  friend_stage: "剧本友人外出到第几次了，外出按钮上有角标时，打开看一下名单",
+  friend_stage: "还没确认都留岐凉花的外出进度",
+  friend_encounter: "还没确认是否和都留岐凉花一起训练过。她出现时，停在她所在的训练格看羁绊。这回合没看到她，就先手动选。",
   color_totals: "三种颜色的总等级，在养成主界面",
   race_list_unread: "没看清比赛列表，先停一下",
   retry_count: "不知道已经重赛几次，打开重赛页看一下",

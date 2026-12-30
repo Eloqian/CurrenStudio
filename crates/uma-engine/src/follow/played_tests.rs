@@ -418,6 +418,38 @@ fn a_training_beside_hers_is_not_a_meeting_with_her() {
     assert_eq!(after(5), Some(0));
 }
 
+/// The first turn ended with the two free sports rising to 7 and 5. An event
+/// changed the stats, so neither preview is an exact match.
+#[test]
+fn linked_trainings_without_ryoka_keep_the_known_first_encounter_state() {
+    for (other, expected) in [(Some(1), Some(0)), (Some(3), None), (None, None)] {
+        let mut w = Watch(Played::default(), VisionCareerTracker::default());
+        w.lobby(1, 100, [Some(5); 3]);
+        w.1.deck_slots = std::array::from_fn(|slot| Some(uma_vision::ObservedDeckSlot {
+            slot, card_id: Some(if slot == 3 { 30188 } else { 30110 }), limit_break: Some(4), live_vector: None,
+        }));
+        let mut page = hud(1, 100);
+        page.uaf.training = Some(UafTrainingObservation {
+            training_colors: [Yellow, Blue, Red, Red, Yellow].map(Some),
+            tile_level_gains: [6, 4, 4, 4, 4].map(Some), ..Default::default()
+        });
+        for (slot, deck_slot) in [(0, Some(0)), (4, other), (2, Some(2))] {
+            w.1.record_swept_tile(slot, ObservedTileDetail {
+                slot, stat_gains: [Some(10); 5], fail_rate: Some(0),
+                partners: vec![uma_vision::ObservedPartner { occupied: true, deck_slot, ..Default::default() }],
+                ..Default::default()
+            }, None, Default::default());
+            page.selected_training = Some(slot as i32);
+            w.show(SceneId::Training, &page);
+        }
+        w.lobby(2, 121, [5, 5, 15].map(Some));
+        let h = &w.1.uaf.history;
+        assert_eq!(h.friend_stage, expected, "other partner {other:?}");
+        assert_eq!(h.friend_outings_used, Some(0));
+        assert_eq!(h.doubt.lost.is_some(), expected.is_none());
+    }
+}
+
 /// The fifth outing was the last one, and the totals of the turn before were read in part only.
 #[test]
 fn a_button_without_a_badge_settles_the_last_outing_whatever_the_totals_say() {

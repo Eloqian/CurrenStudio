@@ -480,3 +480,6 @@ fn partner_multiplier_and_confirmed_bonds_reach_the_r83_input() {
     assert!(status.missing_fields.iter().any(|k| k == "uaf_training_colors"));
     assert!(rt.vision_tracker.uaf.reading.decided.is_none());
 }
+
+#[path = "encounter_test.rs"]
+mod encounter_test;

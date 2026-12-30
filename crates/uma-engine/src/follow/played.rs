@@ -200,12 +200,26 @@ fn ways(tracker: &VisionCareerTracker, page: Page, trainings: Option<[Kind; 5]>,
     let outing = |friend| Kind::Outing { is_friend: Some(friend) };
     // Trainings of one colour raise the same levels. The five numbers can still name one.
     let paid = |slot| paid_training(tracker, slot, after);
+    // Even when the exact training is unknown, she was not there if every
+    // linked tile shows that. A missing portrait is not evidence of absence.
+    let uncertain = |mut kind: Kind| {
+        if let Kind::Train { slot, color, training_colors, friend_on_tile, .. } = &mut kind {
+            for (i, other) in training_colors.iter().enumerate() {
+                if i == usize::from(*slot) || other != color { continue; }
+                if *friend_on_tile != Some(false) || !matches!(train(i as u8), Some(Kind::Train { friend_on_tile: Some(false), .. })) {
+                    *friend_on_tile = None;
+                    break;
+                }
+            }
+        }
+        kind
+    };
     let others = |first: Option<u8>| {
         let mut slots: Vec<u8> = (0..5).filter(|&slot| Some(slot) != first).collect();
         slots.sort_by_key(|&slot| paid(slot) != Some(true));
         slots.into_iter().filter_map(|slot| {
             let kind = train(slot)?;
-            Some(if paid(slot) == Some(true) { kind } else { unsure_of_friend(kind) })
+            Some(if paid(slot) == Some(true) { kind } else { uncertain(kind) })
         }).collect::<Vec<_>>()
     };
     let mut ways = Vec::new();
@@ -222,7 +236,7 @@ fn ways(tracker: &VisionCareerTracker, page: Page, trainings: Option<[Kind; 5]>,
             let selected = train(slot);
             ways.extend(selected.clone().filter(|_| !switched));
             ways.extend(others(Some(slot)));
-            ways.extend(selected.filter(|_| switched).map(unsure_of_friend));
+            ways.extend(selected.filter(|_| switched).map(uncertain));
             ways.push(Kind::Rest);
             ways.extend(has_friend.then(|| outing(true)));
         }
@@ -234,17 +248,6 @@ fn ways(tracker: &VisionCareerTracker, page: Page, trainings: Option<[Kind; 5]>,
         }
     }
     ways
-}
-
-/// Another training of the same colour would leave the same totals.
-fn unsure_of_friend(kind: Kind) -> Kind {
-    match kind {
-        Kind::Train { slot, color, training_colors, level_gains, fail_rate, stat_before, friend_on_tile } => Kind::Train {
-            slot, color, training_colors, level_gains, fail_rate, stat_before,
-            friend_on_tile: friend_on_tile.filter(|_| training_colors.iter().filter(|c| **c == color).count() == 1),
-        },
-        other => other,
-    }
 }
 
 /// The race the list has selected is the one that will be run.

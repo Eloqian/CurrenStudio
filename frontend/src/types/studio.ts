@@ -488,6 +488,7 @@ export interface FollowTile {
   open: boolean;
 }
 export interface FollowStatus {
+  encounter_choices?: [FollowAdvice, FollowAdvice];
   phase: "waiting" | "collecting" | "searching" | "ready";
   turn: number | null;
   advice: FollowAdvice | null;
