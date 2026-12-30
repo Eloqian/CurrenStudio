@@ -31,28 +31,3 @@ test("follow shows an agreed action or both labelled choices including swaps", a
   assert.match(both, /没练过.*练力量.*练过.*商量.*练速度/);
   assert.doesNotMatch(both, /打开外出|正在计算|手动选/);
 });
-
-test("after a swap, only unread linked alternatives are named and advice stays ready", async (t) => {
-  const vite = await createServer({
-    configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
-    optimizeDeps: { noDiscovery: true },
-  });
-  t.after(() => vite.close());
-  const { luckPreviewHint } = await vite.ssrLoadModule("/src/lib/followAdvice.ts");
-  const board = ["blue", "red", "blue", "blue", "blue"].map((color, i) => ({
-    color, open: i !== 4, gains: [0, 2, null, 3, 0],
-  }));
-  const advice = { kind: "train", slot: 0, reasons: [{code: "chosen_with_swap"}] };
-  const follow = { board, phase: "ready", advice, next: null };
-  assert.match(luckPreviewHint(follow), /力量、毅力/);
-  assert.doesNotMatch(luckPreviewHint(follow), /速度|耐力|智力/);
-  assert.equal(luckPreviewHint({...follow, advice:{...advice, reasons:[]}}), null);
-  assert.equal(luckPreviewHint({...follow, advice:{...advice, kind:"consult"}}), null);
-  assert.equal(luckPreviewHint({...follow, phase:"collecting"}), null);
-  board[3].gains[2] = 0;
-  assert.doesNotMatch(luckPreviewHint(follow), /毅力/);
-  board[2].gains[2] = 0;
-  assert.equal(luckPreviewHint(follow), null);
-  assert.equal(follow.advice.slot, 0);
-  assert.equal(follow.next, null);
-});

@@ -57,7 +57,7 @@ export function CompactHudView() {
         </button>
       )}
       {follow && <FollowPanel follow={follow} />}
-      {career && <LuckRibbon compact points={snapshot.career.luck} />}
+      {career && <LuckRibbon compact points={snapshot.career.luck} follow={!!follow} turn={game?.validity?.turn ? game.turn : undefined} />}
       {game && career && (
         <section className="cs-card p-3 flex flex-col gap-2">
           {!follow && (

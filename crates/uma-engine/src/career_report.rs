@@ -30,6 +30,10 @@ pub enum LuckGap {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LuckPoint {
     pub turn: u16,
+    /// First forecast of the turn, including confirmed skill spending so far.
+    /// Independent of whether the preceding action can be identified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected_score: Option<i32>,
     pub total: i32,
     /// False at the first observation and when a comparison could not be made.
     pub joined: bool,

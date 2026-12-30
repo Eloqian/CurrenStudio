@@ -6,17 +6,6 @@ const color = (key: FollowSwap["from"]) => UAF_COLORS[key].label;
 
 export const swapText = ({ from, to }: FollowSwap) => `${color(from)}换成${color(to)}`;
 
-/** After a swap the advice is ready, but comparing linked trainings may still need previews. */
-export function luckPreviewHint({ phase, advice, board }: FollowStatus): string | null {
-  if (phase !== "ready" || advice?.kind !== "train" || advice.slot === null || !board ||
-      !advice.reasons.some((r) => r.code === "chosen_with_swap")) return null;
-  const target = board[advice.slot]?.color;
-  if (!target) return null;
-  const unseen = board.flatMap((tile, i) =>
-    i !== advice.slot && tile.open && tile.color === target && tile.gains.includes(null) ? [stat(i)] : []);
-  return unseen.length ? `换色后还没读全${unseen.join("、")}的收益，这段胡度可能留空。` : null;
-}
-
 const styleName = (key: string | null) => (key && key in STYLE_LABELS ? STYLE_LABELS[key as keyof typeof STYLE_LABELS] : "");
 
 /** What the script chose, in the words of the advice. `train_2_xt1` swaps colors before it trains. */

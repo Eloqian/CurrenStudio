@@ -44,6 +44,32 @@ fn played(tracker: &mut VisionCareerTracker, turn: u16, slot: u8, colors: [C; 5]
 }
 
 #[test]
+fn every_real_forecast_survives_missing_actions_and_an_old_checkpoint() {
+    let mut v = VisionCareerTracker::default();
+    v.log = serde_json::from_value(serde_json::json!({
+        "luck": [{"turn": 14, "total": 72, "joined": true}]
+    })).unwrap();
+    let mut absent = decision(999.);
+    absent.forecast = None;
+    v.forecast(&input(15), "target", &absent);
+    for turn in 16..=21 {
+        v.forecast(&input(turn), "target", &decision(30000.6 + f64::from(turn)));
+        v.forecast(&input(turn), "target", &decision(123.));
+    }
+    assert_eq!(v.log.luck.len(), 7);
+    assert_eq!(v.log.luck[0].projected_score, None);
+    for point in &v.log.luck[1..] {
+        assert_eq!(point.projected_score, Some(30001 + i32::from(point.turn)));
+        assert_eq!(point.total, 72);
+        assert!(!point.joined);
+    }
+    let saved = serde_json::to_string(&v.log).unwrap();
+    let restored: CareerLog = serde_json::from_str(&saved).unwrap();
+    assert_eq!(restored, v.log);
+    assert!(!saved.contains("gains") && !saved.contains("objective"));
+}
+
+#[test]
 fn gain_is_for_the_actual_action_and_swaps_are_part_of_that_action() {
     for (colors, left, expected) in [
         (COLOURS, 3, 125),
@@ -62,8 +88,8 @@ fn gain_is_for_the_actual_action_and_swaps_are_part_of_that_action() {
         v.forecast(&input(10), "one", &decision(1100.));
         v.forecast(&input(10), "one", &decision(1110.));
         assert_eq!(v.log.luck, [
-            LuckPoint {turn: 9, total: 0, joined: false, gap: None},
-            LuckPoint {turn: 10, total: expected, joined: true, gap: None},
+            LuckPoint {turn: 9, projected_score: Some(1000), total: 0, joined: false, gap: None},
+            LuckPoint {turn: 10, projected_score: Some(1100), total: expected, joined: true, gap: None},
         ]);
     }
 }
@@ -80,7 +106,9 @@ fn a_missed_tap_an_unknown_action_or_a_new_goal_breaks_the_line() {
         played(&mut v, 4, slot, COLOURS, 3);
         v.record_receipt(ConsumableKind::CommitTraining, &format!("turn-4-action-{slot}"), applied);
         v.forecast(&input(5), objective, &decision(12000.));
-        assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 5, total: 0, joined: false, gap: Some(gap) }));
+        assert_eq!(v.log.luck.last(), Some(&LuckPoint {
+            turn: 5, projected_score: Some(12000), total: 0, joined: false, gap: Some(gap),
+        }));
     }
 }
 
@@ -94,10 +122,14 @@ fn a_race_between_decisions_is_not_an_extra_decision() {
     v.uaf.history.pending_action = Some(PendingUafAction { turn1: 12, kind: Kind::ObservedRace });
     v.luck.advance(12, 13, &v.uaf.history);
     v.forecast(&input(13), "a", &decision(1930.));
-    assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 13, total: -90, joined: true, gap: None }));
+    assert_eq!(v.log.luck.last(), Some(&LuckPoint {
+        turn: 13, projected_score: Some(1930), total: -90, joined: true, gap: None,
+    }));
     v.luck.advance(13, 16, &v.uaf.history);
     v.forecast(&input(16), "a", &decision(3000.));
-    assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 16, total: -90, joined: false, gap: Some(LuckGap::Interrupted) }));
+    assert_eq!(v.log.luck.last(), Some(&LuckPoint {
+        turn: 16, projected_score: Some(3000), total: -90, joined: false, gap: Some(LuckGap::Interrupted),
+    }));
 }
 
 #[test]
@@ -126,6 +158,42 @@ fn only_settled_skills_of_this_career_offset_the_change() {
     v.luck.advance(2, 3, &v.uaf.history);
     v.forecast(&input(3), "a", &decision(611.));
     assert_eq!(v.log.luck.last().unwrap().total, 15);
+    assert_eq!(v.log.luck.iter().map(|p| p.projected_score).collect::<Vec<_>>(), [Some(1000), Some(1005), Some(1015)]);
+}
+
+#[test]
+fn the_forecast_credits_only_spending_absent_from_its_skill_balance() {
+    for fresh in [false, true] {
+        let mut v = VisionCareerTracker::default();
+        v.log.manual_spent = 829;
+        let mut page = uma_vision::VisionTurnObservation { turn: Some(67), skill_pt: Some(1643), ..Default::default() };
+        v.luck.read_result(67, &page, [None; 3], false, &v.log);
+        // An empty cart proves the purchase. A zero printed in the shop
+        // can still be unreadable in the lobby and on all five trainings.
+        v.log.manual_spent += 1643;
+        page.skill_pt = fresh.then_some(0);
+        v.luck.read_result(67, &page, [None; 3], false, &v.log);
+        let mut board = input(67);
+        board.skill_pt = if fresh { Some(0) } else { Some(1643) };
+        let value = 26000. + f64::from(board.skill_pt.unwrap()) * 2.02;
+        v.forecast(&board, "target", &decision(value));
+        let projected = (26000_f64 + 2472. * 2.02).round() as i32;
+        assert_eq!(v.log.luck[0].projected_score, Some(projected));
+        assert_eq!(v.log.spent(), 2472);
+        v.uaf.history.consultations_remaining = Some(3);
+        v.uaf.history.pending_action = Some(PendingUafAction { turn1: 67, kind: Kind::Rest });
+        v.luck.advance(67, 68, &v.uaf.history);
+        board.turn = 68;
+        board.skill_pt = Some(40);
+        v.forecast(&board, "target", &decision(26080.8));
+        assert_eq!(v.log.luck[1].projected_score, Some(projected + 81));
+        assert_eq!(v.log.luck[1].gap, None);
+        assert_eq!(v.log.luck[1].total, 81);
+        board.turn = 69;
+        board.skill_pt = Some(1643);
+        v.forecast(&board, "target", &decision(30000.));
+        assert_eq!(v.log.luck[2].projected_score, Some(projected + 4000));
+    }
 }
 
 #[test]
@@ -134,20 +202,23 @@ fn daily_scores_are_scoped_to_finished_careers_and_the_beijing_date() {
     let mut report = CareerReport {
         number: Some(1), trainee_id: None, elapsed_ms: None, first_turn: Some(1), skills: vec![], skill_spent: None,
         finished_ms: 15 * 3_600_000, stats: None, factors: None,
-        luck: vec![LuckPoint { turn: 1, total: 0, joined: false, gap: None }, LuckPoint { turn: 2, total: 22, joined: true, gap: None }],
+        luck: vec![
+            LuckPoint { turn: 1, projected_score: None, total: 0, joined: false, gap: None },
+            LuckPoint { turn: 2, projected_score: Some(24000), total: 22, joined: true, gap: None },
+        ],
     };
     archive.finish("a", report.clone());
     report.luck[1].total = -17;
     archive.finish("a", report.clone());
     report.luck[0].turn = 22;
-    report.luck[1] = LuckPoint { turn: 23, total: 580, joined: true, gap: None };
+    report.luck[1] = LuckPoint { turn: 23, projected_score: Some(24580), total: 580, joined: true, gap: None };
     archive.finish("a", report.clone());
     assert_eq!(archive.today("a", report.finished_ms), Some([-17, 22]));
     assert_eq!(archive.today("b", report.finished_ms), None);
     assert_eq!(archive.today("a", 16 * 3_600_000), None);
     let saved = serde_json::to_vec(&archive).unwrap();
     let again: Archive = serde_json::from_slice(&saved).unwrap();
-    assert_eq!(again.last.unwrap().luck[1].total, 580);
+    assert_eq!(again.last.unwrap().luck, report.luck);
     let mut old: serde_json::Value = serde_json::from_slice(&saved).unwrap();
     assert!(old["last"]["luck"][0].get("gap").is_none());
     old["last"]["luck"][1] = serde_json::json!({"turn":23,"total":0,"joined":false,"gap":"future_reason"});
@@ -233,4 +304,112 @@ fn following_does_not_keep_a_choice_the_player_backed_out_of() {
     rt.follow_result(&game.identity, SceneId::SystemModal, &Default::default(), &cfg, true, None);
     rt.follow_result(&game.identity, SceneId::Home, &Default::default(), &cfg, false, None);
     assert_eq!(rt.parity.archive.last.as_ref().unwrap().factors.as_ref().unwrap().chosen, 1);
+}
+
+#[derive(Clone, Copy)]
+enum ShopFrame {
+    Empty(Option<u32>),
+    Staged(u32),
+    Price(u32, u32),
+    Learned,
+    Cancel,
+    Leave,
+    NextTurn,
+    RestartFollow,
+    NewRun,
+}
+
+fn follow_shop(frames: &[ShopFrame]) -> CareerLog {
+    use crate::{ObservedControls, vision_skill_shop::{SkillModal, opt_tests::{bar_shop, opt_catalog}}};
+    use ShopFrame::*;
+    let cfg = uma_core::AppConfig::default();
+    let service = crate::EngineService::new(cfg.clone());
+    let mut id = service.commit_vision(crate::runtime_tests::proposal("shop")).unwrap().identity;
+    service.capture_state.write().unwrap().connected = true;
+    service.set_follow_enabled(true).unwrap();
+    let mut rt = service.runtime.lock().unwrap();
+    rt.catalog = Some(std::sync::Arc::new(opt_catalog()));
+    let mut turn = 31;
+    for &frame in frames {
+        let mut c = ObservedControls::default();
+        let mut scene = SceneId::SkillPurchase;
+        match frame {
+            Empty(balance) => {
+                let mut shop = bar_shop(100, vec![], Default::default(), None);
+                shop.skill_pt = balance;
+                c.skill_shop = Some(shop);
+                c.skill_cart_empty = true;
+            }
+            Staged(sp) => c.skill_shop = Some(bar_shop(sp, vec![], Default::default(), Some((40, 120)))),
+            Price(before, after) => c.skill_modal = Some(SkillModal::Checkout {
+                before, after, labels: vec!["王牌较量".into()],
+            }),
+            Learned => c.skill_acquired_close = Some((45, 104)),
+            Cancel => c.dismiss_notice = Some((20, 145)),
+            Leave => scene = SceneId::CultivationLobby,
+            NextTurn => turn += 1,
+            RestartFollow => {
+                drop(rt);
+                service.set_follow_enabled(false).unwrap();
+                service.set_follow_enabled(true).unwrap();
+                rt = service.runtime.lock().unwrap();
+                continue;
+            }
+            NewRun => id.source_epoch = SourceEpoch(id.source_epoch.0 + 1),
+        }
+        let v = &mut rt.vision_tracker;
+        id.run_id = v.resolve_run_id(id.source_epoch, ScenarioKind::Uaf, scene, Some(turn));
+        if v.bundle.as_ref().is_none_or(|b| b.turn != turn) {
+            let page = ObservedControls {
+                hud_turn: Some(uma_vision::VisionTurnObservation { turn: Some(turn), ..Default::default() }),
+                ..Default::default()
+            };
+            v.observe_frame(&id.instance_id, id.source_epoch, &id.run_id, ScenarioKind::Uaf, scene, &page);
+        }
+        rt.follow_result(&id, scene, &c, &cfg, false, None);
+    }
+    rt.vision_tracker.log.clone()
+}
+
+#[test]
+fn follow_shop_without_a_readable_quote_needs_a_notice_and_matching_balances() {
+    use ShopFrame::*;
+    for (before, after) in [(888, 59), (1643, 0)] {
+        let log = follow_shop(&[
+            Empty(Some(before)), Staged(81), Staged(after), Learned, Learned,
+            Empty(None), Empty(Some(after)), Empty(Some(after)),
+        ]);
+        assert_eq!(log.spent(), before - after);
+        assert!(log.skills.is_empty(), "a total cannot identify the skills");
+    }
+    let log = follow_shop(&[Empty(Some(500)), Staged(140), Price(500, 140), Learned,
+        Empty(Some(140)), Empty(Some(140)), Staged(10), Learned, Empty(Some(10))]);
+    assert_eq!(log.spent(), 490);
+    assert_eq!(log.skills, [LearnedSkill { id: 201901, cost: None }]);
+    let log = follow_shop(&[Empty(Some(500)), Staged(140), Learned, Empty(Some(140)),
+        Staged(10), RestartFollow, Learned, Empty(Some(10))]);
+    assert_eq!(log.spent(), 360, "ending follow forgets only the pending purchase");
+}
+
+#[test]
+fn follow_shop_never_guesses_a_spend_from_a_cart_or_another_visit() {
+    use ShopFrame::*;
+    let start = Empty(Some(500));
+    let end = Empty(Some(140));
+    for frames in [
+        vec![Staged(140), Learned, end],
+        vec![start, Staged(140), Learned, Empty(None)],
+        vec![start, Staged(140), Cancel, end],
+        vec![start, Staged(140), Learned, start, end],
+        vec![start, Staged(140), Learned, Empty(Some(150))],
+        vec![start, Staged(140), Price(500, 150), Learned, end],
+        vec![start, Staged(140), Price(600, 140), Learned, end],
+        vec![end, Staged(500), Learned, start],
+    ] {
+        assert_eq!(follow_shop(&frames).spent(), 0);
+    }
+    for cut in [Leave, NextTurn, NewRun, RestartFollow] {
+        assert_eq!(follow_shop(&[start, Staged(140), Learned, cut, end]).spent(), 0);
+        assert_eq!(follow_shop(&[start, Staged(140), cut, Learned, end]).spent(), 0);
+    }
 }

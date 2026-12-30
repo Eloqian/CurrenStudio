@@ -290,8 +290,11 @@ fn the_search_accepts_an_input_built_from_our_own_tables() {
         }
     };
     tracker.forecast(&next, &goal.objective_hash, &result);
-    let value = result.forecast.unwrap().baseline - forecast.baseline - gain;
-    assert_eq!(tracker.log.luck[1], crate::career_report::LuckPoint {turn: 2, joined: true, total: value.round() as i32, gap: None});
+    let projected = result.forecast.unwrap().baseline;
+    let value = projected - forecast.baseline - gain;
+    assert_eq!(tracker.log.luck[1], crate::career_report::LuckPoint {
+        turn: 2, projected_score: Some(projected.round() as i32), joined: true, total: value.round() as i32, gap: None,
+    });
     drop(solver);
     service.attach_uaf_solver(None);
     let _ = std::fs::remove_dir_all(&models);

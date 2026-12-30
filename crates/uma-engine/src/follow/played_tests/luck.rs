@@ -92,6 +92,7 @@ impl Trial {
         v.forecast(&self.input, "target", &self.answer);
         assert_eq!(v.log.luck.len(), 2);
         let p = &v.log.luck[1];
+        assert_eq!(p.projected_score, Some(3050));
         assert_eq!(p.gap.is_none(), p.joined);
         p.joined.then_some(p.total)
     }

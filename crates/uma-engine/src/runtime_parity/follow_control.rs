@@ -7,6 +7,7 @@ impl RuntimeController {
         if self.follow.take().is_some() {
             self.vision_tracker.trace_event("follow_off");
             self.vision_tracker.end_by_hand();
+            self.vision_tracker.passive.leave_shop();
             let mut views = views.write().expect("runtime views poisoned");
             views.follow = None;
             views.follow_advice = None;

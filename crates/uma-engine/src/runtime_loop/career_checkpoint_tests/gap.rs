@@ -11,7 +11,7 @@ fn old_and_unrecognized_luck_gaps_leave_the_career_loadable() {
         {"turn":1, "total":0, "joined":false},
         {"turn":2, "total":15, "joined":true},
         {"turn":3, "total":15, "joined":false, "gap":"future_code"},
-        {"turn":4, "total":15, "joined":false, "gap":"preview_missing"}
+        {"turn":4, "total":15, "joined":false, "gap":"preview_missing", "projected_score":24500}
     ]);
     fs::write(dir.file(), serde_json::to_vec(&json).unwrap()).unwrap();
     let e = dir.engine();
@@ -22,6 +22,8 @@ fn old_and_unrecognized_luck_gaps_leave_the_career_loadable() {
     assert_eq!(points[0].gap, None);
     assert_eq!(points[2].gap, Some(LuckGap::Unknown));
     assert_eq!(points[3].gap, Some(LuckGap::PreviewMissing));
+    assert_eq!(points[2].projected_score, None);
+    assert_eq!(points[3].projected_score, Some(24500));
     assert!(!points[3].joined);
 }
 

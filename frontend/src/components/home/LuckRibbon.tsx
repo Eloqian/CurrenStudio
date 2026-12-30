@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronDown, CircleHelp, Maximize2, TrendingDown, TrendingUp } from "lucide-react";
-import { luckView, signed } from "../../lib/careerReport";
+import { forecastView, formatScore, luckView, signed } from "../../lib/careerReport";
 import { useStudioStore } from "../../store/useStudioStore";
 import type { LuckPoint } from "../../types/studio";
 import { CareerTrack } from "../icons/StudioIcons";
@@ -25,27 +25,37 @@ export function SignedScore({ value }: { value?: number }) {
   return <b className="cs-bib-num" style={{ color: ink }}>{value === undefined ? "—" : signed(value)}</b>;
 }
 
-type RibbonProps = { points: LuckPoint[]; final?: boolean; compact?: boolean; turn?: number };
+type RibbonProps = { points: LuckPoint[]; follow?: boolean; final?: boolean; compact?: boolean; turn?: number };
 
-export function LuckRibbon({ points, final, compact, turn }: RibbonProps) {
+export function LuckRibbon({ points, follow = false, final = false, compact, turn }: RibbonProps) {
   const today = useStudioStore((s) => s.snapshot.career.today);
   const [details, show] = useState(false);
   const [expanded, open] = useState(false);
   const [recent, zoom] = useState(false);
   const [focus, locate] = useState<number>();
   const [help, explain] = useState(false);
-  const { start, score, through, broken, recent: delta, high, low } = luckView(points);
-  const ready = score !== undefined;
+  const [showForecast, switchMetric] = useState(false);
+  const luck = luckView(points);
+  const forecast = forecastView(points);
+  const preferForecast = !!forecast && (follow || (final && luck.score === undefined));
+  const projected = !!forecast && (details ? showForecast : preferForecast);
+  const prediction = projected ? forecast : undefined;
+  const { start, through, score, high, low } = prediction ?? luck;
+  const series = prediction?.points ?? points;
   const title = start && start > 1 ? "接手后胡度" : final ? "最终胡度" : "本局胡度";
   const label = <span className="cs-luck-title"><Crest />{title}</span>;
-  const value = <span className="cs-luck-value"><SignedScore value={score} /></span>;
+  const value = <span className="cs-luck-value">{prediction
+    ? <b className="cs-bib-num">{formatScore(prediction.score)}</b>
+    : <SignedScore value={score}/>}</span>;
+  const delta = prediction ? prediction.change : luck.recent;
   const slope = delta === undefined ? null : (
-    <span className="cs-luck-change">近 5 次
+    <span className="cs-luck-change">
+      {prediction ? start === 1 ? "较开局" : "较首次" : "近 5 次"}
       {delta > 0 ? <TrendingUp size={15} color="var(--luck-above)" /> : delta < 0 ? <TrendingDown size={15} color="var(--luck-below)" /> : null}
       <SignedScore value={delta} />
     </span>
   );
-  if (!ready) {
+  if (score === undefined) {
     if (compact) return null;
     return (
       <div className="text-[12px]" style={{ color: "var(--cs-ink-muted)" }}>
@@ -64,61 +74,87 @@ export function LuckRibbon({ points, final, compact, turn }: RibbonProps) {
     </>
   );
   const note = start && start > 1 ? `第 ${start} 回合起` : "";
+  const stamp = prediction && (final || turn !== prediction.through) ? `第 ${prediction.through} 回合预测` : note;
   const helpText = help && (
     <p className="cs-luck-note">
-      胡度估算每次选择后，局面比预期好或差了多少分。零线上方偏顺，下方偏背。近 5 次是最近五次连续变化。
-      中途接手从首次推演算起。灰色虚线表示这段没有计入胡度。分数只供参考，不改变训练选择。
+      {prediction
+        ? "卡莲从当前局面推演到养成结束，按预计的五维和技能点估分。已经确认花掉的技能点也算在内，每点折合 2.02 分。每回合只记第一次预测。"
+        : "累计分差反映每次选择后，局面比预期好或差了多少分。零线上方偏顺，下方偏背。近 5 次是最近五次连续变化。灰色虚线表示这段没计分。"}
     </p>
   );
-  function preview() { zoom(false); locate(undefined); show(true); }
+  function selectMetric(estimate: boolean) {
+    switchMetric(estimate);
+    locate(undefined);
+    explain(false);
+  }
+  function preview() { zoom(false); selectMetric(preferForecast); show(true); }
   const button = <button type="button" className="cs-btn cs-btn-ghost cs-luck-zoom" aria-label="展开胡度走势" onClick={preview}>
-    <Maximize2 size={14} /><span>看详情</span>
+    <Maximize2 size={14}/><span>看详情</span>
   </button>;
   return (
     <section className={compact ? "cs-luck cs-card cs-luck-small" : "cs-luck"}>
       {compact ? (
         <>
           <button className="cs-luck-fold" type="button" onClick={()=>open(!expanded)} aria-expanded={expanded}>
-            {label}{value}{!expanded && <LuckChart mode="mini" points={points} />}{slope}<ChevronDown size={16} className={expanded ? "rotate-180" : ""}/>
+            {label}{value}{!expanded && <LuckChart mode="mini" points={series} projected={projected}/>}{slope}<ChevronDown size={16} className={expanded ? "rotate-180" : ""}/>
           </button>
-          {expanded && <div className="px-3 pb-2"><LuckChart points={points}/>{button}</div>}
+          {expanded && <div className="px-3 pb-2">
+            <LuckChart points={series} projected={projected}/>
+            <div className="cs-luck-row">{stamp && <small>{stamp}</small>}{button}</div>
+          </div>}
         </>
       ) : (
         <>
-          <div className="cs-luck-row">{readout}{note && <small>{note}</small>}{button}</div>
+          <div className="cs-luck-row">{readout}{stamp && <small>{stamp}</small>}{button}</div>
           {helpText}
-          <LuckChart points={points}/>
+          <LuckChart points={series} projected={projected}/>
         </>
       )}
       {details && (
         <ReportDialog label="胡度走势" onClose={()=>{show(false);explain(false);}}>
           <div className="cs-luck-detail">
             <header>胡度走势 <small>记录至第 {through} 回合{note && ` · ${note}`}</small></header>
-            <div className="cs-luck-row">
-              {readout}
-              {points.at(-1)!.turn > 12 && <div className="cs-report-tabs">
+            <div className="cs-luck-options">
+              {forecast && luck.score !== undefined && <div className="cs-report-tabs" role="group" aria-label="走势指标">
+                <button type="button" aria-pressed={projected} onClick={()=>selectMetric(true)}>终局预测</button>
+                <button type="button" aria-pressed={!projected} onClick={()=>selectMetric(false)}>累计分差</button>
+              </div>}
+              {series.at(-1)!.turn > 12 && <div className="cs-report-tabs" role="group" aria-label="显示范围">
                 {["全程","近 12 回合"].map((text,i)=><button type="button" key={text} aria-pressed={recent === !!i}
                   onClick={()=>{zoom(!!i); locate(undefined);}}>{text}</button>)}
               </div>}
             </div>
+            <div className="cs-luck-row">{readout}</div>
             {helpText}
-            <LuckChart mode="details" points={points} recent={recent} focusTurn={focus}/>
+            <LuckChart key={projected ? "forecast" : "luck"} mode="details" points={series} projected={projected} recent={recent} focusTurn={focus}/>
             <div className="cs-luck-extrema">
               {[high,low].map((p,i)=>p && <button key={i} type="button" onClick={()=>{zoom(false);locate(p.turn);}}>
                 {i ? <ArrowDownRight size={15}/> : <ArrowUpRight size={15}/>}本局{i ? "最低" : "最高"}
-                <SignedScore value={p.total}/><small>第 {p.turn} 回合</small>
+                {projected ? <b className="cs-bib-num">{formatScore(p.projected_score!)}</b> : <SignedScore value={p.total}/>}
+                <small>第 {p.turn} 回合</small>
               </button>)}
             </div>
-            <div className="cs-luck-today">
-              <CalendarDays size={16}/>今日完赛
-              {today ? <>最高 <SignedScore value={today[1]}/> 最低 <SignedScore value={today[0]}/></> : <span>暂无从开局记录的成绩</span>}
-            </div>
-            <p className="cs-luck-note">
-              {broken && "灰色虚线表示这段没有计入胡度，累计值沿用上一次记录。"}
-              {points.some((p) => p.gap === "preview_missing") && "跟随时，商量换色后可以先预览其他同色训练，方便卡莲核对你选了哪项。"}
-              {start && start > 1 && "接手前的回合留空，本局不计入今日最高和最低。"}
-              胡度只供参考，不能直接换算成最终评价。
-            </p>
+            {prediction ? <>
+              <div className="cs-luck-today">
+                首次预测 <b className="cs-bib-num">{formatScore(prediction.points[0].projected_score)}</b>
+                <small>第 {prediction.start} 回合</small>
+                {prediction.recent !== undefined && <>近 5 次 <SignedScore value={prediction.recent}/></>}
+              </div>
+              <p className="cs-luck-note">
+                只连接有推演结果的回合。你的选择和训练成败会反映在下一次预测里，末次预测可能与游戏结算分不同。
+                {prediction.uncertainSpend && "有技能点变化未能核实，后续预测可能偏低。"}
+              </p>
+            </> : <>
+              <div className="cs-luck-today">
+                <CalendarDays size={16}/>今日完赛
+                {today ? <>最高 <SignedScore value={today[1]}/> 最低 <SignedScore value={today[0]}/></> : <span>暂无从开局记录的成绩</span>}
+              </div>
+              <p className="cs-luck-note">
+              {luck.broken && "灰色虚线表示这段没有计入累计分差，累计值沿用上一次记录。"}
+                {start && start > 1 && "接手前的回合留空，本局不计入今日最高和最低。"}
+              累计分差只供参考，不能直接换算成最终评价。
+              </p>
+            </>}
           </div>
         </ReportDialog>
       )}

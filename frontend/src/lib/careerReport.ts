@@ -1,6 +1,7 @@
 import type { CareerReport, LuckPoint } from "../types/studio";
 
 export const signed = (score: number) => score > 0 ? `+${score}` : score < 0 ? `−${-score}` : "0";
+export const formatScore = (score: number) => score.toLocaleString("zh-CN");
 
 export function duration(ms: number | null): string {
   if (ms === null) return "—";
@@ -32,6 +33,38 @@ export function luckView(points: LuckPoint[]) {
   };
 }
 
+/** The prediction belongs to the turn itself. Only luck needs proof of the previous action. */
+export function forecastView(points: LuckPoint[]) {
+  const samples = points.filter((p): p is LuckPoint & { projected_score: number } => Number.isFinite(p.projected_score));
+  if (!samples.length) return undefined;
+  const first = samples[0];
+  const last = samples.at(-1)!;
+  const before = samples.at(-6);
+  return {
+    points: samples,
+    start: first.turn,
+    through: last.turn,
+    score: last.projected_score,
+    change: samples.length > 1 ? last.projected_score - first.projected_score : undefined,
+    recent: before && last.projected_score - before.projected_score,
+    high: samples.reduce((a, b) => b.projected_score > a.projected_score ? b : a),
+    low: samples.reduce((a, b) => b.projected_score < a.projected_score ? b : a),
+    uncertainSpend: samples.some((p) => p.gap === "skill_points"),
+  };
+}
+
+/** Keep the scale close to the actual scores, including a single point or a flat run. */
+export function forecastAxis(values: number[]) {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = Math.max(100, high - low);
+  const step = 10 ** Math.floor(Math.log10(span / 3));
+  const mid = (high + low) / 2;
+  const top = Math.ceil((mid + span * 0.58) / step) * step;
+  const bottom = Math.floor((mid - span * 0.58) / step) * step;
+  return [top, Math.round((top + bottom) / 2), bottom];
+}
+
 type XY = [number, number];
 
 /** Horizontal tangents at peaks and troughs keep the curve within the measured range. */
@@ -61,10 +94,10 @@ export function segments(points: LuckPoint[]) {
 }
 
 /** A dashed interval belongs to its right endpoint. Do not invent a score inside it. */
-export function luckAt(points: LuckPoint[], turn: number) {
+export function luckAt(points: LuckPoint[], turn: number, projected = false) {
   const right = points.findIndex((point) => point.turn >= turn);
   if (right < 0) return points.at(-1);
   const next = points[right];
   const prev = points[right - 1];
-  return prev && next.joined && turn - prev.turn <= next.turn - turn ? prev : next;
+  return prev && (projected || next.joined) && turn - prev.turn <= next.turn - turn ? prev : next;
 }

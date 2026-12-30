@@ -237,9 +237,12 @@ impl Proof {
 
 #[derive(Debug, Default)]
 pub(crate) struct Luck {
-    // Never checkpoint a prediction, a transaction or a suggested action.
+    // Open comparisons stay in memory. Only the displayed scores go into the log.
     board: Option<Board>,
     fraction: f64,
+    // A manual purchase may precede the first search of the day. If the new
+    // balance is unreadable, the input still values the points just spent.
+    spent_at_reading: Option<(u16, u32, u32)>,
 }
 
 impl Luck {
@@ -268,6 +271,8 @@ impl Luck {
         &mut self, turn: u16, hud: &uma_vision::VisionTurnObservation, totals: [Option<u16>; 3],
         forced: bool, log: &CareerLog,
     ) {
+        let balance = hud.skill_pt.map(|pt| (turn, pt, log.spent()));
+        if balance.is_some() { self.spent_at_reading = balance; }
         let Some(b) = self.board.as_mut().filter(|b| b.turn <= turn) else { return };
         if turn == b.turn + 1 {
             let r = &mut b.result;
@@ -276,7 +281,7 @@ impl Luck {
             }
         }
         if forced { b.forced_race = Some(turn); }
-        if let Some(points) = hud.skill_pt { b.points.read(turn, points, log.spent()); }
+        if let Some((_, points, spent)) = balance { b.points.read(turn, points, spent); }
     }
 
     pub(crate) fn advance(&mut self, prev: u16, turn: u16, history: &VisionUafHistory) {
@@ -318,7 +323,10 @@ impl Luck {
             // colours is part of the same choice, never a second roll of luck.
             return;
         }
-        let spent = log.spent();
+        let spent = match self.spent_at_reading {
+            Some((date, pt, spent)) if date == turn && input.skill_pt == Some(pt) => spent,
+            _ => log.spent(),
+        };
         let next = Board {
             turn, objective: hash.into(), forecast: forecast.clone(), colours: input.state.training_colors,
             remaining: input.state.consultations_remaining,
@@ -328,11 +336,16 @@ impl Luck {
             gain: Err(Gap::ActionUnknown), training: None, forced_race: None, proof: Proof::Automatic(None),
         };
         if log.luck.last().is_none_or(|point| point.turn < turn) {
+            // The forecast already reflects the new board, including the
+            // player's choices. Only confirmed purchases need adding back.
+            let projected_score = (forecast.baseline + f64::from(spent) * POINT_VALUE).round() as i32;
             let delta = self.change(&next);
             let gap = delta.err().filter(|_| !log.luck.is_empty());
             let score = log.luck.last().map_or(0., |p| f64::from(p.total)) + self.fraction + delta.unwrap_or_default();
             self.fraction = score - score.round();
-            log.luck.push(LuckPoint { turn, total: score.round() as i32, joined: delta.is_ok(), gap });
+            log.luck.push(LuckPoint {
+                turn, projected_score: Some(projected_score), total: score.round() as i32, joined: delta.is_ok(), gap,
+            });
         }
         self.board = Some(next);
     }

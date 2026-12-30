@@ -76,7 +76,11 @@ dialog.cs-report-dialog::backdrop { background-color: rgba(21, 12, 29, .48); }
   padding: 0 32px 14px 0; margin-bottom: 16px;
 }
 .cs-luck-detail header small { margin-left: 8px; }
-.cs-luck-detail .cs-report-tabs { margin-left: auto; }
+.cs-luck-options { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 11px; }
+.cs-luck-options:empty { display: none; }
+.cs-luck-options .cs-report-tabs:last-child:not(:first-child) { margin-left: auto; }
+.cs-luck-value, .cs-luck-change, .cs-luck-title { white-space: nowrap; }
+.cs-luck-today small { color: var(--cs-ink-muted); margin-right: auto; }
 .cs-luck-detail .cs-luck-plot { margin: 13px 0 18px; }
 .cs-luck-extrema { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cs-luck-extrema button {
@@ -188,7 +192,7 @@ dialog.cs-report-dialog::backdrop { background-color: rgba(21, 12, 29, .48); }
   .cs-luck-fold { gap: 5px; padding: 8px; }
   .cs-luck-fold .cs-luck-value { font-size: 17px; }
   .cs-luck-plot text { font-size: 10px; }
-  .cs-luck-detail .cs-report-tabs { margin-left: 0; }
+  .cs-luck-options .cs-report-tabs button { padding-inline: 7px; }
   .cs-previous-body { gap: 8px; }
   .cs-previous-score { padding-left: 9px; }
   .cs-previous-score b { font-size: 18px; }
@@ -196,9 +200,15 @@ dialog.cs-report-dialog::backdrop { background-color: rgba(21, 12, 29, .48); }
   .cs-report-head .cs-report-who>:first-child { display: none; }
 }
 
+@container (max-width: 300px) {
+  .cs-luck-fold .cs-luck-plot.mini { display: none; }
+}
 @container (max-width: 265px) {
+  .cs-luck-fold { flex-wrap: wrap; gap: 4px; padding-inline: 5px; }
+  .cs-luck-fold .cs-luck-title svg { display: none; }
   .cs-previous header { flex-direction: column; align-items: start; gap: 5px; }
   .cs-previous header .cs-btn { font-size: 11px; margin: 0; padding: 4px 0; white-space: normal; }
-  .cs-previous-body, .cs-previous-kept, .cs-previous header>svg { display: none; }
+  .cs-previous-id, .cs-previous-kept, .cs-previous header>svg { display: none; }
+  .cs-previous-score { border-left: 0; padding-left: 0; }
   .cs-luck>.cs-luck-plot, .cs-luck-row .cs-horseshoe { display: none; }
 }

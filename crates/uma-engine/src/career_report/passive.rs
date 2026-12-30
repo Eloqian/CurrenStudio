@@ -34,7 +34,7 @@ impl Quote {
 
 #[derive(Default, Debug)]
 pub(crate) struct Passive {
-    quote: Option<Quote>,
+    shop: ShopVisit,
     card: Option<ObservedFactorScreen>,
     pub(super) accepted: Option<FactorChoice>,
     saw_results: bool,
@@ -42,8 +42,22 @@ pub(crate) struct Passive {
     stats: Option<[u16; 5]>,
 }
 
+#[derive(Default, Debug)]
+struct ShopVisit {
+    turn: Option<u16>,
+    empty: Option<u32>,
+    staged: Option<u32>,
+    quote: Option<Quote>,
+}
+
 impl Passive {
-    fn skill(&mut self, log: &mut CareerLog, c: &ObservedControls, db: Option<&uma_brain::GameCatalog>) {
+    pub(crate) fn leave_shop(&mut self) {
+        self.shop = ShopVisit::default();
+    }
+}
+
+impl ShopVisit {
+    fn observe(&mut self, c: &ObservedControls, db: Option<&uma_brain::GameCatalog>) -> Option<Quote> {
         if let Some(modal) = &c.skill_modal {
             if let Some(mut next) = Quote::read(modal, db) {
                 if let Some(old) = &self.quote && (next.after, next.spent) == (old.after, old.spent) {
@@ -53,13 +67,28 @@ impl Passive {
                 }
                 self.quote = Some(next);
             }
-        } else if c.skill_cart_empty && let Some(balance) = c.skill_shop.as_ref().and_then(|s| s.skill_pt)
-            && let Some(q) = self.quote.take() && balance == q.after
-        {
-            // The receipt states one total. Never split it into invented prices.
-            log.manual_spent = log.manual_spent.saturating_add(q.spent);
-            log.skills.extend(q.ids.into_iter().map(|id| LearnedSkill { id, cost: None }));
+        } else if c.skill_acquired_close.is_some() {
+            // A quick checkout can skip the price window. The staged balance
+            // is only a candidate until it reappears on the empty list.
+            if self.quote.is_none() && self.turn.is_some()
+                && c.continue_button.is_none() && c.dismiss_notice.is_none()
+                && let (Some(before), Some(after)) = (self.empty, self.staged)
+                && before > after
+            {
+                self.quote = Some(Quote { after, spent: before - after, ids: Vec::new() });
+            }
+        } else if let Some(shop) = &c.skill_shop {
+            if c.skill_cart_empty {
+                let balance = shop.skill_pt?;
+                let before = self.empty.replace(balance);
+                self.staged = None;
+                return self.quote.take().filter(|q| {
+                    balance == q.after && before.is_none_or(|pt| pt.checked_sub(balance) == Some(q.spent))
+                });
+            }
+            if shop.confirm_tap.is_some() { self.staged = shop.skill_pt; }
         }
+        None
     }
 }
 
@@ -73,9 +102,17 @@ impl RuntimeController {
         let watch = &mut tracker.passive;
         let db = self.catalog.as_deref();
         if scene == SceneId::SkillPurchase {
-            watch.skill(&mut tracker.log, c, db);
+            let turn = tracker.bundle.as_ref().map(|b| b.turn);
+            if watch.shop.turn != turn {
+                watch.shop = ShopVisit { turn, ..Default::default() };
+            }
+            if let Some(q) = watch.shop.observe(c, db) {
+                // The receipt states one total. Never split it into invented prices.
+                tracker.log.manual_spent = tracker.log.manual_spent.saturating_add(q.spent);
+                tracker.log.skills.extend(q.ids.into_iter().map(|id| LearnedSkill { id, cost: None }));
+            }
         } else {
-            watch.quote = None;
+            watch.leave_shop();
         }
         match scene {
             SceneId::FactorResult if !watch.kept => {
