@@ -3,7 +3,7 @@ use super::*;
 use Fault::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Fault { Missed, Late, Darkened, ButtonLate, Obscured, SlightShift, WrongName, Unplaced }
+enum Fault { Missed, Late, Darkened, ButtonLate, Obscured, SlightShift, WrongName, Unplaced, Partial(usize) }
 
 #[test]
 fn a_missed_plus_can_follow_its_quote_across_the_list_only_once() {
@@ -12,6 +12,13 @@ fn a_missed_plus_can_follow_its_quote_across_the_list_only_once() {
     }
     check(950, Late);
     check(0, Late);
+}
+
+#[test]
+fn the_first_scanned_page_can_move_during_a_partial_final_visit() {
+    for (row, shifted_y) in [(0, 530), (1, 520), (1, 465)] {
+        check(shifted_y, Partial(row));
+    }
 }
 
 #[test]
@@ -48,10 +55,14 @@ fn check(shift: i32, fault: Fault) {
     g.turn = 78;
     let (mut frame, mapper) = (blank_frame(1, 0).0, ViewportMapper::from_size(720, 1280).unwrap());
     (frame.width, frame.height, frame.bytes) = (720, 1280, vec![0; 720 * 1280 * 4].into());
-    let late = !matches!(fault, Missed | Obscured | SlightShift);
+    let late = !matches!(fault, Missed | Obscured | SlightShift | Partial(_));
     let ambiguous = matches!(fault, WrongName | Unplaced);
     let mut shop = Game::new(60, 120);
-    let target = shop.rows.iter().position(|r| r.title == "追击").unwrap();
+    let mut target = shop.rows.iter().position(|r| r.title == "追击").unwrap();
+    if let Partial(row) = fault {
+        shop.rows.swap(target, row);
+        target = row;
+    }
     let mut delayed = false;
     let mut ctrl = VisionSkillShopController::default();
     ctrl.observe_visit_phase(&g, SceneId::SkillPurchase, true, false);
@@ -88,6 +99,8 @@ fn check(shift: i32, fault: Fault) {
         if taps > 0 && !late { assert!(!progress, "only a confirmed selection advances the visit"); }
         match act {
             ActionIntent::Swipe { y1, y2, reason, .. } => {
+                // Ignore opening scan drags until checkout falls back to the known rows.
+                if matches!(fault, Partial(_)) && taps == 0 && reason == SCAN { continue; }
                 shop.drag(y1, y2, &reason);
                 if taps > 0 {
                     assert_eq!(reason, TARGET);
@@ -103,6 +116,9 @@ fn check(shift: i32, fault: Fault) {
                 assert!((535..945).contains(&y));
                 taps += 1;
                 if first.is_none() {
+                    if matches!(fault, Partial(_)) {
+                        assert!(ctrl.one_by_one && ctrl.incomplete_inventory && ctrl.list_end_px == 0);
+                    }
                     first = Some(id);
                     shop.offset = if shift == 0 { 0 } else { shop.offset + y - shift };
                 }
@@ -122,7 +138,7 @@ fn check(shift: i32, fault: Fault) {
     }
     assert!(!ambiguous);
     if fault == Obscured { assert_eq!(drags, 2); }
-    if fault == SlightShift { assert_eq!(drags, 1); }
+    if matches!(fault, SlightShift | Partial(_)) { assert_eq!(drags, 1); }
     assert!(drags > 0, "lost the row at {shift}");
     assert_eq!((taps, confirmed), if late { (1, true) } else { (2, false) }, "at {shift}");
 }
