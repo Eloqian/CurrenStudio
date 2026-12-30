@@ -47,6 +47,7 @@ export function SkillsSection() {
   const auto = skills.buy_rule === "best_value";
   const leftover = skills.leftover_rule ?? "by_type";
   const [prep, setPrep] = useSetting("prep");
+  const byList = !auto && !prep.stop_before_skills;
 
   return (
     <>
@@ -57,12 +58,12 @@ export function SkillsSection() {
       )}
       {auto && !prep.stop_before_skills && (
         <Notice action={<BackButton onClick={() => setSkills({ buy_rule: "configured_only" })}>改回按单子买</BackButton>}>
-          现在由卡莲挑技能。下方只有“不买”“优先适合”和购买时间设置会生效。
+          现在由卡莲全程挑技能。购买时间、“不买”和“优先适合”仍然生效。双圈、打折和进化规则可以在“更多设置”里调整。
         </Notice>
       )}
 
       <Card className="p-5 flex flex-col gap-1">
-        <ShareSettings page="skills" icon={CalendarClock} title="养成途中" subtitle="只买单子里的，从高到低买" />
+        <ShareSettings page="skills" icon={CalendarClock} title="养成途中" subtitle={byList ? "只买单子里的，从高到低买" : undefined} />
         <TrainedByGame>途中不会买技能。</TrainedByGame>
         <Line title="什么时候买">
           <SkillWhen prefs={skills} onChange={setSkills} />
@@ -73,7 +74,7 @@ export function SkillsSection() {
       </Card>
 
       <Card className="p-5 flex flex-col gap-1">
-        <SectionTitle icon={Flag} tone="gold" title="养成结束后" subtitle="把点数用完：途中没买到的先补上，再买这里的" />
+        <SectionTitle icon={Flag} tone="gold" title="养成结束后" subtitle={byList ? "先补买途中没买到的技能，再买这里的" : undefined} />
         <Line title="再买这些" off={auto}>
           <SkillList offer={["end"]} prefs={skills} onChange={setSkills} empty="没有单独选。途中不想买、结束后才买的放这里" />
         </Line>

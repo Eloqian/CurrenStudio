@@ -3,7 +3,7 @@ use super::*;
 use Fault::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Fault { Missed, Late, Darkened, ButtonLate, Obscured, WrongName, Unplaced }
+enum Fault { Missed, Late, Darkened, ButtonLate, Obscured, SlightShift, WrongName, Unplaced }
 
 #[test]
 fn a_missed_plus_can_follow_its_quote_across_the_list_only_once() {
@@ -30,6 +30,11 @@ fn an_obscured_row_can_be_read_at_a_different_height() {
 }
 
 #[test]
+fn a_small_shift_inside_the_readable_area_can_also_hide_the_title() {
+    check(870, SlightShift);
+}
+
+#[test]
 fn a_different_skill_at_the_right_price_is_not_the_receipt() {
     check(950, WrongName);
     check(950, Unplaced);
@@ -43,7 +48,7 @@ fn check(shift: i32, fault: Fault) {
     g.turn = 78;
     let (mut frame, mapper) = (blank_frame(1, 0).0, ViewportMapper::from_size(720, 1280).unwrap());
     (frame.width, frame.height, frame.bytes) = (720, 1280, vec![0; 720 * 1280 * 4].into());
-    let late = !matches!(fault, Missed | Obscured);
+    let late = !matches!(fault, Missed | Obscured | SlightShift);
     let ambiguous = matches!(fault, WrongName | Unplaced);
     let mut shop = Game::new(60, 120);
     let target = shop.rows.iter().position(|r| r.title == "追击").unwrap();
@@ -56,7 +61,8 @@ fn check(shift: i32, fault: Fault) {
         (frame.frame_id, frame.captured_at_ms) = (id, id * 1_000);
         let ctx = ShopContext { visit_phase: SkillVisitPhase::PostCareer, ..ShopContext::breeding_fixture() };
         let mut page = shop.page();
-        if drags > 0 {
+        let hidden = taps > 0 && matches!((fault, drags), (Obscured, 1) | (SlightShift, 0));
+        if drags > 0 || hidden {
             let card = page.cards.iter_mut().find(|c| c.name_ocr == "追击");
             match fault {
                 Darkened => card.unwrap().confidence = 0.87,
@@ -64,7 +70,7 @@ fn check(shift: i32, fault: Fault) {
                     page.confirm_tap = None;
                     delayed = true;
                 }
-                Obscured if drags == 1 => {
+                _ if hidden => {
                     let c = card.unwrap();
                     c.name_ocr.clear();
                     c.confidence = 0.0;
@@ -116,6 +122,7 @@ fn check(shift: i32, fault: Fault) {
     }
     assert!(!ambiguous);
     if fault == Obscured { assert_eq!(drags, 2); }
+    if fault == SlightShift { assert_eq!(drags, 1); }
     assert!(drags > 0, "lost the row at {shift}");
     assert_eq!((taps, confirmed), if late { (1, true) } else { (2, false) }, "at {shift}");
 }

@@ -81,9 +81,9 @@ impl VisionSkillShopController {
         let look = self.targets.get(&id)?;
         let y = look.y;
         let in_view = view.clear(y - f64::from(self.scan_offset_px));
-        if in_view && (!matches!(self.phase, ShopPhase::Locating { .. }) || look.tries > 0
-            || !self.unanswered() || self.unspent_sp() != shop.skill_pt)
-        {
+        // A scan that fit on one page has no alternative height. On a longer
+        // list even a small shift can obscure the title without hiding the row.
+        if self.list_end_px == 0 || in_view && (look.tries > 0 || !self.unanswered() || self.unspent_sp() != shop.skill_pt) {
             return None;
         }
         let intent = self.seek_row(shop, view.screen, y, TO_TARGET)?;
