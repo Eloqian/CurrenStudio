@@ -211,10 +211,11 @@ factor_targets
   star_percent             StarPercent          # 可省略。一、二、三星各得权重的百分之几，和默认相同时不写进文件
   groups                   FactorGroup[]        = []
   order                    string[]             = []   # 可省略。指定因子通行证生效时，养成结束要指定的因子，最多 3 个，前面的不能选就试后面的。speed、stamina、power、guts、wit 或 red_weights 的名字。只用通行证，不花宝石；空着就直接完成
-StarPercent                                            # 写了就要三项都写。整数 0–1000，星数越多不能越低
+StarPercent                                            # 写入时 blue、red、white 必填。整数 0–1000，星数越多不能越低
   blue                     u16[3]               = [20,30,100]
   red                      u16[3]               = [20,30,100]
-  white                    u16[3]               = [50,80,100]  # 单独设置的白因子和绿因子
+  green                    u16[3]               = [50,80,100]  # 固有技能因子。省略时复制本方案的 white
+  white                    u16[3]               = [50,80,100]  # 单独设置的白因子
 FactorGroup
   min_blue_stars           u8                   = 0
   blue_stats               u8[]                 = []   # 速、耐、力、毅、智的下标 0–4
@@ -226,7 +227,7 @@ FactorGroup
   weight                   u32                  = 0
 ```
 
-每个因子的得分是权重 × 对应星数的百分比 ÷ 100，可能带小数。没有单独设置的白因子不看星数，固定得 `white_weight`。绿因子用白因子的百分比。旧文件里的 `star_points` 能读入，但不再使用，保存时去掉，其他分数不换算。一组因子的总分是各因子得分加上所满足条件组的 weight（取最高一组）。五项 `blue_weights` 全为 0 时各项都按 100，`red_weights` 为空时各项都按 50，否则没写的红因子得 0 分。比较时先看是否满足条件组，再看总分，再比蓝因子得分和红因子得分。完全相同时留最左边的一组，也就是最新的一组。打开 `stop_on_target_3star` 时，满足条件组之后先看有没有目标 3 星，再看总分。
+每个因子的得分是权重 × 对应星数的百分比 ÷ 100，可能带小数。没有单独设置的白因子不看星数，固定得 `white_weight`。旧方案缺少 `green` 时读取本方案的 `white`，然后两者可独立修改。绿色与白色比例相同就省略 `green`，不同时保存四种比例，需用 0.1.9 或更新版本导入。旧文件里的 `star_points` 能读入，但不再使用，保存时去掉，其他分数不换算。一组因子的总分是各因子得分加上所满足条件组的 weight（取最高一组）。五项 `blue_weights` 全为 0 时各项都按 100，`red_weights` 为空时各项都按 50，否则没写的红因子得 0 分。比较时先看是否满足条件组，再看总分，再比蓝因子得分和红因子得分。完全相同时留最左边的一组，也就是最新的一组。打开 `stop_on_target_3star` 时，满足条件组之后先看有没有目标 3 星，再看总分。
 
 有免费次数时总是先用完再选，因为游戏会保留每一次的结果，所以免费重抽前不看这一组的因子，也不登记；允许花 TP 重抽时先看，因为抽到想要的就不再花。抽到满足条件组或目标 3 星的一组后，不再花 TP 重抽，之前几次抽到的也算。重抽的价格以按钮旁印的为准，确认窗口里前后两个训练值相同就是免费，不同就是差多少花多少。价格超过上限、要花萝卜或金币，或者两处都看不清时，点取消，这一局不再重抽，从已有的几组里选。
 
@@ -455,6 +456,7 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 - `last_write` 记录最新保存结果，`last_write_problem` 保留最近一次异常。结果为 `saved | skipped | invalid | write_error | retraction_error`。换回合时如果五维全部未知，结果是 `skipped`，`reason_code` 为 `missing_stats`，保留上一份可核对的存档。只有校验失败并丢弃旧档时才有 `discarded_turn`。
 - `first_check`、`last_check` 分别保留首次和最近一次读档核对。来源 `startup | start | preparation | suspended` 对应软件启动、开始时复核、进过准备页或挂起后恢复。结果 `restored` 表示采用存档，拒绝原因包括 `scenario_mismatch | instance_mismatch | deck_mismatch | trainee_mismatch | new_preparation | turn_earlier | invalid_turn | stats_mismatch`。保留当时存档和画面里的回合、属性、角色和协助卡编号。实例不同时只给实例序号及回合，不带出另一实例的编成。
 - `timeline` 保留最近 64 次状态变化，包括开始、暂停、继续、跟随开关、读档、回合跳跃、跟踪重置和重启。`recent_inputs` 单独保留最近 64 次发送给模拟器的操作尝试。`frame_id`、`width`、`height` 记录当时的画面编号和像素尺寸，`x`、`y` 是这张画面内的目标坐标（滑动记起点）。结果 `sent | possible_contact | error` 只表示设备调用结果，不能证明游戏已经结算。
+- 事件选项的操作尝试还包含 `event_choice`。`event_id` 是匹配的事件编号，`configured_index` 是该事件单独指定的选项，`title_read` 为 true 但 `event_id` 为 null，可能是没有匹配，也可能是仍有多个同名事件。此时 `configured_index` 为 null 不能说明玩家没指定过。唯一匹配且未指定时，只有 `configured_index` 为 null。`selected_index` 是本次点击在画面上的行号，两个下标都从 0 开始。`source` 记录选择依据，例如 `override`、`catalog`、`fixed_second` 或 `fallback_first`。`title_read` 表示是否读到标题。导出不含事件标题和选项原文。
 - `current` 为导出时的跟踪状态，`last_pause.reading` 和 `last_restart.reading` 为自动暂停和尝试重启前保留的读数。每份读数含编成、羁绊、蓝因子、已结束大会的各项胜负、项目等级、友人进度、待核对行动、五项训练、缺项代码和最近的页面信息。未知读数为 null。训练及卡槽从 0 开始，NPC 依次为理事长、记者、未带协助卡的都留岐凉花。训练掩码从低位起按速、耐、力、根、智排列。
 - `page.previews` 是本回合各训练最近看到的原始读数，可能不完整。`board.tiles` 是已采用的训练及判定后的伙伴身份。两处的 `card_type` 分别来自原始识别和身份判定。`page.last_assembly` 是自动养成最近一次组装的候选输入，`tier` 表示当时是缺项、搜索中还是已有决定。`page.last_evolution` 保留进化页的滚动条、勾选、标题读取和按钮状态，不保留识别文字。
 

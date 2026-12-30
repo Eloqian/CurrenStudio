@@ -4,6 +4,7 @@ import { giveWhite, moveWhite, whiteRows } from "../../lib/factorMoves";
 import { factorName } from "../../lib/factorScore";
 import { CATALOG_MISSING } from "../../lib/labels";
 import { colorName } from "../../lib/skillRanks";
+import type { SetSection } from "../../lib/useSetting";
 import { useSkillByName } from "../../lib/useSkillByName";
 import { useWholeCatalog } from "../../lib/useCatalog";
 import { arrowOf, gapSide, useChipDrag } from "../../lib/useChipDrag";
@@ -12,31 +13,31 @@ import { SkillIcon } from "../icons/SkillIcon";
 import { ChipGroup } from "../ui/ChipGroup";
 import { DraggedChip, GapMark, Grip } from "../ui/DragParts";
 import { NumberField, SearchField } from "../ui/Primitives";
-import { ColorBlock, StarShare, TILES } from "./FactorScores";
+import { ColorBlock, StarShare } from "./FactorScores";
 import { MAX_SCORE, ScoreTile } from "./ScoreTile";
 
 type FactorTargets = AppConfig["factor_targets"];
 type Filter = "green" | "blue" | "yellow" | "red" | "race" | "scenario";
 
 const FILTERS: readonly { value: Filter; label: string }[] = [
-  ...(["green", "blue", "yellow", "red"] as const).map((value) => ({ value, label: colorName(value) })),
+  ...(["green", "blue", "yellow", "red"] as const).map((value) => ({ value, label: colorName(value) + "技能" })),
   { value: "race", label: "比赛" },
   { value: "scenario", label: "剧本" },
 ];
 
-export function FactorWhites({ targets, onChange }: { targets: FactorTargets; onChange: (change: Partial<FactorTargets>) => void }) {
+export function FactorWhites({ targets, onChange }: { targets: FactorTargets; onChange: SetSection<"factor_targets"> }) {
   const [open, setOpen] = useState(false);
   const skillOf = useSkillByName();
   const weights = targets.white_weights;
-  const top = Math.max(targets.white_weight, targets.green_weight, ...Object.values(weights));
-  const give = (names: readonly string[], score: number | null) => onChange(giveWhite(targets, names, score));
+  const top = Math.max(targets.white_weight, ...Object.values(weights));
+  const give = (names: readonly string[], score: number | null) => onChange((current) => giveWhite(current, names, score));
   const groups = whiteRows(targets);
   const focus = useRef<string | null>(null);
   const move = (name: string, score: number, at: number, keyboard = false) => {
     const change = moveWhite(targets, name, score, at);
     if (!change) return;
     if (keyboard) focus.current = name;
-    onChange(change);
+    onChange((current) => current === targets ? change : moveWhite(current, name, score, at, true) ?? {});
   };
   const { box, drag, handlers } = useChipDrag<string, string>((name, spot) => move(name, Number(spot.row), spot.at));
   const onArrow = (event: KeyboardEvent, name: string, row: number, index: number) => {
@@ -52,7 +53,7 @@ export function FactorWhites({ targets, onChange }: { targets: FactorTargets; on
   };
   return (
     <ColorBlock
-      title="白色和绿色"
+      title="白色"
       about={<StarShare color="white" targets={targets} onChange={onChange} />}
       dot="var(--cs-ink-soft)"
       action={
@@ -128,11 +129,12 @@ export function FactorWhites({ targets, onChange }: { targets: FactorTargets; on
           {drag && <DraggedChip left={drag.left} top={drag.top}>{icon(drag.id)}{drag.id}</DraggedChip>}
         </div>
       )}
-      <div className={TILES}>
-        <ScoreTile name="其他白" value={targets.white_weight} top={top} onCommit={(white_weight) => onChange({ white_weight })} />
-        <ScoreTile name="绿色" value={targets.green_weight} top={top} onCommit={(green_weight) => onChange({ green_weight })} />
-        <span className="self-center text-[11.5px]" style={{ color: "var(--cs-ink-muted)" }}>
-          其他白就是上面没列的，几星都是这个分
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="w-[188px]">
+          <ScoreTile name="其他白因子" value={targets.white_weight} top={top} onCommit={(white_weight) => onChange({ white_weight })} />
+        </div>
+        <span className="text-[11.5px]" style={{ color: "var(--cs-ink-muted)" }}>
+          未单独设置的白因子按固定分计算，不受星级影响。
         </span>
       </div>
     </ColorBlock>
@@ -171,7 +173,7 @@ function WhiteTable({
   return (
     <div className="cs-inset flex flex-col gap-3 p-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ChipGroup label="看哪些因子" options={FILTERS} value={filters} onChange={setFilters} disabled={!!text} />
+        <ChipGroup label="白因子来源" options={FILTERS} value={filters} onChange={setFilters} disabled={!!text} />
         <SearchField label="在全部因子里找" value={query} onChange={setQuery} className="ml-auto w-[180px]" />
       </div>
       <div className="flex flex-wrap items-center gap-2 text-[12.5px]">

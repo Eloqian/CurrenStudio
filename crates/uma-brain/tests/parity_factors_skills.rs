@@ -111,7 +111,7 @@ fn every_factor_reports_its_points_and_named_whites_use_their_own_weight() {
         // The circle may be left out of a setting.
         white_weights: [("逆时针".into(), 50), ("孤狼".into(), 0)].into(),
         white_weight: 4,
-        star_percent: StarPercent { blue: [10, 50, 90], red: [20, 40, 80], white: [20, 60, 125] },
+        star_percent: StarPercent { blue: [10, 50, 90], red: [20, 40, 80], green: [20, 60, 125], white: [20, 60, 125] },
         groups: vec![FactorConditionGroup { min_blue_stars: 2, weight: 1000, ..Default::default() }],
         ..Default::default()
     });
@@ -122,6 +122,26 @@ fn every_factor_reports_its_points_and_named_whites_use_their_own_weight() {
         ("全国杯", 3, 4.0), ("逆时针○", 2, 30.0), ("孤狼", 1, 0.0),
     ]);
     assert_eq!((scored.group_points, scored.score), (1000, 1085.4));
+}
+
+#[test]
+fn independent_green_rates_can_change_the_winner_without_changing_whites() {
+    let mut policy = named_policy(FactorTargetConfig {
+        green_weight: 40,
+        white_weights: [("逆时针".into(), 30)].into(),
+        ..Default::default()
+    });
+    let rolls = [roll(1, &[101, 1101, 10_000_003, 4_000_101]), roll(2, &[101, 1101, 10_000_001, 4_000_103])];
+    let first = compare_rolls(&rolls, &policy).unwrap();
+    assert_eq!(first[0].lottery_id, 1);
+    policy.targets.star_percent.green = [100; 3];
+    let next = compare_rolls(&rolls, &policy).unwrap();
+    assert_eq!(next[0].lottery_id, 2);
+    assert_eq!(next[0].category_scores, [20., 10., 40., 30.]);
+    assert_eq!(next[1].category_scores, [20., 10., 40., 15.]);
+    policy.targets.star_percent.white = [0; 3];
+    let tied = compare_rolls(&rolls, &policy).unwrap();
+    assert_eq!((tied[0].lottery_id, tied[0].score, tied[1].score), (1, 70., 70.));
 }
 
 #[test]

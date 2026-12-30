@@ -166,13 +166,13 @@ impl VisionCareerTracker {
         frame: &Frame,
         intent: &ActionIntent,
         result: &str,
-    ) {
+    ) -> Option<&mut Value> {
         let (kind, reason, cost, x, y) = match intent {
             ActionIntent::Tap { reason, x, y } => ("tap", reason, None, x, y),
             ActionIntent::Swipe { reason, x1, y1, .. } => ("swipe", reason, None, x1, y1),
             ActionIntent::LongPress { reason, x, y, .. } => ("long_press", reason, None, x, y),
             ActionIntent::ConsumableTap { reason, consumable, x, y, .. } => ("consumable_tap", reason, Some(consumable), x, y),
-            _ => return,
+            _ => return None,
         };
         push(
             &mut self.trace.recent_inputs,
@@ -184,6 +184,7 @@ impl VisionCareerTracker {
                 "kind": kind, "reason": reason, "consumable": cost, "result": result,
             }),
         );
+        self.trace.recent_inputs.back_mut()
     }
 
     pub(crate) fn trace_restart_result(&mut self, succeeded: bool) {

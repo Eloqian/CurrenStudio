@@ -35,3 +35,12 @@ test("a designated factor can move to either end without duplicating the other c
   assert.deepEqual(moveItem(order, "speed", 2), ["long", "pace", "speed"]);
   for (const at of [-1, 0, 3]) assert.equal(moveItem(order, "speed", at), null);
 });
+
+test("replaying an accepted drop preserves the score if another window shrank or moved the row", () => {
+  const latest = { white_weights: { 甲: 20, 丙: 40, 丁: 0 } };
+  const short = moveWhite(latest, "丙", 20, 2, true);
+  assert.deepEqual(whiteRows({ ...latest, ...short })[0], { score: 20, names: ["甲", "丙"] });
+  const gone = { white_weights: { 甲: 30, 丙: 40, 丁: 0 } };
+  assert.deepEqual(moveWhite(gone, "丙", 20, 2, true).white_weights, { 甲: 30, 丙: 20, 丁: 0 });
+  assert.equal(moveWhite(gone, "乙", 30, 1, true), null);
+});

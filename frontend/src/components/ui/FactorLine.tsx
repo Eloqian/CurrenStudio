@@ -11,10 +11,10 @@ const COLORS = {
 export function factorLabel({ kind, name }: FactorPoints): string {
   if (kind === "blue") return STATS.find((stat) => stat.key === name)?.label ?? name;
   if (kind === "red") return (APTITUDE_LABELS as Record<string, string>)[name] ?? name;
-  return name || "固有技能";
+  return kind === "green" && (!name || name === "unique") ? "固有技能" : name;
 }
 
-export const roundPoints = (value: number): number => Math.round(value * 10) / 10;
+export const roundPoints = (value: number): number => Math.round(value * 100) / 100;
 
 /** One factor of a roll with its stars and what it is worth. */
 export function FactorLine({ factor }: { factor: FactorPoints }) {

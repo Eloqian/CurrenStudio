@@ -83,8 +83,9 @@ export interface SkillTypeRow {
   style: boolean;
   distance: boolean;
 }
-/** Percent of a factor's score for one, two and three stars. Green counts like white. */
-export type StarPercent = Record<"blue" | "red" | "white", [number, number, number]>;
+/** A missing green array stores the same rates as white, as in older schemes. */
+export type StarRates = [number, number, number];
+export type StarPercent = Record<"blue" | "red" | "white", StarRates> & { green?: StarRates };
 export interface SkillTypes {
   order: SkillTypeRow[];
   /** Empty means any. */

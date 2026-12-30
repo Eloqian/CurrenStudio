@@ -23,6 +23,7 @@ pub(super) fn observed_decision(
 
 pub(super) struct FrameOutcome {
     pub(super) decision: Option<FlowDecision>,
+    pub(super) event_decision: Option<uma_brain::EventDecision>,
     pub(super) daily_progress: Option<Vec<crate::DailyTaskProgress>>,
     pub(super) intent: ActionIntent,
     pub(super) stall: Option<StallReport>,
@@ -47,6 +48,7 @@ impl FrameOutcome {
             relaunch_package: None,
             restart_emulator: false,
             restart_reason: None,
+            event_decision: None,
             diag_note: None,
         }
     }
@@ -65,6 +67,7 @@ impl FrameOutcome {
             relaunch_package: None,
             restart_emulator: false,
             restart_reason: None,
+            event_decision: None,
             diag_note: None,
         }
     }
@@ -105,6 +108,7 @@ impl RuntimeFrameBridge {
         let mut dispatch = None;
         let FrameOutcome {
             decision: decision_opt,
+            event_decision,
             daily_progress: daily_progress_opt,
             intent,
             stall: stall_report,
@@ -191,7 +195,6 @@ impl RuntimeFrameBridge {
                 .map_or(StallLevel::Healthy, |s| s.level),
             String::new(),
         );
-
 
         {
             let mut views = self.runtime_views.write().expect("runtime views poisoned");
@@ -285,7 +288,10 @@ impl RuntimeFrameBridge {
 
                 // Only a new journal dispatch proves possible contact after a device error.
                 let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
-                rt.vision_tracker.trace_input(now_ms, game, exec_screen.scene, raw_frame, &dec.intent, contact);
+                let input = rt.vision_tracker.trace_input(now_ms, game, exec_screen.scene, raw_frame, &dec.intent, contact);
+                if let (Some(row), Some(event)) = (input, event_decision) {
+                    frame.record_event_choice(row, &event, &dec.intent);
+                }
                 if let Some(tx) = &sent {
                     rt.router.note_spend_dispatched(tx.kind, &tx.action_key);
                     if tx.kind == uma_core::ConsumableKind::UseAlarmClock {

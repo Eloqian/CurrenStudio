@@ -2,6 +2,8 @@
 
 mod ops;
 mod skill_types;
+mod star_percent;
+pub use star_percent::StarPercent;
 pub use ops::{NotificationConfig, OpsConfig, PostRunPolicy, ScheduledBreakConfig, TerminalAction};
 pub use skill_types::{SkillColor, SkillDistance, SkillTypeRow, SkillTypes};
 
@@ -428,26 +430,6 @@ pub const ORDERABLE_FACTORS: [(&str, &str); 15] = [
     ("sprint", "短距离"), ("mile", "英里"), ("medium", "中距离"), ("long", "长距离"),
     ("front", "领跑"), ("pace", "跟前"), ("late", "居中"), ("end", "后追"),
 ];
-
-/// The part of its weight a factor scores with one, two and three stars.
-/// A green factor uses the white numbers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StarPercent {
-    pub blue: [u16; 3],
-    pub red: [u16; 3],
-    pub white: [u16; 3],
-}
-
-impl StarPercent {
-    pub const MAX: u16 = 1000;
-}
-
-impl Default for StarPercent {
-    fn default() -> Self {
-        Self { blue: [20, 30, 100], red: [20, 30, 100], white: [50, 80, 100] }
-    }
-}
 
 fn default_green_weight() -> u32 {
     10

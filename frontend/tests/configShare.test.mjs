@@ -17,7 +17,7 @@ function example() {
   Object.assign(cfg.factor_targets, {
     blue_weights: [3, 1, 0, 2, 0], red_weights: { long: 50, pace: 0 }, green_weight: 5, white_weight: 8,
     white_weights: { 甲: 40, 乙: 40, 丙: 0 }, white_order: ["甲", "乙"], order: ["pace", "speed", "long"],
-    star_percent: { blue: [0, 50, 100], red: [10, 25, 100], white: [40, 80, 100] },
+    star_percent: { blue: [0, 50, 100], red: [10, 25, 100], green: [0, 70, 150], white: [40, 80, 100] },
     max_tp_per_reroll: 15, stop_on_target_3star: true,
     groups: [{ min_blue_stars: 3, blue_stats: [2], min_red_stars: 1, red_tags: ["32"],
       required_white_tags: ["甲"], min_white_stars: 0, min_white_count: 0, weight: 10 }],

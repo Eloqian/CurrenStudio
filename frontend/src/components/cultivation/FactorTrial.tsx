@@ -1,5 +1,5 @@
 import { Trophy } from "lucide-react";
-import { factorScore, isTarget } from "../../lib/factorScore";
+import { betterTrial, trialRoll } from "../../lib/factorScore";
 import { useStudioStore } from "../../store/useStudioStore";
 import type { AppConfig, FactorPoints } from "../../types/studio";
 import { FactorLine, roundPoints } from "../ui/FactorLine";
@@ -13,6 +13,7 @@ const SAMPLE: { title: string; factors: Factor[] }[] = [
     factors: [
       { kind: "blue", name: "wit", stars: 2 },
       { kind: "red", name: "long", stars: 3 },
+      { kind: "green", name: "固有技能", stars: 2 },
       white("回避失速优俊少女", 2), white("菊花奖", 3), white("我行我素", 2), white("锐利脚步", 2), white("中距离直线", 2),
     ],
   },
@@ -21,6 +22,7 @@ const SAMPLE: { title: string; factors: Factor[] }[] = [
     factors: [
       { kind: "blue", name: "stamina", stars: 2 },
       { kind: "red", name: "medium", stars: 2 },
+      { kind: "green", name: "固有技能", stars: 1 },
       white("登山家", 1), white("深呼吸", 2), white("逆时针", 2), white("向前抢位", 1), white("标准距离", 2), white("领跑直线", 2), white("天王奖（春）", 2), white("翻涌的热情", 2),
     ],
   },
@@ -29,6 +31,7 @@ const SAMPLE: { title: string; factors: Factor[] }[] = [
     factors: [
       { kind: "blue", name: "power", stars: 3 },
       { kind: "red", name: "mile", stars: 1 },
+      { kind: "green", name: "固有技能", stars: 3 },
       white("晴天", 1), white("孤狼", 1),
     ],
   },
@@ -39,19 +42,16 @@ export function FactorTrial({ targets }: { targets: AppConfig["factor_targets"] 
   const last = useStudioStore((s) => s.snapshot.latest_factor_choice);
   const real = last && last.rolls.length > 1;
   const rolls = (real ? last.rolls.map((roll, i) => ({ title: roll.title ?? `第 ${i + 1} 组`, factors: roll.factors as Factor[] })) : SAMPLE).map(
-    ({ title, factors }) => {
-      const scored = factors.map((factor) => ({ ...factor, points: factorScore(targets, factor) }));
-      return { title, factors: scored.sort((a, b) => b.points - a.points), total: scored.reduce((sum, f) => sum + f.points, 0), wanted: targets.stop_on_target_3star && factors.some((f) => isTarget(targets, f)) };
-    },
+    ({ title, factors }) => ({ title, ...trialRoll(targets, factors) }),
   );
-  const better = (a: (typeof rolls)[number], b: (typeof rolls)[number]) => (a.wanted === b.wanted ? a.total > b.total : a.wanted);
-  const best = rolls.reduce((top, roll, i) => (better(roll, rolls[top]!) ? i : top), 0);
+  const hasConditions = targets.groups.length > 0;
+  const best = hasConditions ? null : rolls.reduce((top, roll, i) => (betterTrial(roll, rolls[top]!) ? i : top), 0);
   return (
     <div className="flex flex-col gap-2.5 pt-3">
       <div>
         <span className="text-[13px] font-bold">试算</span>
         <span className="ml-2 text-[11.5px]" style={{ color: "var(--cs-ink-muted)" }}>
-          {real ? "上一局抽到的几组" : "三组示例"}，按现在的设置会留哪组
+          {real ? "最近抽到的几组" : "三组示例"}，{hasConditions ? "只展示因子得分，选组时还会考虑旧版条件" : "按现在的设置会留哪组"}
         </span>
       </div>
       <ul className="grid gap-2.5 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">

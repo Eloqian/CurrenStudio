@@ -136,7 +136,7 @@ impl FactorPolicy {
             FactorKind::Blue => (cfg.blue_weights[(factor.group - 1) as usize], percent.blue),
             FactorKind::Red if cfg.red_weights.is_empty() => (RED_WEIGHT, percent.red),
             FactorKind::Red => (self.named_weight(factor, &cfg.red_weights).unwrap_or(0), percent.red),
-            FactorKind::Green => (cfg.green_weight, percent.white),
+            FactorKind::Green => (cfg.green_weight, percent.green),
             FactorKind::White => self.named_weight(factor, &cfg.white_weights)
                 .map_or((cfg.white_weight, [100; 3]), |weight| (weight, percent.white)),
         }

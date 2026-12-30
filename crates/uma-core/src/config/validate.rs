@@ -42,7 +42,7 @@ impl AppConfig {
             return Err("training.skill_pt_scale_pct must be in 20..=300 or null".into());
         }
         let stars = &self.factor_targets.star_percent;
-        for (color, percent) in [("blue", stars.blue), ("red", stars.red), ("white", stars.white)] {
+        for (color, percent) in [("blue", stars.blue), ("red", stars.red), ("green", stars.green), ("white", stars.white)] {
             if !percent.is_sorted() || percent[2] > StarPercent::MAX {
                 return Err(format!("factor_targets.star_percent.{color} must not fall with more stars and be in 0..={}", StarPercent::MAX));
             }

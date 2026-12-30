@@ -1,7 +1,7 @@
 import type { EnginePublicSnapshot, ParentFilter } from "../types/studio";
 import type { AppConfig, SkillTypes, StarPercent } from "../types/studio";
 
-export const DEFAULT_STAR_PERCENT: StarPercent = { blue: [20, 30, 100], red: [20, 30, 100], white: [50, 80, 100] };
+export const DEFAULT_STAR_PERCENT: Required<StarPercent> = { blue: [20, 30, 100], red: [20, 30, 100], green: [50, 80, 100], white: [50, 80, 100] };
 
 /** The service leaves these out of the settings while they are unchanged. */
 export const DEFAULT_SKILL_TYPES: SkillTypes = {

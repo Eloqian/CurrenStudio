@@ -4,9 +4,10 @@ use uma_core::{AppConfig, PostRunPolicy, TerminalAction};
 #[test]
 fn config_rejects_missing_or_unknown_keys_at_every_level() {
     let mut cfg = json!(AppConfig::default());
-    cfg["factor_targets"]["star_percent"] = json!({"blue": [10, 40, 100], "red": [20, 30, 100], "white": [50, 80, 100]});
+    cfg["factor_targets"]["star_percent"] = json!({"blue": [10, 40, 100], "red": [20, 30, 100], "green": [0, 70, 110], "white": [50, 80, 100]});
     // Added after settings had been saved without them, so files may lack them.
-    const LATER: [&str; 9] = [
+    const LATER: [&str; 10] = [
+        "/factor_targets/star_percent/green",
         "/factor_targets/green_weight", "/factor_targets/white_weight",
         "/factor_targets/white_weights", "/factor_targets/star_percent", "/parity/official",
         "/scenario_extras/uaf_search_threads",
@@ -100,7 +101,7 @@ fn older_factor_settings_load_and_lose_the_star_multipliers() {
     assert_eq!(json!(serde_json::from_value::<AppConfig>(data).unwrap()), saved);
     let targets = cfg.factor_targets;
     assert_eq!((targets.green_weight, targets.white_weight), (10, 10));
-    assert_eq!(targets.star_percent, uma_core::StarPercent { blue: [20, 30, 100], red: [20, 30, 100], white: [50, 80, 100] });
+    assert_eq!(targets.star_percent, uma_core::StarPercent { blue: [20, 30, 100], red: [20, 30, 100], green: [50, 80, 100], white: [50, 80, 100] });
     assert!(targets.white_weights.is_empty());
     assert_eq!((targets.groups[0].min_white_stars, targets.groups[0].min_white_count), (0, 0));
 }
@@ -131,6 +132,29 @@ fn star_percentages_are_kept_and_never_fall_with_more_stars() {
     for bad in [json!([20, 30]), json!([20, 30.5, 100]), json!([-1, 30, 100])] {
         data["factor_targets"]["star_percent"]["red"] = bad;
         assert!(serde_json::from_value::<AppConfig>(data.clone()).is_err());
+    }
+}
+
+#[test]
+fn old_custom_white_rates_are_copied_once_and_explicit_green_must_be_valid() {
+    let mut data = json!(AppConfig::default());
+    let rates = json!({"blue": [1, 2, 3], "red": [5, 6, 7], "white": [0, 37, 140]});
+    data["factor_targets"]["star_percent"] = rates.clone();
+    let mut cfg = AppConfig::from_value(data.clone()).unwrap();
+    assert_eq!(cfg.factor_targets.star_percent.green, [0, 37, 140]);
+    assert_eq!(json!(cfg)["factor_targets"]["star_percent"], rates);
+    cfg.factor_targets.star_percent.white = [50, 80, 100];
+    let reloaded = AppConfig::from_json_str(&cfg.to_json_pretty().unwrap()).unwrap();
+    assert_eq!(reloaded.factor_targets.star_percent.green, [0, 37, 140]);
+    assert_eq!(reloaded.factor_targets.star_percent.white, [50, 80, 100]);
+    for invalid in [json!(null), json!([0, 2]), json!([0, -1, 1]), json!([1, 2.1, 3])] {
+        data["factor_targets"]["star_percent"]["green"] = invalid;
+        assert!(AppConfig::from_value(data.clone()).is_err());
+    }
+    for invalid in [json!([10, 9, 20]), json!([1, 2, 1001])] {
+        data["factor_targets"]["star_percent"]["green"] = invalid;
+        let error = AppConfig::from_value(data.clone()).unwrap().validate_values().unwrap_err();
+        assert!(error.contains("star_percent.green"));
     }
 }
 

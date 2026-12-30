@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "vite";
+import { APTITUDE_LABELS } from "../src/lib/labels.ts";
+import { blueScores, redScore, setRate } from "../src/lib/factorScore.ts";
+import { removeAnswers, setAnswer } from "../src/lib/eventAnswers.ts";
 import { createDefaultConfig, createEmptySnapshot } from "../src/lib/defaults.ts";
 
 // Load the real store with the same TS imports as the app. No socket, device,
@@ -35,7 +38,9 @@ async function settings(t, token) {
       writes.push(edit.ops.notifications);
       const status = await (replies.shift() ?? 200);
       if (status !== 200) return Response.json({ code: "storage_error", detail: "fixture" }, { status });
-      assert.equal(Number(searchParams.get("rev")), snapshot.config_rev);
+      if (Number(searchParams.get("rev")) !== snapshot.config_rev) {
+        return Response.json({ code: "config_outdated", detail: "fixture" }, { status: 409 });
+      }
       disk = edit;
       snapshot.config_rev++;
       return Response.json(snapshot);
@@ -50,7 +55,11 @@ async function settings(t, token) {
   const edit = (change) => store.getState().updateConfig((c) => ({
     ...c, ops: { ...c.ops, notifications: { ...c.ops.notifications, ...change } },
   }));
-  return { edit, effects, replies, writes, state: store.getState, saved: () => disk.ops.notifications };
+  const otherWindow = (overrides) => {
+    disk.events.overrides = overrides;
+    snapshot.config_rev++;
+  };
+  return { edit, effects, replies, writes, state: store.getState, saved: () => disk.ops.notifications, otherWindow, events: () => disk.events };
 }
 
 for (const action of ["sendTestNotification", "installUpdate"]) {
@@ -132,3 +141,58 @@ test("export cannot replace a save failure with a stale download", async (t) => 
   assert.equal(state().toast.detail, "HTTP 500 storage_error");
   assert.doesNotMatch(JSON.stringify(state().toast), /replacement|fixture/);
 });
+
+test("adding, editing and deleting answers replay only the targeted events after a 409", async (t) => {
+  const { state, otherWindow, replies, writes, events } = await settings(t, null);
+  const save = (change) => state().updateConfig((c) => ({ ...c, events: { ...c.events, ...change(c.events) } }));
+  const lamp = 809044007;
+  const busy = 809044001;
+  const outing = 809044004;
+  for (const [edit, expected] of [
+    [setAnswer(busy, 0), { [lamp]: 0, [outing]: 1, [busy]: 0 }],
+    [setAnswer(busy, 1), { [lamp]: 0, [outing]: 1, [busy]: 1 }],
+    [removeAnswers([busy, outing]), { [lamp]: 0 }],
+  ]) {
+    assert.ok(await save(setAnswer(lamp, 1)));
+    const sent = writes.length;
+    let release;
+    replies.push(new Promise((resolve) => { release = resolve; }));
+    const pending = save(edit);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(writes.length, sent + 1);
+    otherWindow({ ...events().overrides, [lamp]: 0, [outing]: 1 });
+    release(200);
+    assert.ok(await pending);
+    assert.equal(writes.length, sent + 2);
+    assert.deepEqual(events().overrides, expected);
+    assert.deepEqual(state().config.events.overrides, expected);
+  }
+});
+
+const blue = (i, score) => (t) => ({ blue_weights: blueScores(t).map((old, index) => index === i ? score : old) });
+const red = (tag, score) => (t) => ({
+  red_weights: Object.fromEntries(Object.keys(APTITUDE_LABELS).map((key) => [key, key === tag ? score : redScore(t, key)])),
+});
+const stars = (color, i, percent) => (t) => ({ star_percent: setRate(t, color, i, percent) });
+
+for (const [label, seed, first, next] of [
+  ["blue weights", null, blue(0, 60), blue(1, 70)],
+  ["red weights", null, red("long", 30), red("mile", 70)],
+  ["two rates of one colour", stars("blue", 1, 32), stars("blue", 0, 10), stars("blue", 2, 130)],
+  ["rates initially omitted", null, stars("green", 0, 20), stars("white", 2, 130)],
+  ["rates previously shared", stars("blue", 2, 120), stars("green", 0, 20), stars("white", 1, 83)],
+]) {
+  test("an unrelated factor edit cannot clear the previous failure: " + label, async (t) => {
+    const { state, replies, effects } = await settings(t, null);
+    const save = (edit) => state().updateConfig((c) => ({ ...c, factor_targets: { ...c.factor_targets, ...edit(c.factor_targets) } }));
+    if (seed) assert.ok(await save(seed));
+    replies.push(500);
+    assert.deepEqual(await Promise.all([save(first), save(next)]), [false, true]);
+    assert.equal(state().toast?.tone, "error");
+    await state().installUpdate();
+    assert.deepEqual(effects, []);
+    assert.ok(await save(first));
+    await state().installUpdate();
+    assert.deepEqual(effects, ["/api/update/install"]);
+  });
+}

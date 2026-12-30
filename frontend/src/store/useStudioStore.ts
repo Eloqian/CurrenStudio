@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { diffActivity, type ActivityEntry } from "../lib/activity";
 import type { DemoCatalog } from "../lib/demoData";
 import { createDefaultConfig, createEmptySnapshot } from "../lib/defaults";
+import { factorFields } from "../lib/factorScore";
 import { describeError, type UserError } from "../lib/messages";
 import { saveJsonFile } from "../lib/saveFile";
 import {
@@ -230,7 +231,9 @@ function editedFields(before: AppConfig, after: AppConfig): string[] {
       fields.push(JSON.stringify(path));
     }
   };
-  visit(before, after, [before.ops.active_profile]);
+  const comparable = (c: AppConfig) => before.factor_targets === after.factor_targets
+    ? c : { ...c, factor_targets: factorFields(c.factor_targets) };
+  visit(comparable(before), comparable(after), [before.ops.active_profile]);
   return fields;
 }
 

@@ -74,7 +74,7 @@ const factors = fields<Factors>({
   blue_weights: (v) => Array.isArray(v) && v.length === 5 && v.every(score),
   red_weights: dict(oneOf(...red), score), green_weight: score, white_weight: score,
   white_weights: dict(name, score), white_order: optional(distinct(name)),
-  star_percent: optional(fields<StarPercent>({ blue: percent, red: percent, white: percent })),
+  star_percent: optional(fields<StarPercent>({ blue: percent, red: percent, green: optional(percent), white: percent })),
   groups: list(group), order: optional((v) => Array.isArray(v) && v.length <= 3 && order(v)),
 });
 

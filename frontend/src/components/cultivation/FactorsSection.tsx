@@ -26,7 +26,7 @@ export function FactorsSection() {
       )}
 
       <Card className="p-5 flex flex-col gap-1">
-        <ShareSettings page="factors" icon={Star} tone="gold" title="选因子" subtitle="留总分最高的一组。拖动蓝、红因子可在同色里交换分数" />
+        <ShareSettings page="factors" icon={Star} tone="gold" title="选因子" subtitle="得分 = 基础分 × 星级比例。蓝、红因子可以拖动交换同色分数。" />
         <FactorScores targets={factors} onChange={setFactors} />
         <FactorTrial targets={factors} />
       </Card>

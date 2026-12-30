@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
+import { removeAnswers, setAnswer } from "../../lib/eventAnswers";
+import type { SetSection } from "../../lib/useSetting";
 import { answerEffect } from "../../lib/eventEffects";
 import { CATALOG_MISSING } from "../../lib/labels";
 import { useCatalogItems, useCatalogSearch } from "../../lib/useCatalog";
@@ -8,6 +10,7 @@ import type { AppConfig, CatalogEvent } from "../../types/studio";
 import { SearchField } from "../ui/Primitives";
 
 type Answers = AppConfig["events"]["overrides"];
+type Props = { answers: Answers; onChange: SetSection<"events"> };
 const SHOWN = 200;
 const muted = { color: "var(--cs-ink-muted)" };
 const ownerOf = (event: CatalogEvent) => (event.owner === "scenario" ? "剧本" : event.owner_name);
@@ -35,7 +38,7 @@ function Choices({ event, picked, onPick }: { event: CatalogEvent; picked?: numb
 }
 
 /** Events that always get the same answer: the list, and a search to add one. */
-export function EventAnswers({ answers, onChange }: { answers: Answers; onChange: (next: Answers) => void }) {
+export function EventAnswers({ answers, onChange }: Props) {
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const ready = useStudioStore((s) => s.snapshot.sidecars_ready.game_catalog || s.demoCatalog !== null);
@@ -43,7 +46,6 @@ export function EventAnswers({ answers, onChange }: { answers: Answers; onChange
   const eventOf = useCatalogItems("events", ids);
   const known = ids.map(eventOf).filter((event) => event !== undefined);
   const unknown = ids.filter((id) => !eventOf(id));
-  const without = (gone: readonly number[]) => Object.fromEntries(Object.entries(answers).filter(([id]) => !gone.includes(Number(id))));
 
   return (
     <div className="cs-row flex-col items-stretch gap-2.5">
@@ -82,11 +84,11 @@ export function EventAnswers({ answers, onChange }: { answers: Answers; onChange
                       </span>
                     </span>
                   </button>
-                  <button type="button" onClick={() => onChange(without([event.id]))} className="cs-btn cs-btn-ghost p-1" aria-label={`不再指定${event.name}`}>
+                  <button type="button" onClick={() => onChange(removeAnswers([event.id]))} className="cs-btn cs-btn-ghost p-1" aria-label={`不再指定${event.name}`}>
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                {open === event.id && <Choices event={event} picked={picked} onPick={(i) => onChange({ ...answers, [event.id]: i })} />}
+                {open === event.id && <Choices event={event} picked={picked} onPick={(i) => onChange(setAnswer(event.id, i))} />}
               </li>
             );
           })}
@@ -95,7 +97,7 @@ export function EventAnswers({ answers, onChange }: { answers: Answers; onChange
       {ready && unknown.length > 0 && (
         <p className="flex flex-wrap items-center gap-2 text-[12px]" style={muted}>
           还有 {unknown.length} 个以前存的事件在数据里找不到，不起作用
-          <button type="button" onClick={() => onChange(without(unknown))} className="cs-btn cs-btn-secondary py-1 px-2.5 text-[12px]">
+          <button type="button" onClick={() => onChange(removeAnswers(unknown))} className="cs-btn cs-btn-secondary py-1 px-2.5 text-[12px]">
             去掉
           </button>
         </p>
@@ -104,7 +106,7 @@ export function EventAnswers({ answers, onChange }: { answers: Answers; onChange
   );
 }
 
-function EventSearch({ answers, onChange }: { answers: Answers; onChange: (next: Answers) => void }) {
+function EventSearch({ answers, onChange }: Props) {
   const [query, setQuery] = useState("");
   const { items, state } = useCatalogSearch("events", query);
   return (
@@ -123,7 +125,7 @@ function EventSearch({ answers, onChange }: { answers: Answers; onChange: (next:
               <span className="text-[12.5px] font-bold">
                 {event.name} <span className="font-normal" style={muted}>{ownerOf(event)}</span>
               </span>
-              <Choices event={event} picked={answers[event.id]} onPick={(i) => onChange({ ...answers, [event.id]: i })} />
+              <Choices event={event} picked={answers[event.id]} onPick={(i) => onChange(setAnswer(event.id, i))} />
             </li>
           ))}
         </ul>

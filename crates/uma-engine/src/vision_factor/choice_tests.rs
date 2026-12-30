@@ -115,6 +115,31 @@ fn compared_rolls_are_published_once_with_the_points_of_every_factor() {
 }
 
 #[test]
+fn independent_green_stars_change_the_carousel_destination_and_follow_score() {
+    let first = ObservedFactorScreen {
+        green_stars: 3, ..mk_roll(0, 2, (0, 1), ("long", 1), &[("追击", 1)])
+    };
+    let second = ObservedFactorScreen {
+        green_stars: 1, ..mk_roll(1, 2, (0, 1), ("long", 1), &[("追击", 3)])
+    };
+    for (green, chosen, button, total) in [([0, 0, 100], 0, 60, 85.), ([100; 3], 1, 360, 100.)] {
+        let mut run = Replay::new();
+        let t = &mut run.cfg.factor_targets;
+        t.green_weight = 40;
+        t.star_percent.green = green;
+        t.white_weights.insert("追击".into(), 30);
+        taps(&run.result(&first), 660);
+        taps(&run.result(&second), button);
+        let choice = run.ctrl.take_choice().unwrap();
+        assert_eq!(choice.chosen, chosen);
+        assert_eq!(choice.rolls[chosen as usize].total, total);
+        let kept = if chosen == 0 { &first } else { &second };
+        let follow = VisionFactorCarouselController::follow_card(kept, kept, &run.cfg.factor_targets).unwrap();
+        assert_eq!(follow.rolls[0].total, total);
+    }
+}
+
+#[test]
 fn a_white_factor_group_ends_the_paid_rerolls_only() {
     for (free, stars, expected) in [(true, 1, 210), (true, 2, 210), (false, 1, 210), (false, 2, 360)] {
         let mut run = Replay::for_tp(30);

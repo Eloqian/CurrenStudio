@@ -387,7 +387,10 @@ impl RuntimeFrameBridge {
                     let dec = rt.router.propose(&ctx);
                     let intent = dec.intent.clone();
                     let stall = dec.stall.clone();
-                    FrameOutcome::simple(Some(dec), intent, Some(stall))
+                    FrameOutcome {
+                        event_decision: observed_event_decision,
+                        ..FrameOutcome::simple(Some(dec), intent, Some(stall))
+                    }
                 }
                 }
             } else {

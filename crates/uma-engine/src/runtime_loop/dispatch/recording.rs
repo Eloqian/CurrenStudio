@@ -1,7 +1,23 @@
 //! Record what the engine knew when choosing the action separately from
 //! what the device accepted and from any receipt on a subsequent frame.
 use super::{DispatchFrame, RuntimeFrameBridge};
-use serde_json::json;
+use serde_json::{Value, json};
+
+impl DispatchFrame<'_> {
+    /// Describe the physical row that was sent. Never export the OCR or the advisor's free text.
+    pub(super) fn record_event_choice(
+        &self, row: &mut Value, event: &uma_brain::EventDecision, intent: &uma_core::ActionIntent,
+    ) {
+        let uma_core::ActionIntent::Tap { x, y, .. } = intent else { return };
+        let Some((index, _)) = self.flow_input.choice_buttons.iter().find(|(_, p)| *p == (*x, *y)) else { return };
+        let configured = event.matched_event_id.and_then(|id| self.cfg.events.overrides.get(&id));
+        row["event_choice"] = json!({
+            "event_id": event.matched_event_id, "configured_index": configured,
+            "source": if event.known { event.source } else { "fallback_first" },
+            "selected_index": index, "title_read": self.controls.event_title_ocr.is_some(),
+        });
+    }
+}
 
 impl RuntimeFrameBridge {
     pub(super) fn record_uaf_frame(

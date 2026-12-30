@@ -4,7 +4,7 @@ import { NumberField } from "../ui/Primitives";
 
 export const MAX_SCORE = 1000;
 
-/** One factor and what it is worth with three stars. A higher score has a stronger tint. */
+/** A factor and its base score. A higher score has a stronger tint. */
 export function ScoreTile({ name, value, top, onCommit, move, held, over }: {
   name: string;
   value: number;

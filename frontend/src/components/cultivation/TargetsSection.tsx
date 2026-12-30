@@ -106,7 +106,7 @@ export function TargetsSection() {
           checked={events.pause_on_unknown}
           onChange={(pause_on_unknown) => setEvents({ pause_on_unknown })}
         />
-        <EventAnswers answers={events.overrides} onChange={(overrides) => setEvents({ overrides })} />
+        <EventAnswers answers={events.overrides} onChange={setEvents} />
       </Card>
 
       <CollapsibleSection icon={Dices} title="更多设置" subtitle="超过目标以后和技能点">

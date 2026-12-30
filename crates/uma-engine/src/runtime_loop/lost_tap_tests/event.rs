@@ -28,6 +28,51 @@ fn game_with(mode: uma_core::EventRewardMode) -> Game {
     game
 }
 
+#[test]
+fn ryoka_choice_trace_uses_the_actual_row_and_does_not_copy_ocr() {
+    let title = "也在你的心中点亮明灯";
+    for (index, point) in [(0, FIRST), (1, SECOND)] {
+        let mut game = game_with(uma_core::EventRewardMode::AlwaysSecond);
+        let mut cfg = game.svc.config_snapshot();
+        cfg.events.overrides.insert(809044007, index);
+        game.svc.update_config(cfg).unwrap();
+        assert!(game.see(1_000, SceneId::EventChoice, &event(None, 2)).is_empty());
+        let mut page = event(Some(title), 2);
+        page.choice_labels.push((0, "private OCR".into()));
+        assert_eq!(game.see(1_200, SceneId::EventChoice, &page), [point]);
+        let bundle = game.svc.export_diagnostics();
+        let inputs = bundle["career"]["recent_inputs"].as_array().unwrap();
+        let choices: Vec<_> = inputs.iter().filter(|v| v["event_choice"].is_object()).collect();
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0]["event_choice"], serde_json::json!({
+            "event_id": 809044007, "configured_index": index, "selected_index": index,
+            "source": "override", "title_read": true
+        }));
+        assert_eq!(choices[0]["y"], point.1);
+        assert_eq!(choices[0]["result"], "sent");
+        assert!(!bundle.to_string().contains(title) && !bundle.to_string().contains("private OCR"));
+        assert!(game.receipts().is_empty());
+    }
+}
+
+#[test]
+fn unknown_and_fixed_answers_disclose_the_rule_without_guessing_an_id() {
+    use uma_core::EventRewardMode::*;
+    for (mode, expected, index, source) in [(Smart, FIRST, 0, "fallback_first"), (AlwaysSecond, SECOND, 1, "fixed_second")] {
+        let mut game = game_with(mode);
+        for i in 0..4 {
+            assert!(game.see(1_000 + i * 200, SceneId::EventChoice, &event(None, 2)).is_empty());
+        }
+        assert_eq!(game.see(1_800, SceneId::EventChoice, &event(None, 2)), [expected]);
+        let bundle = game.svc.export_diagnostics();
+        let last = bundle["career"]["recent_inputs"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["event_choice"], serde_json::json!({
+            "event_id": null, "configured_index": null, "selected_index": index,
+            "source": source, "title_read": false
+        }));
+    }
+}
+
 /// 24 December, 14:55:54: two pictures showed both answers without the title, and the
 /// first answer was taken at once.
 #[test]
