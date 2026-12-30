@@ -43,7 +43,7 @@ pub(crate) async fn get_config_handler(
 #[serde(deny_unknown_fields)]
 pub(crate) struct SettingsBase {
     /// `config_rev` of the settings that were edited.
-    rev: Option<u64>,
+    pub(crate) rev: Option<u64>,
 }
 
 pub(crate) async fn update_config_handler(
@@ -171,5 +171,33 @@ mod tests {
         assert_eq!(save(&browser, rev + 1).await.0, StatusCode::OK);
         let saved = service.config_snapshot();
         assert_eq!((saved.policy.max_runs, saved.skill_prefs.min_pt_to_buy), (7, 400));
+    }
+
+    #[tokio::test]
+    async fn a_stale_profile_save_cannot_revert_a_notification_edit() {
+        let dir = std::env::temp_dir().join(format!("curren-profile-rev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let service = Arc::new(EngineService::new(AppConfig::default()));
+        service.set_config_path(dir.join("settings.json"));
+        let app = crate::build_router_with_security(service.clone(), Arc::new(crate::ServerSecurityConfig::with_token("ctrl-123")));
+        let stale = service.config_snapshot();
+        let rev = service.snapshot().config_rev;
+        let mut next = stale.clone();
+        next.ops.notifications.pushplus_token = Some("test-only".into());
+        service.update_config_since(next.clone(), rev).unwrap();
+        let request = |base, config: &AppConfig| Request::post(format!("/api/profiles/default?rev={base}"))
+            .header("authorization", "Bearer ctrl-123").header("content-type", "application/json")
+            .body(Body::from(serde_json::to_vec(config).unwrap())).unwrap();
+        assert_eq!(app.clone().oneshot(request(rev, &stale)).await.unwrap().status(), StatusCode::CONFLICT);
+        assert_eq!(service.config_snapshot().ops.notifications, next.ops.notifications);
+        assert!(service.list_profiles().unwrap().is_empty());
+        assert_eq!(app.clone().oneshot(request(rev + 1, &next)).await.unwrap().status(), StatusCode::OK);
+        assert_eq!(service.load_profile("default").unwrap().ops.notifications, next.ops.notifications);
+        // No channel remains even if a regression lets the stale test through.
+        service.update_config(stale).unwrap();
+        let probe = Request::post(format!("/api/control/notify/test?rev={rev}"))
+            .header("authorization", "Bearer ctrl-123").body(Body::empty()).unwrap();
+        assert_eq!(app.oneshot(probe).await.unwrap().status(), StatusCode::CONFLICT);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

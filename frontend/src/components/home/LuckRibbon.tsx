@@ -67,7 +67,7 @@ export function LuckRibbon({ points, final, compact, turn }: RibbonProps) {
   const helpText = help && (
     <p className="cs-luck-note">
       胡度估算每次选择后，局面比预期好或差了多少分。零线上方偏顺，下方偏背。近 5 次是最近五次连续变化。
-      中途接手从首次推演算起，没看清实际选择的部分断开。分数只供参考，不改变训练选择。
+      中途接手从首次推演算起。灰色虚线表示这段没有计入胡度。分数只供参考，不改变训练选择。
     </p>
   );
   function preview() { zoom(false); locate(undefined); show(true); }
@@ -114,7 +114,7 @@ export function LuckRibbon({ points, final, compact, turn }: RibbonProps) {
               {today ? <>最高 <SignedScore value={today[1]}/> 最低 <SignedScore value={today[0]}/></> : <span>暂无从开局记录的成绩</span>}
             </div>
             <p className="cs-luck-note">
-              {broken && "曲线断开处没有足够的依据，只累计能比较的部分。"}
+              {broken && "灰色虚线表示这段没有计入胡度，累计值沿用上一次记录。"}
               {start && start > 1 && "接手前的回合留空，本局不计入今日最高和最低。"}
               胡度只供参考，不能直接换算成最终评价。
             </p>

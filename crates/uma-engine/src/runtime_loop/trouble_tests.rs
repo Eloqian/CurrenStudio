@@ -395,6 +395,27 @@ fn what_only_the_player_can_settle_is_named_and_left_alone() {
 }
 
 #[test]
+fn consecutive_renewal_offers_only_take_the_left_exit() {
+    let mut game = Session::new(true);
+    game.see(0, &home());
+    for (title, button) in [("优俊月享", "购买"), ("每日能量礼包", "购买礼包")] {
+        let mut page = dialog(title, "现可购入").button(LEFT, WHITE, "取消").button(RIGHT, GREEN, button);
+        page.paints.push(([0.012, 0.297, 0.988, 0.345], GREEN));
+        page.text.extend(home().text);
+        let tap = game.see(2_000, &page);
+        assert!(tap.is_some_and(|(x, y)| x.abs_diff(50) <= 2 && y.abs_diff(209) <= 3), "{title}: {tap:?}");
+        assert!(game.svc.snapshot().active_consumable.is_none());
+    }
+    // A clear home page with a visible, enabled career entry.
+    let mut ready = home();
+    ready.paints.push(([0.43, 0.82, 0.89, 0.89], GREEN));
+    ready.paints.push(([0.65, 0.83, 0.73, 0.88], WHITE));
+    let tap = game.see_as(2_000, &ready, Some(SceneId::Home));
+    assert!(tap.is_some_and(|(x, y)| x > 75 && y > 260), "{tap:?} {:?}", game.svc.snapshot().latest_flow_intent);
+    assert_eq!((game.status(), game.launches()), (Running, 0));
+}
+
+#[test]
 fn the_training_pass_notice_on_the_main_page_is_closed() {
     let mut game = Session::new(true);
     game.see(0, &home());

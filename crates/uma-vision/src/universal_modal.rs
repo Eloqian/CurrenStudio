@@ -244,6 +244,9 @@ pub(crate) fn classify_modal_frame(
     if text.manual_lines != 0 {
         return None;
     }
+    if !text.question && let Some(tap) = notice::renewal_notice(frame, mapper, boxes) {
+        return Some(UniversalScreenHit::SafeDismiss { tap, tag: PASS_NOTICE_TAG });
+    }
     if let Some(receipt) = helpers::login_receipt(frame, mapper, boxes) {
         return Some(receipt);
     }

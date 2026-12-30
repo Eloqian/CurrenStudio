@@ -584,6 +584,7 @@ export interface EnginePublicSnapshot {
   latest_factor_choice: FactorChoice | null;
   career: CareerView;
   ops_decision: string | null;
+  daily_active: boolean;
   daily_progress: DailyTaskProgress[];
   sidecars_ready: {
     ocr_engine: boolean;

@@ -235,15 +235,18 @@ function notificationSubtitle(pushplus: boolean, webhook: boolean): string {
 }
 
 export function NotificationsCard() {
-  const [ops, setOps] = useSetting("ops");
+  const notifications = useStudioStore((s) => s.config.ops.notifications);
+  const updateConfig = useStudioStore((s) => s.updateConfig);
   const testNotification = useStudioStore((s) => s.sendTestNotification);
   const [guideOpen, setGuideOpen] = useState(false);
   const [sending, setSending] = useState(false);
-  const { notifications } = ops;
   const hasPushPlus = Boolean(notifications.pushplus_token?.trim());
   const hasWebhook = Boolean(notifications.webhook_url?.trim());
   const hasChannel = hasPushPlus || hasWebhook;
-  const set = (change: Partial<Notifications>) => setOps({ notifications: { ...notifications, ...change } });
+  // A second window can change the token while this one edits a reminder.
+  const set = (change: Partial<Notifications>) => void updateConfig((config) => ({
+    ...config, ops: { ...config.ops, notifications: { ...config.ops.notifications, ...change } },
+  }));
 
   const handleTest = async () => {
     setSending(true);

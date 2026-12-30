@@ -175,22 +175,28 @@ impl VisionSkillShopController {
             progress = true;
         }
 
+        let mut retry = None;
         if let ShopPhase::AwaitingStage(step) = &self.phase {
             if self.stage_observed(step, shop, catalog, frame.height) {
                 self.staged.insert(step.skill_id, step.cost);
-            } else if !self.unanswered() {
+                self.phase = ShopPhase::Staging;
+                progress = true;
+            } else if !self.unanswered() || shop.skill_pt.is_none() {
                 return (wait_act("await skill stage confirmation"), false);
             } else if self.unspent_sp() != shop.skill_pt {
                 if self.start_overs > 0 {
                     self.unprovable.insert(step.skill_id);
                 }
                 return self.exit_shop(ShopExitOutcome::InsufficientEvidence, shop);
+            } else if self.stage_repeated || self.staged.is_empty() != shop.confirm_tap.is_none() {
+                return (wait_act("await skill stage confirmation"), false);
+            } else {
+                // An unchanged cart permits one more try at the same quote. Only a
+                // confirmed selection counts as progress, even if the button moved.
+                retry = Some(step.clone());
             }
-            // Unchanged points prove a lost touch, so the same row is still due.
-            self.phase = ShopPhase::Staging;
-            progress = true;
         }
-        if matches!(self.phase, ShopPhase::Staging | ShopPhase::Locating(_)) {
+        if retry.is_some() || matches!(self.phase, ShopPhase::Staging | ShopPhase::Locating(_)) {
             if self.staged.len() == self.target_quotes.len() {
                 let intent = shop.confirm_tap.map_or_else(
                     || wait_act("await confirm button activation"),
@@ -201,6 +207,9 @@ impl VisionSkillShopController {
             self.place_page(shop, frame.height);
             if let Some((id, cost, label, pt)) = shop.cards.iter().find_map(|c| {
                 let id = self.target_id_for_card(c, catalog)?;
+                if retry.as_ref().is_some_and(|step| step.skill_id != id || c.cost != Some(step.cost)) {
+                    return None;
+                }
                 (c.state == SkillPlusState::Available).then_some((id, c.cost?, &c.name_ocr, c.plus_tap?))
             }) {
                 if self.target_quotes[&id] != cost {
@@ -219,9 +228,11 @@ impl VisionSkillShopController {
                         return (wait_act("await fresh skill button observation"), progress);
                     }
                 }
-                self.stage_y = pt.1;
                 self.pending_tap = Some(PurchaseStep { skill_id: id, cost });
                 return (tap_act(pt, format!("stage skill: {label}")), progress);
+            }
+            if retry.is_some() {
+                return (wait_act("await skill stage confirmation"), false);
             }
             if scrollbar == ScrollbarState::Unknown {
                 return (wait_act("await skill list scrollbar"), progress);

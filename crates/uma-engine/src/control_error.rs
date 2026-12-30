@@ -8,6 +8,8 @@ pub enum ControlError {
     #[error("The settings have changed since they were read")]
     ConfigOutdated,
     #[error("{0}")]
+    Notification(String),
+    #[error("{0}")]
     InvalidProfile(String),
     #[error("Profile does not exist")]
     ProfileNotFound,

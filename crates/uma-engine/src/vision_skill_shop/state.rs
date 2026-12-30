@@ -123,6 +123,7 @@ pub(crate) struct VisionSkillShopController {
     pub(super) target_quotes: BTreeMap<u32, u32>,
     pub(super) pending_tap: Option<PurchaseStep>,
     pub(super) stage_y: i32,
+    pub(super) stage_repeated: bool,
     pub(super) staged: BTreeMap<u32, u32>,
     pub(super) reviewed_ids: Vec<u32>,
     pub(super) review_thumb: Option<f32>,
@@ -326,8 +327,10 @@ impl VisionSkillShopController {
                     || reason == REREAD
                     || reason == "scroll skill shop to top"
             }
-            ActionIntent::Tap { reason, .. } if reason.starts_with("stage skill:") => {
+            ActionIntent::Tap { y, reason, .. } if reason.starts_with("stage skill:") => {
                 if let Some(step) = self.pending_tap.take() {
+                    self.stage_y = *y;
+                    self.stage_repeated = matches!(self.phase, ShopPhase::AwaitingStage(_));
                     self.phase = ShopPhase::AwaitingStage(step);
                 }
                 true

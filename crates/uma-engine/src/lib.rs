@@ -150,6 +150,9 @@ pub struct EnginePublicSnapshot {
     pub active_tool: Option<String>,
     #[serde(default)]
     pub ops_decision: Option<String>,
+    /// The runner owns this session, including a resumable pause. Progress outlives it.
+    #[serde(default)]
+    pub daily_active: bool,
     pub daily_progress: Vec<DailyTaskProgress>,
     pub watchdog_stall: Option<StallReport>,
     pub sidecars_ready: RuntimeReadiness,
@@ -299,11 +302,11 @@ impl EngineService {
             .latest()
             .filter(|game| game.identity.instance_id == committer.instance_id())
             .cloned();
-        let (uaf, latest_ai_advice, career) = {
+        let (uaf, latest_ai_advice, career, daily_active) = {
             let rt = self.runtime.lock().expect("runtime mutex poisoned");
             let tracker = &rt.vision_tracker;
             (tracker.bundle.as_ref().and_then(|b| b.uaf_state.clone()), tracker.uaf.reading.advice(),
-                rt.career_view(committer.instance_id(), capture.last_scene))
+                rt.career_view(committer.instance_id(), capture.last_scene), rt.daily.is_some())
         };
         let run_status = self.run_status.read().expect("run_status poisoned").clone();
 
@@ -328,6 +331,7 @@ impl EngineService {
             waiting: views.waiting.map(Into::into),
             active_tool: views.active_tool,
             ops_decision: views.ops_decision,
+            daily_active,
             daily_progress: views.daily_progress,
             watchdog_stall: views.watchdog_stall,
             sidecars_ready: views.sidecars_ready,

@@ -14,7 +14,6 @@ pub use standalone::{
     ClubAuditReport, StandaloneObservation,
 };
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -264,16 +263,23 @@ impl EngineService {
     fn load_profile_locked(&self, name: &str) -> Result<AppConfig, ControlError> {
         let mut cfg = self.profile_store()?.load(name)?;
         cfg.ops.active_profile = name.into();
-        cfg.fill_shared_profile(&self.config.read().expect("config rwlock poisoned"));
         self.keep_program_settings(&mut cfg);
         Ok(cfg)
     }
 
-    pub fn save_profile(&self, name: &str, mut config: AppConfig) -> Result<(), ControlError> {
+    pub fn save_profile(&self, name: &str, config: AppConfig) -> Result<(), ControlError> {
+        self.save_profile_since(name, config, None)
+    }
+
+    /// Archiving the active profile also writes the live settings. Guard both files with the same revision.
+    pub fn save_profile_since(&self, name: &str, mut config: AppConfig, rev: Option<u64>) -> Result<(), ControlError> {
         let _guard = self
             .config_write_lock
             .lock()
             .expect("config write lock poisoned");
+        if let Some(rev) = rev {
+            self.check_config_revision(rev)?;
+        }
         let store = self.profile_store()?;
         let activate =
             config.ops.active_profile == name || self.config_snapshot().ops.active_profile == name;
@@ -315,29 +321,6 @@ impl EngineService {
         self.profile_store()?.export_bundle()
     }
 
-    pub fn import_profiles(&self, bundle: &str) -> Result<Vec<String>, ControlError> {
-        let _guard = self
-            .config_write_lock
-            .lock()
-            .expect("config write lock poisoned");
-        let store = self.profile_store()?;
-        let raw: BTreeMap<String, serde_json::Value> = serde_json::from_str(bundle).map_err(|e| ControlError::InvalidProfile(e.to_string()))?;
-        let mut configs = BTreeMap::new();
-        for (name, value) in raw {
-            let mut cfg = crate::runtime_observer::parse_config(&value.to_string())
-                .map_err(|e| ControlError::InvalidConfig(format!("{name}.{e}")))?;
-            cfg.ops.active_profile = name.clone();
-            self.keep_program_settings(&mut cfg);
-            configs.insert(name, cfg);
-        }
-        store.write_profiles(&configs)?;
-        let active = self.config_snapshot().ops.active_profile;
-        if configs.contains_key(&active) {
-            self.apply_config_locked(self.load_profile_locked(&active)?)?;
-        }
-        store.list()
-    }
-
     pub fn reset_daily_suite(&self) -> Result<(), String> {
         let _step = self.frame_step.lock().expect("frame step poisoned");
         self.check_pending_spend()?;
@@ -367,7 +350,18 @@ impl EngineService {
     }
 
     pub async fn test_webhook_async(&self) -> Result<bool, String> {
-        let mut config = self.config_snapshot().ops.notifications;
+        self.test_webhook_since(None).await.map_err(|e| e.to_string())
+    }
+
+    /// Use exactly the channels on the page where the test was requested.
+    pub async fn test_webhook_since(&self, rev: Option<u64>) -> Result<bool, ControlError> {
+        let mut config = {
+            let cfg = self.config.read().expect("config rwlock poisoned");
+            if let Some(rev) = rev {
+                self.check_config_revision(rev)?;
+            }
+            cfg.ops.notifications.clone()
+        };
         // An explicit delivery test exercises the endpoint independently of event subscriptions.
         config.notify_3star_factor = true;
         WebhookNotifier::new(&config)
@@ -378,6 +372,7 @@ impl EngineService {
                 timestamp_ms: unix_now_ms(),
             })
             .await
+            .map_err(ControlError::Notification)
     }
 
     pub fn send_test_webhook(&self) -> Result<bool, String> {

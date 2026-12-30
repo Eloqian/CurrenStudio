@@ -109,10 +109,15 @@ impl EngineService {
     /// Refuses settings that were read before the last change. Two pages can be open at a time.
     pub fn update_config_since(&self, next: AppConfig, rev: u64) -> Result<AppConfig, crate::ControlError> {
         let _save_guard = self.config_write_lock.lock().expect("config write lock poisoned");
+        self.check_config_revision(rev)?;
+        self.apply_config_locked(next)
+    }
+
+    pub(super) fn check_config_revision(&self, rev: u64) -> Result<(), crate::ControlError> {
         if self.config_rev.load(std::sync::atomic::Ordering::Acquire) != rev {
             return Err(crate::ControlError::ConfigOutdated);
         }
-        self.apply_config_locked(next)
+        Ok(())
     }
 
     pub(crate) fn apply_config_locked(&self, mut next: AppConfig) -> Result<AppConfig, crate::ControlError> {

@@ -79,7 +79,7 @@ export function ProfilesCard() {
         icon={Bookmark}
         tone="gold"
         title="方案"
-        subtitle="每套方案各记各的设置，改动会自动存进正在使用的那套；导出的分享文件会自动去掉推送密钥和本机路径，用别人分享的方案时，模拟器和通知沿用你现在的"
+        subtitle="改动会自动保存。分享时会去掉推送密钥和本机路径。导入会保留本机同名方案的通知设置，新方案沿用当前的通知设置。"
         action={
           <>
             <input

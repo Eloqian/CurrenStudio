@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useRef, useState } from "react";
-import { curve, segments, signed } from "../../lib/careerReport";
+import { curve, luckAt, segments, signed } from "../../lib/careerReport";
 import { CAREER_TURNS, turnLabel } from "../../lib/turnCalendar";
 import type { LuckPoint } from "../../types/studio";
 
@@ -14,7 +14,7 @@ type Props = {
   focusTurn?: number;
 };
 
-/** Draw only measured spans. The remaining years keep their place on the axis. */
+/** Only measured spans receive a coloured stroke and fill. */
 function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
   const id = useId().replaceAll(":", "");
   const ref = useRef<HTMLDivElement>(null);
@@ -32,8 +32,11 @@ function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
   const end = points.at(-1)!.turn;
   const left = recent ? Math.max(1, end - 11) : 1;
   const right = recent ? Math.max(2, end) : CAREER_TURNS;
-  const shown = points.filter((p) => p.turn >= left);
+  const start = points.findIndex((p) => p.turn >= left);
+  const shown = points.slice(start);
   const first = shown[0].turn;
+  // A gap can straddle the left edge of the 12-turn view.
+  const clipped = first > left && !shown[0].joined ? points[start - 1] : undefined;
   const tall = mini ? 38 : big ? 222 : 139;
   const y0 = mini ? 5 : 13;
   const floor = tall - (mini ? 5 : 23);
@@ -53,11 +56,13 @@ function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
   const active = at < 0 ? undefined : shown[at];
   const current = active ?? shown.at(-1)!;
   const prev = points[points.indexOf(current) - 1];
+  const gap = prev && !current.joined;
+  const gapNote = "该段未计入胡度";
   const last = shown.at(-1)!;
   const nearest = (clientX: number) => {
     const px = clientX - ref.current!.getBoundingClientRect().left;
-    if (px < x(first) - 5 || px > x(end) + 5) return select(undefined);
-    select(shown.reduce((a, b) => Math.abs(x(a.turn) - px) <= Math.abs(x(b.turn) - px) ? a : b).turn);
+    if (px < (clipped ? x0 : x(first)) - 5 || px > x(end) + 5) return select(undefined);
+    select(luckAt(shown, left + (px - x0) * (right - left) / (x1 - x0))?.turn);
   };
   const side = x(current.turn) > width / 2;
   const tooltipX = Math.max(0, Math.min(width - 194, x(current.turn) + (width < 430 ? -97 : side ? -207 : 13)));
@@ -67,7 +72,7 @@ function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
     <div className={`cs-luck-plot ${mini ? "mini" : ""}`} ref={ref} style={{ height: tall }}
       aria-hidden={mini || undefined} role={mini ? undefined : "slider"} tabIndex={mini ? undefined : 0}
       aria-label="胡度走势，用左右方向键查看记录" aria-valuemin={first} aria-valuemax={end}
-      aria-valuenow={current.turn} aria-valuetext={`第 ${current.turn} 回合，累计 ${signed(current.total)}`}
+      aria-valuenow={current.turn} aria-valuetext={`第 ${current.turn} 回合，累计 ${signed(current.total)}${gap ? "，" + gapNote : ""}`}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); nearest(e.clientX); }}
       onPointerMove={(e) => { if (e.pointerType === "mouse" || e.currentTarget.hasPointerCapture(e.pointerId)) nearest(e.clientX); }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse") select(undefined); }}
@@ -116,10 +121,16 @@ function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
           </>}
         </>}
         <path d={`M${x0} ${zero}H${x1}`} stroke="currentColor" opacity=".65" strokeDasharray={mini?"2 2":"4 4"}/>
-        {segments(shown).map((group)=>{
+        {segments(shown).map((group, i, groups)=>{
+          const from = i ? groups[i-1].at(-1) : clipped;
+          const to = group[0];
+          const gapX = from ? x(Math.max(left, from.turn)) : x0;
           const d = curve(group.map(p=>[x(p.turn),y(p.total)]));
           const fill = `${d}L${x(group.at(-1)!.turn)} ${zero}H${x(group[0].turn)}Z`;
           return <g key={group[0].turn}>
+            {from && <line className="cs-luck-gap"
+              x1={gapX} y1={y(from.total)} x2={x(to.turn)} y2={y(to.total)}
+              strokeWidth={mini ? 1.4 : 2} strokeDasharray={x(to.turn) - gapX < 10 ? "1.5 1.5" : "4 3"}/>}
             {[pos,neg].map((color,k)=><g key={color} clipPath={`url(#${id}-clip${k})`}>
               <path d={fill} fill={`url(#${id}-fill${k})`}/>
               <path d={d} fill="none" stroke={color} strokeWidth={mini?1.65:big?2.6:2.25} strokeLinejoin="round" strokeLinecap="round"/>
@@ -139,8 +150,8 @@ function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
         </g>}
       </svg>}
       {active && !mini && <div className="cs-luck-tip" style={{left:tooltipX,top:tooltipY}}>
-        <b>第 {active.turn} 回合 · {turnLabel(active.turn)}</b>
-        <div>累计 <b>{signed(active.total)}</b><span>{!active.joined || !prev ? "开始记录" : `较上次 ${signed(active.total - prev.total)}`}</span></div>
+          <b>{gap ? `第 ${prev.turn} 至 ${active.turn} 回合` : `第 ${active.turn} 回合 · ${turnLabel(active.turn)}`}</b>
+          <div>累计 <b>{signed(active.total)}</b><span>{gap ? gapNote : !prev ? "开始记录" : `较上次 ${signed(active.total - prev.total)}`}</span></div>
       </div>}
     </div>
   );

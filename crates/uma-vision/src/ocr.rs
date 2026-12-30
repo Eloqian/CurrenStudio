@@ -6,6 +6,8 @@ use uma_core::{Frame, StageRect};
 
 use crate::{dbnet::text_regions, region::Crop};
 
+mod stock;
+
 #[derive(Debug, thiserror::Error)]
 pub enum OcrError {
     #[error("{0}")]
@@ -25,6 +27,13 @@ pub struct OcrTextBox {
 }
 
 impl OcrTextBox {
+    /// On the label's line, past its right edge.
+    pub fn right_of(&self, label: StageRect) -> bool {
+        let r = self.rect_px;
+        r.x >= label.x + label.width
+            && (r.y + r.height / 2).abs_diff(label.y + label.height / 2) <= label.height / 2
+    }
+
     pub fn centered_in(&self, r: StageRect) -> bool {
         let t = self.rect_px;
         t.width > 0
@@ -367,6 +376,7 @@ impl OcrEngine {
         };
         let mut result = self.read_lines(frame, &boxes, previous.as_ref())?;
         rejoin_words(&mut result.boxes);
+        stock::separate_arrow(frame, &mut result.boxes, |r| self.recognize_roi(frame, r).ok().flatten());
         self.last_full = CachedRead::complete(frame, &result);
         Ok(result)
     }

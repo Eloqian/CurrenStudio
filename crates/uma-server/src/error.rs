@@ -32,6 +32,7 @@ impl From<uma_engine::ControlError> for ApiError {
         match error {
             InvalidConfig(detail) => Self::bad("invalid_config", detail),
             ConfigOutdated => Self::new(StatusCode::CONFLICT, "config_outdated", error.to_string()),
+            Notification(detail) => Self::new(StatusCode::BAD_GATEWAY, "notification_failed", detail),
             InvalidProfile(detail) => Self::bad("invalid_profile", detail),
             ProfileNotFound => Self::new(StatusCode::NOT_FOUND, "not_found", error.to_string()),
             Storage(_) => Self::new(StatusCode::INTERNAL_SERVER_ERROR, "storage_error", "Could not access local storage"),

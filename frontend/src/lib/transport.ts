@@ -172,8 +172,8 @@ const profilePath = (name: string) => `/api/profiles/${encodeURIComponent(name)}
 export const fetchProfile = (boot: BootstrapInfo, name: string) =>
   get<AppConfig>(boot, profilePath(name));
 
-export const saveProfile = (boot: BootstrapInfo, name: string, config: AppConfig) =>
-  request<{ saved: string; profiles: string[] }>(boot, "POST", profilePath(name), config);
+export const saveProfile = (boot: BootstrapInfo, name: string, config: AppConfig, rev: number) =>
+  request<{ saved: string; profiles: string[] }>(boot, "POST", `${profilePath(name)}?rev=${rev}`, config);
 
 export const deleteProfile = (boot: BootstrapInfo, name: string) =>
   request<{ deleted: string; profiles: string[] }>(boot, "DELETE", profilePath(name));
@@ -251,8 +251,8 @@ export const postDeviceAction = (
 export const postResolveTransaction = (boot: BootstrapInfo, review: PendingTxReviewRequest) =>
   post(boot, "/api/control/transactions/resolve", review);
 
-export const postTestWebhook = (boot: BootstrapInfo) =>
-  request<{ delivered: boolean }>(boot, "POST", "/api/control/notify/test", null);
+export const postTestWebhook = (boot: BootstrapInfo, rev: number) =>
+  request<{ delivered: boolean }>(boot, "POST", `/api/control/notify/test?rev=${rev}`, null);
 
 /** A picture of the game from the player's own folder, or null when it is not there. */
 export async function fetchPicture(boot: BootstrapInfo, path: string): Promise<string | null> {

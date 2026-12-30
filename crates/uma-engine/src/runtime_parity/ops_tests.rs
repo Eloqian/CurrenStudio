@@ -78,6 +78,7 @@ fn one_mode() {
     );
     assert!(svc.control_tool("club_audit").is_err());
     svc.stop_daily_suite();
+    assert!(!svc.snapshot().daily_active);
     assert!(!svc.snapshot().daily_progress.is_empty());
     svc.control_tool("club_audit").unwrap();
     assert!(svc.start_daily_suite(None).is_err());
@@ -105,14 +106,18 @@ fn terminal_detach() {
         },
     ] {
         let svc = suite();
+        assert!(svc.snapshot().daily_active);
         svc.try_set_run_status(status.clone()).unwrap();
+        assert_eq!(svc.snapshot().daily_active, matches!(status, Paused { .. }));
         svc.runtime.lock().unwrap().detach_terminal_daily(&status);
         svc.try_set_run_status(Running).unwrap();
         assert_eq!(
             svc.runtime.lock().unwrap().daily.is_some(),
             matches!(status, Paused { .. })
         );
-        assert!(!svc.snapshot().daily_progress.is_empty());
+        let snapshot = svc.snapshot();
+        assert_eq!(snapshot.daily_active, matches!(status, Paused { .. }));
+        assert!(!snapshot.daily_progress.is_empty());
     }
 }
 

@@ -285,7 +285,7 @@ impl RuntimeFrameBridge {
 
                 // Only a new journal dispatch proves possible contact after a device error.
                 let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
-                rt.vision_tracker.trace_input(now_ms, game, exec_screen.scene, &dec.intent, contact);
+                rt.vision_tracker.trace_input(now_ms, game, exec_screen.scene, raw_frame, &dec.intent, contact);
                 if let Some(tx) = &sent {
                     rt.router.note_spend_dispatched(tx.kind, &tx.action_key);
                     if tx.kind == uma_core::ConsumableKind::UseAlarmClock {

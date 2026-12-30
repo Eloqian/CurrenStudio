@@ -36,6 +36,41 @@ impl EngineService {
         Ok(cfg)
     }
 
+    pub fn import_profiles(&self, bundle: &str) -> Result<Vec<String>, ControlError> {
+        let _guard = self
+            .config_write_lock
+            .lock()
+            .expect("config write lock poisoned");
+        let store = self.profile_store()?;
+        let raw: BTreeMap<String, serde_json::Value> = serde_json::from_str(bundle).map_err(|e| ControlError::InvalidProfile(e.to_string()))?;
+        // A bundle cannot choose where this computer sends notifications.
+        // The active file may be newer than its named copy.
+        let current = self.config_snapshot();
+        let mut configs = BTreeMap::new();
+        for (name, value) in raw {
+            let mut cfg = crate::runtime_observer::parse_config(&value.to_string())
+                .map_err(|e| ControlError::InvalidConfig(format!("{name}.{e}")))?;
+            let saved = if name.eq_ignore_ascii_case(&current.ops.active_profile) {
+                None
+            } else {
+                match store.load(&name) {
+                    Ok(local) => Some(local),
+                    Err(ControlError::ProfileNotFound | ControlError::InvalidConfig(_)) => None,
+                    Err(error) => return Err(error),
+                }
+            };
+            cfg.ops.active_profile = name.clone();
+            cfg.fill_shared_profile(saved.as_ref().unwrap_or(&current));
+            cfg.ops.keep_program_settings(&current.ops);
+            configs.insert(name, cfg);
+        }
+        store.write_profiles(&configs)?;
+        if let Some((name, _)) = configs.iter().find(|(n, _)| n.eq_ignore_ascii_case(&current.ops.active_profile)) {
+            self.apply_config_locked(self.load_profile_locked(name)?)?;
+        }
+        store.list()
+    }
+
     pub fn list_race_schedules(&self) -> Result<RaceSchedulesMap, ControlError> {
         let _guard = self
             .config_write_lock
@@ -100,6 +135,42 @@ mod tests {
         assert_eq!(shared.races.target_races_by_turn.get(&22), Some(&1001));
         assert_eq!(shared.ops.active_profile, "种马长距离");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn import_keeps_local_delivery_and_a_cleared_profile_stays_off() {
+        let dir = std::env::temp_dir().join(format!("curren-local-notify-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let svc = EngineService::new(AppConfig::default());
+        svc.set_config_path(dir.join("config.json"));
+        let named = |token: &str| {
+            let mut cfg = AppConfig::default();
+            cfg.ops.notifications.pushplus_token = Some(token.into());
+            cfg.ops.notifications.notify_lifecycle = true;
+            cfg
+        };
+        svc.save_profile("default", named("old")).unwrap();
+        svc.save_profile("off", AppConfig::default()).unwrap();
+        svc.save_profile("own", named("first")).unwrap();
+        svc.update_config(named("active")).unwrap();
+        assert_eq!(svc.load_profile("off").unwrap().ops.notifications, Default::default());
+        let mut foreign = named("external");
+        foreign.ops.notifications.webhook_url = Some("https://example.com/external".into());
+        foreign.device.instance_index = 4;
+        foreign.policy.max_runs = 3;
+        svc.import_profiles(&serde_json::json!({
+            "default":foreign, "off":foreign, "own":foreign, "new":foreign,
+        }).to_string()).unwrap();
+        assert_eq!(svc.config_snapshot().ops.notifications, named("active").ops.notifications);
+        for (name, expected) in [("default", Some("active")), ("new", Some("active")), ("own", Some("first")), ("off", None)] {
+            let local = svc.load_profile(name).unwrap();
+            assert_eq!(local.policy.max_runs, 3);
+            assert_eq!(local.ops.notifications.pushplus_token.as_deref(), expected);
+            assert!(local.ops.notifications.webhook_url.is_none());
+            assert_eq!(local.ops.notifications.notify_lifecycle, expected.is_some());
+            assert_eq!(svc.export_profile_for_share(name).unwrap().ops.notifications, Default::default());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

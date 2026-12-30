@@ -59,3 +59,12 @@ export function segments(points: LuckPoint[]) {
   }
   return groups;
 }
+
+/** A dashed interval belongs to its right endpoint. Do not invent a score inside it. */
+export function luckAt(points: LuckPoint[], turn: number) {
+  const right = points.findIndex((point) => point.turn >= turn);
+  if (right < 0) return points.at(-1);
+  const next = points[right];
+  const prev = points[right - 1];
+  return prev && next.joined && turn - prev.turn <= next.turn - turn ? prev : next;
+}

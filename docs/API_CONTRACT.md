@@ -419,12 +419,12 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 | GET /api/catalog/art/{kind}/{id} | kind 为 `trainees` 或 `supports`。返回 WebP，先读设置文件旁边由玩家自己放的 `card_art/<kind>/<id>.webp`，没有再读下载的图片包，仓库和发行包都不带。都没有时返回 404 `catalog_art_missing`，界面用名字的第一个字代替。 |
 | POST /api/catalog/art-pack/retry | 无请求体。下载失败后重新开始，返回快照。正在下载、已经装好、已关闭或没有下载地址时没有作用。 |
 | GET /api/profiles | `{active:string,profiles:string[]}`。 |
-| GET /api/profiles/{name} | 读取命名方案，返回 AppConfig。`device` 全是默认值的方案（别人分享的）没有选过模拟器，返回时 `device`、`ops.device_backend` 和没设过的 `ops.notifications` 沿用现在的。导入正在使用的方案时也一样。 |
-| POST /api/profiles/{name} | AppConfig，返回 `{saved:string,profiles:string[]}`。 |
+| GET /api/profiles/{name} | 读取命名方案，返回 AppConfig。每套本地方案各自保留通知设置，包括已经清空的密钥。 |
+| POST /api/profiles/{name} | AppConfig，返回 `{saved:string,profiles:string[]}`。可带 `?rev=当前 config_rev`，版本过期时返回 409 `config_outdated`，不写入方案或主设置。 |
 | DELETE /api/profiles/{name} | `{deleted:string,profiles:string[]}`。 |
 | GET /api/profiles/{name}/share | 返回 `{name:string,bundle:Record<string,AppConfig>}`，自动重置 `ops.notifications` 与 `device`，适合分享给他人。 |
 | GET /api/profiles/export | `{bundle:string}`，字符串是按方案名索引 AppConfig 的 JSON 对象。 |
-| POST /api/profiles/import | `{bundle:string\|Record<string,AppConfig>}`，返回 `{profiles:string[]}`。 |
+| POST /api/profiles/import | `{bundle:string\|Record<string,AppConfig>}`，返回 `{profiles:string[]}`。忽略导入文件的通知设置。同名方案保留本机该方案的通知设置，新方案沿用当前方案的。文件中 `device` 为默认值时，模拟器和设备后端也按相同规则沿用。 |
 | GET /api/race-schedules | 返回 `{schedules:Record<string,Record<string,number>>}`，读取跨方案共用的命名赛程。 |
 | POST /api/race-schedules/{name} | `{target_races_by_turn:Record<string,number>}`，返回 `{saved:string,schedules:...}`。 |
 | DELETE /api/race-schedules/{name} | 返回 `{deleted:string,schedules:...}`。 |
@@ -436,7 +436,7 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 | GET /api/logs | `{events:[{ts_ms,instance_id,run_id,commit_seq,scene,action_summary,stall_level,note}],dropped_events:number}`。 |
 | POST /api/logs/clear | `{ok:true}`。清空内存里的日志、养成诊断历史和暂停现场，保留实际养成状态与存档。 |
 | GET /api/diagnostics/export | 本地诊断 JSON 文档 `{program_version,exported_at_ms,dropped_events,evicted_events,engine_snapshot,events,career}`。文字里的完整路径只留文件名，`engine_snapshot.follow.event` 设为 null，省去画面上的事件原文。 |
-| POST /api/control/notify/test | 使用当前配置测试已填写的通知渠道（PushPlus / Webhook），返回 `{delivered:boolean}`。 |
+| POST /api/control/notify/test | 使用当前配置测试已填写的通知渠道（PushPlus / Webhook），返回 `{delivered:boolean}`。可带 `?rev=当前 config_rev`，过期返回 409 `config_outdated`，不发送。 |
 
 
 ## 诊断文件
@@ -448,7 +448,7 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 - `checkpoint_open.result` 为 `absent | malformed | invalid | read_error | loaded`。读到文件只表示等待核对。`checkpoint` 给出是否启用、待核对的回合与来源、最近保留的回合及删除是否仍待完成。
 - `last_write` 记录最新保存结果，`last_write_problem` 保留最近一次异常。结果为 `saved | skipped | invalid | write_error | retraction_error`。换回合时如果五维全部未知，结果是 `skipped`，`reason_code` 为 `missing_stats`，保留上一份可核对的存档。只有校验失败并丢弃旧档时才有 `discarded_turn`。
 - `first_check`、`last_check` 分别保留首次和最近一次读档核对。来源 `startup | start | preparation | suspended` 对应软件启动、开始时复核、进过准备页或挂起后恢复。结果 `restored` 表示采用存档，拒绝原因包括 `scenario_mismatch | instance_mismatch | deck_mismatch | trainee_mismatch | new_preparation | turn_earlier | invalid_turn | stats_mismatch`。保留当时存档和画面里的回合、属性、角色和协助卡编号。实例不同时只给实例序号及回合，不带出另一实例的编成。
-- `timeline` 保留最近 64 次状态变化，包括开始、暂停、继续、跟随开关、读档、回合跳跃、跟踪重置和重启。`recent_inputs` 单独保留最近 64 次发送给模拟器的操作尝试。结果 `sent | possible_contact | error` 只表示设备调用结果，不能证明游戏已经结算。
+- `timeline` 保留最近 64 次状态变化，包括开始、暂停、继续、跟随开关、读档、回合跳跃、跟踪重置和重启。`recent_inputs` 单独保留最近 64 次发送给模拟器的操作尝试。`frame_id`、`width`、`height` 记录当时的画面编号和像素尺寸，`x`、`y` 是这张画面内的目标坐标（滑动记起点）。结果 `sent | possible_contact | error` 只表示设备调用结果，不能证明游戏已经结算。
 - `current` 为导出时的跟踪状态，`last_pause.reading` 和 `last_restart.reading` 为自动暂停和尝试重启前保留的读数。每份读数含编成、羁绊、蓝因子、已结束大会的各项胜负、项目等级、友人进度、待核对行动、五项训练、缺项代码和最近的页面信息。未知读数为 null。训练及卡槽从 0 开始，NPC 依次为理事长、记者、未带协助卡的都留岐凉花。训练掩码从低位起按速、耐、力、根、智排列。
 - `page.previews` 是本回合各训练最近看到的原始读数，可能不完整。`board.tiles` 是已采用的训练及判定后的伙伴身份。两处的 `card_type` 分别来自原始识别和身份判定。`page.last_assembly` 是自动养成最近一次组装的候选输入，`tier` 表示当时是缺项、搜索中还是已有决定。`page.last_evolution` 保留进化页的滚动条、勾选、标题读取和按钮状态，不保留识别文字。
 
@@ -536,7 +536,7 @@ type EnginePublicSnapshot = {
   active_consumable_unverified_endpoint:boolean,frame_stream:StreamMetrics,latest_ai_advice:DecisionAdvice|null,
   latest_skill_plan:SkillPlanSummary|null,latest_factor_choice:FactorChoice|null,
   career:CareerView,
-  latest_flow_intent:FlowIntent|null,waiting:string|null,ops_decision:string|null,daily_progress:Progress[],
+  latest_flow_intent:FlowIntent|null,waiting:string|null,ops_decision:string|null,daily_active:boolean,daily_progress:Progress[],
   watchdog_stall:{level:"healthy"|"minor"|"major"|"critical",elapsed_ms:number,scene:string,reason:string}|null,
   sidecars_ready:{ocr_engine:boolean,game_catalog:boolean,uaf_model:boolean,skill_models:boolean},
   vision_parity:VisionStatus|null,uaf:UafTurnState|null,art_pack:ArtPackStatus,
@@ -547,6 +547,8 @@ type ArtPackStatus = {state:"none"|"loading"|"ready"|"failed"|"off", version:num
 type UpdateStatus = {state:"none"|"loading"|"ready"|"installing"|"installed"|"failed", version:string|null,
   received_bytes:number, total_bytes:number, reason_code:string|null, can_install:boolean}
 ```
+
+`daily_active` 表示当前任务是日常，暂停等待继续时也为 true。停止日常或转入养成后为 false。`daily_progress` 保留上次进度，不能用来判断当前任务。
 
 `config_rev` 在设置每次变化后加 1。软件窗口和浏览器可以同时开着，数字比自己手里的大就重新读一次 `/api/config`。要先读快照里的数字，再读设置。
 

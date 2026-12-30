@@ -17,22 +17,21 @@ fn parse_balance(s: &str) -> Option<u16> {
 
 /// What stands to the right of a label on its line, nearest first.
 fn right_of(boxes: &[OcrTextBox], label: StageRect) -> Vec<&OcrTextBox> {
-    let mut row: Vec<_> = boxes.iter().filter(|b| {
-        b.rect_px.x >= label.x + label.width
-            && (b.rect_px.y + b.rect_px.height / 2).abs_diff(label.y + label.height / 2) <= label.height / 2
-    }).collect();
+    let mut row: Vec<_> = boxes.iter().filter(|b| b.right_of(label)).collect();
     row.sort_by_key(|b| b.rect_px.x);
     row
 }
 
-/// Numbers printed to the right of "持有数": the stock, and after an arrow what will be left of it.
-fn stock_line(boxes: &[OcrTextBox], label: StageRect) -> Vec<u16> {
-    right_of(boxes, label).into_iter().filter_map(|b| b.confident_text(0.85)?.trim().parse().ok()).collect()
+fn stock_number(value: &str) -> Option<u16> {
+    value.bytes().all(|c| c.is_ascii_digit()).then_some(value)?.parse().ok()
 }
 
 /// An absent label is normal for single-dose list rows. A visible but
 /// ambiguous stock label is never evidence of positive or depleted stock.
-pub(super) fn drink_stock<'a>(row: impl Iterator<Item = &'a OcrTextBox>, page: &[OcrTextBox]) -> Result<Option<u16>, ()> {
+fn stock<'a>(
+    row: impl Iterator<Item = &'a OcrTextBox>,
+    mut beside: impl FnMut(&str, StageRect) -> Option<u16>,
+) -> Result<Option<u16>, ()> {
     let mut stock = None;
     for b in row {
         let text = compact_label(&b.text);
@@ -43,28 +42,45 @@ pub(super) fn drink_stock<'a>(row: impl Iterator<Item = &'a OcrTextBox>, page: &
             continue;
         };
         b.confident_text(0.85).ok_or(())?;
-        if rest.is_empty() {
-            // The label is a badge. Its number stands beside it.
-            super::agree(&mut stock, *stock_line(page, b.rect_px).first().ok_or(())?).ok_or(())?;
-            continue;
-        }
-        let value = rest.trim_start_matches(':').trim_end_matches(['个', '瓶']);
-        if !value.bytes().all(|c| c.is_ascii_digit()) {
-            return Err(());
-        }
-        super::agree(&mut stock, value.parse().map_err(|_| ())?).ok_or(())?;
+        let value = if rest.is_empty() {
+            beside(&text, b.rect_px)
+        } else {
+            stock_number(rest.trim_start_matches(':').trim_end_matches(['个', '瓶']))
+        };
+        super::agree(&mut stock, value.ok_or(())?).ok_or(())?;
     }
     Ok(stock)
 }
 
-/// How many items the confirmation takes. It prints the stock before and after, not the number itself.
-fn items_taken(boxes: &[OcrTextBox]) -> Option<u16> {
-    let mut labels = boxes.iter().filter(|b| b.confident_text(0.85).is_some_and(|t| compact_label(t) == "持有数"));
-    let label = labels.next().filter(|_| labels.next().is_none())?;
-    match stock_line(boxes, label.rect_px)[..] {
-        [before, after] => before.checked_sub(after).filter(|&n| n > 0),
-        _ => None,
-    }
+pub(super) fn list_stock<'a>(row: impl Iterator<Item = &'a OcrTextBox>, page: &[OcrTextBox]) -> Result<Option<u16>, ()> {
+    stock(row, |_, badge| stock_number(right_of(page, badge).first()?.confident_text(0.85)?))
+}
+
+pub(super) struct DrinkStock {
+    pub before: u16,
+    after: Option<u16>,
+}
+
+/// The confirmation prints a pair. A lone number beside the badge might be
+/// the balance after use, even zero. Never shift it into an unread cell.
+pub(super) fn confirmation_stock(boxes: &[OcrTextBox]) -> Option<DrinkStock> {
+    let mut after = None;
+    let before = stock(boxes.iter(), |name, badge| {
+        let cells = right_of(boxes, badge);
+        if name == "持有数" {
+            let (first, last) = match cells[..] {
+                [first, last] => (first, last),
+                [first, arrow, last] if matches!(arrow.text.trim(), "▶" | "→" | ">") => (first, last),
+                _ => return None,
+            };
+            if last.rect_px.x < first.rect_px.x + first.rect_px.width || after.is_some() {
+                return None;
+            }
+            after = Some(stock_number(last.confident_text(0.85)?)?);
+        }
+        stock_number(cells.first()?.confident_text(0.85)?)
+    }).ok()??;
+    Some(DrinkStock { before, after })
 }
 
 /// The darkest pixel of a text, by its brightest channel.
@@ -86,9 +102,15 @@ pub(super) fn still_opening(frame: &Frame, boxes: &[OcrTextBox]) -> bool {
 
 /// The drinks a confirmation would take, the points they give, and the stock before them.
 pub(crate) fn drink_offer(boxes: &[OcrTextBox]) -> Option<(u16, u16, u16)> {
-    boxes.iter().find(|b| b.confident_text(0.90) == Some("取消"))?;
-    let count = items_taken(boxes)?;
-    Some((count, super::offered_points(boxes, count)?, drink_stock(boxes.iter(), boxes).ok()??))
+    confirmation_stock(boxes)?.offer(boxes)
+}
+
+impl DrinkStock {
+    pub(super) fn offer(self, boxes: &[OcrTextBox]) -> Option<(u16, u16, u16)> {
+        boxes.iter().find(|b| b.confident_text(0.90) == Some("取消"))?;
+        let count = self.before.checked_sub(self.after?).filter(|&n| n > 0)?;
+        Some((count, super::offered_points(boxes, count)?, self.before))
+    }
 }
 
 fn leading_number(text: &str) -> Option<u16> {

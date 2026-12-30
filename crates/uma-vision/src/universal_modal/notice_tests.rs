@@ -144,6 +144,58 @@ fn a_parent_that_is_gone_and_a_void_save_are_held_by_title_and_text() {
 }
 
 #[test]
+fn only_the_named_renewal_notices_offer_a_safe_cancel() {
+    // The two 30 December captures, with the positions normalized to the viewport.
+    let header = ([0.012, 0.297, 0.988, 0.345], GREEN);
+    let left = ([0.08, 0.62, 0.48, 0.685], WHITE);
+    let right = ([0.52, 0.62, 0.92, 0.685], GREEN);
+    let (frame, mapper) = page(&[header, left, right]);
+    for (title, buy) in [("优俊月享", "购买"), ("每日能量礼包", "购买礼包")] {
+        let boxes = [
+            read(title, [0.37, 0.31, 0.63, 0.34]),
+            read("现可购入", [0.43, 0.53, 0.57, 0.55]),
+            read("取消", [0.2250, 0.6383, 0.3361, 0.6687]),
+            read(buy, [0.64, 0.6383, 0.80, 0.6687]),
+        ];
+        let cancel = Some(Hit::SafeDismiss { tap: (201, 836), tag: PASS_NOTICE_TAG });
+        everywhere(&frame, &mapper, &boxes, cancel);
+        for (i, other) in [(0, "购买确认"), (1, "是否购买"), (2, "确定"), (3, "支付")] {
+            let mut unknown = boxes.clone();
+            unknown[i].text = other.into();
+            assert_eq!(renewal_notice(&frame, &mapper, &unknown), None);
+            let mut faint = boxes.clone();
+            faint[i].confidence = 0.6;
+            assert_eq!(renewal_notice(&frame, &mapper, &faint), None);
+        }
+        let mut mismatch = boxes.clone();
+        mismatch[3].text = if buy == "购买" { "购买礼包" } else { "购买" }.into();
+        assert_eq!(renewal_notice(&frame, &mapper, &mismatch), None);
+        let (swapped, _) = page(&[header, (left.0, GREEN), (right.0, WHITE)]);
+        everywhere(&swapped, &mapper, &boxes, None);
+        let mut offset = boxes.clone();
+        offset[0].rect_px.x = 5;
+        everywhere(&frame, &mapper, &offset, None);
+        let mut same_side = boxes.clone();
+        same_side[2].rect_px.x = 370;
+        let (side, _) = page(&[header, ([0.50, 0.62, 0.65, 0.685], WHITE), ([0.65, 0.62, 0.92, 0.685], GREEN)]);
+        assert_eq!(renewal_notice(&side, &mapper, &same_side), None);
+        for text in ["支付", "购买礼包", "确定"] {
+            let mut conflict = boxes.to_vec();
+            conflict.push(read(text, [0.82, 0.64, 0.89, 0.67]));
+            everywhere(&frame, &mapper, &conflict, None);
+        }
+        for text in ["购买确认", "是否删除养成记录", "放弃养成"] {
+            let mut conflict = boxes.to_vec();
+            conflict.push(read(text, [0.34, 0.39, 0.66, 0.42]));
+            everywhere(&frame, &mapper, &conflict, None);
+        }
+        let mut repeated = boxes.to_vec();
+        repeated.push(boxes[2].clone());
+        assert_eq!(renewal_notice(&frame, &mapper, &repeated), None);
+    }
+}
+
+#[test]
 fn the_notice_of_the_training_pass_is_closed_and_its_shop_is_not_opened() {
     // The words are known, the places are assumed.
     let (left, right) = (([0.08, 0.62, 0.48, 0.685], WHITE), ([0.52, 0.62, 0.92, 0.685], GREEN));

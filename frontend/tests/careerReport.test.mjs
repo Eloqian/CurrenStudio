@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { curve, duration, keptRoll, luckView, segments, signed } from "../src/lib/careerReport.ts";
+import { curve, duration, keptRoll, luckAt, luckView, segments, signed } from "../src/lib/careerReport.ts";
 
 const sample = (n) => Array.from({length:n}, (_,i) => ({turn:37+i, total:-17*i, joined:i!==0}));
 
@@ -20,7 +20,7 @@ test("receiving a partial career needs five changes before it has a trend", () =
   assert.equal(signed(17),"+17");
 });
 
-test("gaps are not drawn or counted as five comparable choices", () => {
+test("gaps separate measured curves and do not count as five comparable choices", () => {
   const trail=sample(12);
   trail[6]={turn:43,total:trail[5].total,joined:false};
   assert.deepEqual(segments(trail).map(group=>group.length),[6,6]);
@@ -30,6 +30,24 @@ test("gaps are not drawn or counted as five comparable choices", () => {
   assert.equal(luckView(trail).broken,true);
   for(const group of segments(trail))assert.doesNotMatch(curve(group.map(p=>[p.turn,p.total])),/NaN|Infinity/);
   assert.equal(curve([[3,4]]),"M3 4");
+});
+
+test("hovering a gap selects the unchanged baseline without creating a measurement", () => {
+  const trail = [
+    {turn: 10, total: 0, joined: false},
+    {turn: 13, total: -380, joined: true},
+    {turn: 15, total: -380, joined: false},
+    {turn: 16, total: -380, joined: false},
+    {turn: 17, total: -140, joined: true},
+  ];
+  assert.equal(luckAt(trail, 11), trail[0]);
+  assert.equal(luckAt(trail, 13), trail[1]);
+  for (const turn of [13.1, 14, 14.9, 15]) assert.equal(luckAt(trail, turn), trail[2]);
+  assert.equal(luckAt(trail, 15.2), trail[3]);
+  assert.equal(luckAt(trail, 16.9), trail[4]);
+  assert.deepEqual(segments(trail).map((g) => g.length), [2, 1, 2]);
+  assert.equal(luckView(trail).score, -140);
+  assert.equal(luckView(trail).recent, undefined);
 });
 
 test("the retained roll may differ from the highest score and need not be at its index", () => {

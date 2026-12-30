@@ -147,6 +147,42 @@ impl Run {
 
 fn races() -> DailyTaskConfig { DailyTaskConfig { daily_races: true, ..Default::default() } }
 
+#[test]
+fn stopping_a_daily_task_keeps_its_progress_without_hiding_the_next_career() {
+    for deferred in [false, true] {
+        let mut run = Run::daily(config(true), if deferred { races() } else {
+            DailyTaskConfig { club_shoes: true, club_request_shoes: true, club_request_shoe_type: Some(1), ..Default::default() }
+        });
+        if deferred {
+            for _ in 0..12 {
+                run.page(SECOND, SceneId::DailyRace, OwnedDailyObservation { home_button: Some((45, 150)), ..Default::default() });
+            }
+            assert!(matches!(run.task(), DailyTaskStatus::Deferred { .. }));
+        } else {
+            run.page(100, SceneId::Home, OwnedDailyObservation {
+                task_entry: Some((DailyTaskKind::ClubShoes, (45, 101))), ..Default::default()
+            });
+            run.show(450, SceneId::ClubHall, ObservedControls {
+                daily: Some(OwnedDailyObservation { scene: SceneId::ClubHall, stable: true, ..Default::default() }),
+                daily_choices: Some(vec![
+                    (crate::daily_flow::DailyChoice::Club(crate::ClubEvidence::Member { active_request: None, cooldown_ms: None }), (0, 0)),
+                    (crate::daily_flow::DailyChoice::Club(crate::ClubEvidence::RequestMenu), (41, 110)),
+                ]), ..Default::default()
+            });
+            assert_eq!(run.task(), DailyTaskStatus::Active);
+        }
+        let before = run.svc.snapshot();
+        assert!(before.daily_active);
+        run.svc.try_set_run_status(SessionRunStatus::Idle).unwrap();
+        run.svc.try_set_run_status(Running).unwrap();
+        run.lobby(SECOND);
+        let next = run.svc.snapshot();
+        assert!(!next.daily_active);
+        assert_eq!(next.daily_progress, before.daily_progress);
+        assert_eq!(next.game.unwrap().valid_turn(), Some(30));
+    }
+}
+
 fn waits(intent: &ActionIntent, text: &str) -> bool {
     matches!(intent, ActionIntent::Wait { reason, .. } if reason == text)
 }
@@ -185,6 +221,8 @@ fn a_notice_over_home_is_closed_while_a_task_is_put_off() {
     assert!(waits(&run.home(SECOND), WAIT_DAILY_DEFERRED));
     let notice = run.page(SECOND, SceneId::SystemModal, OwnedDailyObservation { dismiss_modal: Some((45, 100)), ..Default::default() });
     assert!(matches!(notice, ActionIntent::Tap { x: 45, y: 100, .. }), "{notice:?}");
+    assert!(waits(&run.home(SECOND), WAIT_DAILY_DEFERRED));
+    assert!(run.svc.snapshot().daily_active);
 }
 
 #[test]

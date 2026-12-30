@@ -198,16 +198,21 @@ fn later_checks_do_not_bury_the_first_when_the_history_is_full() {
     let e = dir.engine();
     feed(&e, SceneId::Training, None, hud(62));
     let report = career(&e);
+    let mut frame = Frame {
+        frame_id: 0, captured_at_ms: 0, width: 90, height: 160,
+        format: PixelFormat::Rgba8, bytes: vec![0; 90 * 160 * 4].into(),
+    };
     for n in 1..=75 {
+        frame.frame_id = 1000 + n;
         let snapshot = e.snapshot();
         let mut rt = e.runtime.lock().unwrap();
         let intent = ActionIntent::Tap {
             x: 10,
-            y: 10,
+            y: 25,
             reason: "preview training slot 1".into(),
         };
         rt.vision_tracker
-            .trace_input(n, snapshot.game.as_ref(), SceneId::Training, &intent, "sent");
+            .trace_input(n, snapshot.game.as_ref(), SceneId::Training, &frame, &intent, "sent");
         rt.vision_tracker.trace_event("paused");
         rt.vision_tracker.trace_event("resume");
     }
@@ -218,6 +223,12 @@ fn later_checks_do_not_bury_the_first_when_the_history_is_full() {
     let taps = after["recent_inputs"].as_array().unwrap();
     assert_eq!(taps.len(), 64);
     assert_eq!(taps[0]["ts_ms"], 12);
+    assert_eq!(taps[0]["frame_id"], 1012);
+    assert_eq!(taps[63]["frame_id"], 1075);
+    assert_eq!(taps[63]["width"], 90);
+    assert_eq!(taps[63]["height"], 160);
+    assert_eq!(taps[63]["x"], 10);
+    assert_eq!(taps[63]["y"], 25);
     assert_eq!(taps[63]["turn"], 62);
     e.clear_diagnostic_events();
     assert_eq!(career(&e)["recent_inputs"], json!([]));

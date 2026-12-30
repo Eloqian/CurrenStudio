@@ -8,7 +8,7 @@ use crate::{CommittedSnapshot, ObservedControls};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use uma_core::{ActionIntent, SceneId};
+use uma_core::{ActionIntent, Frame, SceneId};
 use uma_vision::ScreenSnapshot;
 
 const HISTORY: usize = 64;
@@ -163,14 +163,15 @@ impl VisionCareerTracker {
         now_ms: u64,
         game: Option<&CommittedSnapshot>,
         scene: SceneId,
+        frame: &Frame,
         intent: &ActionIntent,
         result: &str,
     ) {
-        let (kind, reason, cost) = match intent {
-            ActionIntent::Tap { reason, .. } => ("tap", reason, None),
-            ActionIntent::Swipe { reason, .. } => ("swipe", reason, None),
-            ActionIntent::LongPress { reason, .. } => ("long_press", reason, None),
-            ActionIntent::ConsumableTap { reason, consumable, .. } => ("consumable_tap", reason, Some(consumable)),
+        let (kind, reason, cost, x, y) = match intent {
+            ActionIntent::Tap { reason, x, y } => ("tap", reason, None, x, y),
+            ActionIntent::Swipe { reason, x1, y1, .. } => ("swipe", reason, None, x1, y1),
+            ActionIntent::LongPress { reason, x, y, .. } => ("long_press", reason, None, x, y),
+            ActionIntent::ConsumableTap { reason, consumable, x, y, .. } => ("consumable_tap", reason, Some(consumable), x, y),
             _ => return,
         };
         push(
@@ -179,6 +180,7 @@ impl VisionCareerTracker {
                 "ts_ms": now_ms, "scene": scene, "turn": game.and_then(CommittedSnapshot::valid_turn),
                 "run_id": game.map(|g| &g.identity.run_id),
                 "commit_seq": game.map(|g| g.identity.commit_seq.0),
+                "frame_id": frame.frame_id, "width": frame.width, "height": frame.height, "x": x, "y": y,
                 "kind": kind, "reason": reason, "consumable": cost, "result": result,
             }),
         );

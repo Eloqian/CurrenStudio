@@ -230,7 +230,7 @@ impl RuntimeFrameBridge {
         drop(authority);
         if let Some(result) = sent {
             self.runtime.lock().expect("runtime mutex poisoned").vision_tracker
-                .trace_input(now_ms, Some(&game), SceneId::Training, &intent, result);
+                .trace_input(now_ms, Some(&game), SceneId::Training, frame, &intent, result);
         }
         self.record_diag(now_ms, Some(&game), SceneId::Training, format!("{intent:?}"), StallLevel::Healthy, String::new());
     }

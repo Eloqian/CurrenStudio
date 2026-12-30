@@ -4,6 +4,7 @@
   --luck-low: #7273db;
   --luck-above: #cb264c;
   --luck-below: #5358bc;
+  --luck-gap: #858892;
   --luck-grid: color-mix(in srgb, var(--cs-border) 70%, transparent);
 }
 html[data-theme="velvet-coral"] {
@@ -11,6 +12,7 @@ html[data-theme="velvet-coral"] {
   --luck-low: #9da5ff;
   --luck-above: #ff90aa;
   --luck-below: #b2baff;
+  --luck-gap: #a9acb7;
 }
 .cs-luck, .cs-previous, .cs-report { min-width: 0; color: var(--cs-ink); container-type: inline-size; }
 .cs-luck { border-top: 1px solid var(--luck-grid); padding-top: 13px; }
@@ -38,6 +40,7 @@ html[data-theme="velvet-coral"] {
 .cs-luck-plot text { font-size: 11px; font-weight: 500; fill: var(--cs-ink-muted); }
 .cs-luck-plot text:not([text-anchor]) { text-anchor: middle; }
 .cs-luck-plot .this-year { fill: var(--luck-above); font-weight: bold; }
+.cs-luck-gap { stroke: var(--luck-gap); }
 .cs-luck-plot.mini { pointer-events: none; flex: 1; margin: 0; }
 .cs-luck-tip {
   position: absolute; z-index: 3; width: min(194px, 100%); padding: 10px 12px;

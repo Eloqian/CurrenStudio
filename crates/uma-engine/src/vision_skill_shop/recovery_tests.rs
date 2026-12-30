@@ -70,6 +70,61 @@ fn a_lost_plus_is_touched_again_only_while_the_points_are_unchanged() {
 }
 
 #[test]
+fn a_lost_plus_follows_only_the_same_quote_on_a_new_picture() {
+    let mut v = Visit::new(SkillVisitPhase::PostCareer);
+    v.prefs.staged_budgets[0].allow_fallback_skills = true;
+    let row = |name, cost, y| {
+        let mut c = card(name, Some(cost), SkillPlusState::Available);
+        c.card_y_norm = f64::from(y) / 160.0;
+        c.plus_tap = Some((80, y));
+        c.minus_tap = None;
+        c
+    };
+    let first = list(600, vec![row(TARGET, 360, 90), row("短途齿轮", 160, 110)]);
+    assert!(matches!(v.see(0, 1, &first), Tap { x: 80, y: 90, .. }));
+    assert_eq!(v.ctrl.target_quotes.len(), 2);
+
+    // A different planned skill occupies the old position after a page change.
+    let mut changed = page(list(600, vec![row("短途齿轮", 160, 90)]), false, true);
+    assert!(matches!(v.see(2_000, 2, &changed), Wait { .. }));
+    let mut target = row(TARGET, 360, 105);
+    target.plus_tap = None;
+    changed.cards.push(target);
+    assert!(matches!(v.see(2_100, 2, &changed), Wait { .. }));
+    changed.cards[1].plus_tap = Some((78, 105));
+    changed.cards[1].cost = Some(180);
+    assert!(matches!(v.see(2_200, 2, &changed), Wait { .. }));
+    changed.cards[1].cost = Some(360);
+    assert_eq!(v.see(2_300, 2, &changed), tap_act((78, 105), format!("stage skill: {TARGET}")));
+
+    // Rolling back to the first page does not create another attempt.
+    assert!(matches!(v.see(4_300, 1, &first), Wait { .. }));
+    let mut answer = staged("", 240);
+    answer.cards[0].card_y_norm = 105.0 / 160.0;
+    answer.cards[0].minus_tap = Some((60, 105));
+    answer.cards.insert(0, changed.cards[0].clone());
+    assert!(is_tap(&v.see(4_500, 2, &answer), "stage skill: 短途齿轮"));
+    assert!(is_tap(&v.see(6_500, 2, &answer), "stage skill: 短途齿轮"));
+}
+
+#[test]
+fn a_late_selection_wins_over_stale_or_partial_shop_readings() {
+    let mut v = Visit::new(SkillVisitPhase::PostCareer);
+    assert!(is_tap(&v.see(0, 1, &offer()), "stage skill: 王牌较量"));
+    let (mut old, mapper) = blank_frame(1, 10);
+    old.captured_at_ms = 2_000;
+    let (act, _) = v.ctrl.decide(&old, &mapper, &vision_game(500), 1, &offer(), Some(&opt_catalog()), &v.prefs, false);
+    assert!(matches!(act, Wait { .. }));
+    let mut partial = offer();
+    partial.skill_pt = None;
+    assert!(matches!(v.see(2_100, 1, &partial), Wait { .. }));
+    partial.skill_pt = Some(500);
+    partial.confirm_tap = Some((40, 120));
+    assert!(matches!(v.see(2_200, 1, &partial), Wait { .. }));
+    assert!(is_tap(&v.see(2_300, 1, &staged(TARGET, 140)), "confirm vision skill purchase"));
+}
+
+#[test]
 fn a_misread_darkened_name_is_proven_by_its_place_and_the_exact_price() {
     for (name, y, sp, proven) in [
         ("牌较量", 0.5, 140, true),

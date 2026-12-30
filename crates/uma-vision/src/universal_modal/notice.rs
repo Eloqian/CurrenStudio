@@ -42,19 +42,43 @@ pub(crate) fn news_page(frame: &Frame, mapper: &ViewportMapper, boxes: &[OcrText
 /// Places that belong to a flow of their own, which decides about the way there itself.
 const OWN_WAYS: &[&str] = &["赛事", "比赛", "养成", "主页", "首页", "移籍", "演出"];
 
-/// A notice that offers to go somewhere else: the training pass, exchange points that run out and
-/// whatever comes next. "关闭" costs nothing, so its text does not matter. The two buttons stand side by side.
+/// The white exit must be next to the green offer on the same row.
+fn offer_exit(frame: &Frame, boxes: &[OcrTextBox], shop: &OcrTextBox, name: &str) -> Option<(i32, i32)> {
+    let shop = shop.rect_px;
+    let close = unique_label(boxes, 0.90, |b, t| {
+        let r = b.rect_px;
+        t == name && r.x + r.width < shop.x && (r.y + r.height / 2).abs_diff(shop.y + shop.height / 2) <= shop.height / 2
+            && is_white_button(frame, r)
+    })?.rect_px;
+    (close.y >= frame.height / 2).then(|| box_center_i32(close))
+}
+
+/// Training pass and exchange notices can mention a reset or an exchange.
 pub(super) fn offer_notice(frame: &Frame, boxes: &[OcrTextBox]) -> Option<(i32, i32)> {
     let shop = unique_label(boxes, 0.90, |b, t| {
         t.strip_prefix("前往").is_some_and(|place| !place.is_empty() && !contains(place, OWN_WAYS))
             && is_green_button(frame, b.rect_px)
-    })?.rect_px;
-    let close = unique_label(boxes, 0.90, |b, t| {
-        let r = b.rect_px;
-        t == "关闭" && r.x + r.width < shop.x && (r.y + r.height / 2).abs_diff(shop.y + shop.height / 2) <= shop.height / 2
-            && is_white_button(frame, r)
-    })?.rect_px;
-    (close.y >= frame.height / 2).then(|| box_center_i32(close))
+    })?;
+    offer_exit(frame, boxes, shop, "关闭")
+}
+
+/// On the two renewal notices the illustration can repeat the title. Read the
+/// green heading and the centred offer below it, then cancel on the left.
+pub(super) fn renewal_notice(frame: &Frame, mapper: &ViewportMapper, boxes: &[OcrTextBox]) -> Option<(i32, i32)> {
+    let heading = AnchoredRegion { corners: [0.30, 0.25, 0.70, 0.40], zone: AnchorZone::Scale }.pixels(mapper)?;
+    let title = unique_label(boxes, 0.90, |b, _| b.centered_in(heading))?;
+    let buy = match title.text.trim() {
+        "优俊月享" => "购买",
+        "每日能量礼包" => "购买礼包",
+        _ => return None,
+    };
+    if !is_green_button(frame, title.rect_px) { return None; }
+    let body = AnchoredRegion { corners: [0.30, 0.45, 0.70, 0.60], zone: AnchorZone::Scale }.pixels(mapper)?;
+    unique_label(boxes, 0.90, |b, t| t == "现可购入" && b.centered_in(body))?;
+    let right = AnchoredRegion { corners: [0.50, 0.60, 0.95, 0.70], zone: AnchorZone::Scale }.pixels(mapper)?;
+    let shop = unique_label(boxes, 0.90, |b, _| b.centered_in(right) && is_green_button(frame, b.rect_px))?;
+    if shop.text.trim() != buy { return None; }
+    offer_exit(frame, boxes, shop, "取消").filter(|&(x, _)| x < right.x as i32)
 }
 
 /// The game asks before it loads new data. The page names an amount of data and

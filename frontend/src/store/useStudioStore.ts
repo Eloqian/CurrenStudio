@@ -211,7 +211,8 @@ let askedRev = -1;
 const SAVE_TRIES = 4;
 let saveQueue: Promise<void> = Promise.resolve();
 let pendingSaves = 0;
-let lastSaveFailed = false;
+/** Only dismissing this error acknowledges the rollback to saved settings. */
+let saveErrorId: number | null = null;
 /** Bumped by pause and stop, so a start still waiting for a save does not go through. */
 let haltSeq = 0;
 
@@ -281,19 +282,23 @@ export const useStudioStore = create<StudioState>((set, get) => {
     return saveQueue;
   };
 
-  /** Starts only with the settings on screen: waits for saves, and aborts if one failed. */
+  /** A blur can queue the edit just before the click that consumes these settings. */
+  const settingsReady = async (action: string): Promise<boolean> => {
+    await saveQueue;
+    if (saveErrorId === null) return true;
+    get().showToast("error", `刚才的设置没保存成功，${action}。请重新保存，或关闭这条提示后使用已保存的设置。`);
+    saveErrorId = toastSeq;
+    return false;
+  };
+
+  /** Starts only with the settings on screen. */
   const start = async (
     what: string,
     call: (boot: BootstrapInfo) => Promise<EnginePublicSnapshot>,
   ): Promise<boolean> => {
     const requestedAt = haltSeq;
-    await saveQueue;
+    if (!(await settingsReady("所以还没开始"))) return false;
     if (requestedAt !== haltSeq) return false;
-    if (lastSaveFailed) {
-      lastSaveFailed = false;
-      get().showToast("error", "刚才的设置没保存成功，所以还没开始。请检查设置后再试一次。");
-      return false;
-    }
     return control(what, call);
   };
 
@@ -310,16 +315,18 @@ export const useStudioStore = create<StudioState>((set, get) => {
     return confirmedConfig;
   };
 
-  /** Two pages can be open. A save based on older settings is refused and made again on the present ones. */
-  const writeConfig = async (boot: BootstrapInfo, change: (base: AppConfig) => AppConfig): Promise<void> => {
+  /** Only replay edits for the profile the user was looking at. */
+  const editProfile = async (
+    boot: BootstrapInfo, owner: string, write: (config: AppConfig, rev: number) => Promise<void>,
+  ): Promise<void> => {
     for (let attempt = 1; ; attempt++) {
-      const next = change(confirmedConfig ?? (await readConfig(boot)));
-      const base = configRev;
+      const current = confirmedConfig ?? (await readConfig(boot));
+      if (current.ops.active_profile !== owner) {
+        set({ config: current });
+        throw new HttpError(409, "config_outdated", "另一个窗口已切换方案，请确认当前方案");
+      }
       try {
-        const answer = await postConfig(boot, next, base);
-        confirmedConfig = next;
-        configRev = base + 1;
-        applySnapshot(answer);
+        await write(current, configRev);
         return;
       } catch (err) {
         if (attempt === SAVE_TRIES || !(err instanceof HttpError && err.code === "config_outdated")) throw err;
@@ -366,10 +373,30 @@ export const useStudioStore = create<StudioState>((set, get) => {
       (err: unknown) => void reportError("读取赛程", err),
     );
 
-  /** Settings are saved by themselves, so a profile is brought up to date before it is left. */
-  const storeActiveProfile = async (boot: BootstrapInfo): Promise<void> => {
-    const current = confirmedConfig;
-    if (current) await saveProfile(boot, current.ops.active_profile, current);
+  /** Saving the active profile also writes the main settings. Retry the whole switch
+   * on a conflict so the other window's edit stays with the profile it came from. */
+  const changeProfile = async (boot: BootstrapInfo, owner: string, name: string, mode: "switch" | "copy") => {
+    const latest = await readConfig(boot);
+    // Another window may have switched already. Its live edits supersede the named copy.
+    if (mode !== "switch" || latest.ops.active_profile !== name) {
+      await editProfile(boot, owner, async (current, rev) => {
+        if (owner !== name) {
+          await saveProfile(boot, owner, current, rev);
+          rev++;
+        }
+        if (mode === "copy") {
+          const named = { ...current, ops: { ...current.ops, active_profile: name } };
+          await saveProfile(boot, name, named, rev);
+        } else {
+          const target = await fetchProfile(boot, name);
+          applySnapshot(await postConfig(boot, target, rev));
+        }
+      });
+      await readConfig(boot);
+    }
+    if (confirmedConfig) set({ config: confirmedConfig });
+    saveErrorId = null;
+    await loadProfiles(boot);
   };
 
   const scheduleReconnect = (): void => {
@@ -439,7 +466,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         confirmedConfig = config;
         configRev = snapshot.config_rev;
         askedRev = -1;
-        lastSaveFailed = false;
+        saveErrorId = null;
         set((s) => ({
           connection: "live",
           connectError: null,
@@ -517,9 +544,13 @@ export const useStudioStore = create<StudioState>((set, get) => {
         }, 4000);
       }
     },
-    dismissToast: () => set({ toast: null }),
+    dismissToast: () => {
+      if (get().toast?.id === saveErrorId) saveErrorId = null;
+      set({ toast: null });
+    },
 
     updateConfig: async (updater, announce) => {
+      const owner = get().config.ops.active_profile;
       set((s) => ({ config: updater(s.config) }));
       if (get().connection === "demo") return true;
       const boot = requireEngine();
@@ -527,14 +558,20 @@ export const useStudioStore = create<StudioState>((set, get) => {
       let saved = false;
       await enqueueSave(async () => {
         try {
-          await writeConfig(boot, updater);
-          lastSaveFailed = false;
+          await editProfile(boot, owner, async (current, rev) => {
+            const next = updater(current);
+            const answer = await postConfig(boot, next, rev);
+            confirmedConfig = next;
+            configRev = rev + 1;
+            applySnapshot(answer);
+          });
+          saveErrorId = null;
           saved = true;
           clearError();
           if (announce) get().showToast("ok", announce);
         } catch (err) {
-          lastSaveFailed = true;
           reportError("保存设置", err);
+          saveErrorId = toastSeq;
         }
         // Later edits are still queued on top of this one; only the last save settles the screen.
         if (pendingSaves === 1 && confirmedConfig) set({ config: confirmedConfig });
@@ -592,19 +629,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
     switchProfile: async (name) => {
       const boot = requireEngine();
       if (!boot) return;
+      const owner = get().config.ops.active_profile;
       await enqueueSave(async () => {
         try {
-          await readConfig(boot);
-          await storeActiveProfile(boot);
-          const loaded = await fetchProfile(boot, name);
-          await writeConfig(boot, ({ ops: { download_pictures, close_to_tray } }) => ({
-            ...loaded,
-            // These belong to the program and stay as they are.
-            ops: { ...loaded.ops, active_profile: name, download_pictures, close_to_tray },
-          }));
-          lastSaveFailed = false;
-          if (confirmedConfig) set({ config: confirmedConfig });
-          await loadProfiles(boot);
+          await changeProfile(boot, owner, name, "switch");
           get().showToast("ok", `已换成方案“${name}”`);
         } catch (err) {
           reportError(`换成方案“${name}”`, err);
@@ -615,15 +643,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
     saveProfileAs: async (name) => {
       const boot = requireEngine();
       if (!boot) return;
+      const owner = get().config.ops.active_profile;
       await enqueueSave(async () => {
         try {
-          const base = await readConfig(boot);
-          await storeActiveProfile(boot);
-          const named = (config: AppConfig): AppConfig => ({ ...config, ops: { ...config.ops, active_profile: name } });
-          const { profiles } = await saveProfile(boot, name, named(base));
-          await writeConfig(boot, named);
-          set({ profiles });
-          if (confirmedConfig) set({ config: confirmedConfig });
+          await changeProfile(boot, owner, name, "copy");
           get().showToast("ok", `已存为方案“${name}”`);
         } catch (err) {
           reportError("保存方案", err);
@@ -761,7 +784,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
 
     installUpdate: async () => {
       const boot = requireEngine();
-      if (!boot) return;
+      if (!boot || !(await settingsReady("暂未重启更新"))) return;
       await postUpdateInstall(boot).catch((err: unknown) => {
         // The program may be gone before it has answered.
         if (err instanceof HttpError) reportError("更新", err);
@@ -792,12 +815,15 @@ export const useStudioStore = create<StudioState>((set, get) => {
 
     sendTestNotification: async () => {
       const boot = requireEngine();
-      if (!boot) return;
+      const owner = get().config.ops.active_profile;
+      if (!boot || !(await settingsReady("未发送测试通知"))) return;
       try {
-        const { delivered } = await postTestWebhook(boot);
+        if (owner !== confirmedConfig?.ops.active_profile) throw new HttpError(409, "config_outdated", "");
+        const { delivered } = await postTestWebhook(boot, configRev);
         if (delivered) get().showToast("ok", "测试通知已送达");
         else get().showToast("warn", "请先填写 PushPlus token 或 Webhook 地址");
       } catch (err) {
+        if (err instanceof HttpError && err.code === "config_outdated") await reloadConfig(boot);
         reportError("发送测试通知", err);
       }
     },

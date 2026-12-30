@@ -119,6 +119,39 @@ fn paid() -> ObservedControls {
 }
 
 #[test]
+fn an_unanswered_skill_button_cannot_keep_the_shop_alive() {
+    let mut game = Career::new("silent-plus");
+    let page = list(500, vec![offer()]);
+    assert_eq!(game.see(0, &page), 1);
+    assert_eq!(game.see(2_000, &page), 2);
+    game.see(4_000, &page);
+    game.see(6_000, &page);
+    let taps = game.see(8_000, &page);
+    let stall = game.svc.snapshot().watchdog_stall.unwrap();
+    assert_eq!((taps, stall.level), (2, crate::StallLevel::Minor));
+    assert!(game.receipts().is_empty());
+
+    // A late answer or the player selecting this row still proves the original quote.
+    assert_eq!(game.see(8_500, &cart()), 3);
+    assert!(game.receipts().is_empty());
+    assert_eq!(game.see(9_000, &checkout(TARGET)), 4);
+    assert_eq!(game.receipts(), [None]);
+}
+
+#[test]
+fn a_stuck_skill_button_reaches_normal_stall_recovery_without_a_payment() {
+    let mut game = Career::new("stuck-plus");
+    let page = list(500, vec![offer()]);
+    assert_eq!(game.see(0, &page), 1);
+    assert_eq!(game.see(2_000, &page), 2);
+    game.still(3_000..60_000, &page);
+    assert_eq!(game.device.launches.load(Relaxed), 0);
+    assert_eq!(game.see(60_000, &page), 2);
+    assert_eq!(game.device.launches.load(Relaxed), 1);
+    assert!(game.receipts().is_empty());
+}
+
+#[test]
 fn a_lost_payment_is_sent_once_more_under_a_new_transaction() {
     let mut game = Career::new("lost");
     game.pay();

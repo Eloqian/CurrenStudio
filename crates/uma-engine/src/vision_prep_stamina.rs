@@ -45,14 +45,21 @@ fn offered_points(boxes: &[OcrTextBox], count: u16) -> Option<u16> {
     let (mut tp, mut printed, mut drink) = (None, Some(count), None);
     for b in boxes {
         let text = compact_label(&b.text).replace("训练值", "TP");
+        // A price or payment warning makes this a different offer, even if
+        // the item and its stock are otherwise legible.
+        if ["付费", "售价", "单价", "报价", "价格", "充值", "扣减"].iter().any(|p| text.contains(p)) {
+            return None;
+        }
         if is_balance_label(&text) {
             continue;
         }
         let label = DRINKS.iter().find(|name| text.contains(**name));
         let currency = PAID.iter().any(|p| text.contains(p));
         let debit = DEBITS.iter().any(|p| text.contains(p)) && !text.starts_with("消耗数量");
+        let quantity = ["使用数量", "使用个数", "消耗数量", "数量", "×"]
+            .iter().find_map(|p| text.strip_prefix(p));
         if b.confident_text(0.85).is_none() {
-            if label.is_some() || currency || debit || visible_tp(&text).is_some() {
+            if label.is_some() || quantity.is_some() || currency || debit || visible_tp(&text).is_some() {
                 return None;
             }
             continue;
@@ -87,10 +94,7 @@ fn offered_points(boxes: &[OcrTextBox], count: u16) -> Option<u16> {
             }
         } else if currency || debit {
             return None;
-        } else if let Some(q) = ["使用数量", "使用个数", "消耗数量", "数量", "×"]
-            .iter()
-            .find_map(|p| text.strip_prefix(p))
-        {
+        } else if let Some(q) = quantity {
             agree(
                 &mut printed,
                 q.trim_start_matches([':', '：'])
@@ -167,7 +171,8 @@ fn bind_items(
         if ctx.prep.carrot_item_present {
             return;
         }
-        if has_any(boxes, 0.85, DRINKS) && tp::drink_stock(boxes.iter(), boxes) == Ok(Some(0)) {
+        let Some(stock) = tp::confirmation_stock(boxes) else { return };
+        if stock.before == 0 && has_any(boxes, 0.85, DRINKS) {
             ctx.prep.drinks_depleted = true;
             return;
         }
@@ -175,7 +180,7 @@ fn bind_items(
         if ctx.awaiting_receipt || tp::still_opening(frame, boxes) {
             return;
         }
-        let Some((count @ 1, points, _)) = drink_offer(boxes) else { return };
+        let Some((count @ 1, points, _)) = stock.offer(boxes) else { return };
         let mut buttons = boxes.iter().filter(|b| {
             let cx = b.rect_px.x + b.rect_px.width / 2;
             let cy = b.rect_px.y + b.rect_px.height / 2;
@@ -205,7 +210,7 @@ fn bind_items(
             }
             // The stock stands on the line below the name.
             let below = boxes.iter().filter(|b| (row_y.saturating_sub(h * 3 / 100)..=row_y + h * 5 / 100).contains(&middle(b)));
-            match tp::drink_stock(below, boxes) {
+            match tp::list_stock(below, boxes) {
                 Ok(Some(0)) => {
                     used_up += 1;
                     continue;

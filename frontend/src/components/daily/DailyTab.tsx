@@ -31,12 +31,13 @@ const TASK_LOOKS: Partial<Record<DailySwitch, { icon: LucideIcon; tone: BadgeTon
 
 const FINISHED = ["completed", "skipped_no_tickets", "skipped_no_work", "skipped_closed"];
 
-function describeStatus(status: DailyTaskStatus, running: boolean): { tone: BadgeTone; text: string; why?: string } {
+function describeStatus(status: DailyTaskStatus, session: "running" | "paused" | "stopped"): { tone: BadgeTone; text: string; why?: string } {
   switch (status.status) {
     case "pending":
       return { tone: "neutral", text: "还没做" };
     case "active":
-      return { tone: "coral", text: "正在做" };
+      if (session === "paused") return { tone: "gold", text: "已暂停" };
+      return session === "running" ? { tone: "coral", text: "正在做" } : { tone: "neutral", text: "已停止" };
     case "completed":
       return { tone: "mint", text: "已完成" };
     case "skipped_no_tickets":
@@ -48,7 +49,7 @@ function describeStatus(status: DailyTaskStatus, running: boolean): { tone: Badg
     case "deferred":
       return {
         tone: "gold",
-        text: running ? `${formatClock(status.due_ms)} 再试` : "这次没做",
+        text: session === "stopped" ? "这次没做" : `${formatClock(status.due_ms)} 再试`,
         why: describeDaily(status),
       };
     case "paused":
@@ -68,7 +69,9 @@ export function DailyTab() {
   const preflight = useStudioStore((s) => s.bootstrap?.preflight);
 
   const progress = new Map(snapshot.daily_progress.map((task) => [task.kind, task.status]));
-  const busy = snapshot.run_status.state === "running" || snapshot.run_status.state === "paused";
+  const { state } = snapshot.run_status;
+  const busy = state === "running" || state === "paused";
+  const session = snapshot.daily_active && busy ? state : "stopped";
   const picked = pickedDailies(daily);
   const finished = picked.filter(({ kind }) => FINISHED.includes(progress.get(kind)?.status ?? "")).length;
   const checks = checkBeforeStart(config, snapshot, preflight).filter((check) => check.blocking);
@@ -140,7 +143,7 @@ export function DailyTab() {
           {DAILY_TASKS.map(({ key, kind, label, hint }) => {
             const on = daily[key];
             const status = on ? progress.get(kind) : undefined;
-            const shown = status && describeStatus(status, busy);
+            const shown = status && describeStatus(status, session);
             const Options = on ? TASK_OPTIONS[key] : undefined;
             const { icon, tone } = TASK_LOOKS[key]!;
             return (

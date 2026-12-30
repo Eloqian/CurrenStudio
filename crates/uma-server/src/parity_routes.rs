@@ -114,11 +114,12 @@ async fn load(
 async fn save(
     State(s): State<Arc<ServerState>>,
     Path(name): Path<String>,
+    Query(base): Query<crate::control_routes::SettingsBase>,
     Json(raw): Json<Value>,
 ) -> Reply {
     let config = AppConfig::from_value(raw).map_err(|e| Error::bad("invalid_config", e))?;
     blocking(move || {
-        s.engine.save_profile(&name, config)?;
+        s.engine.save_profile_since(&name, config, base.rev)?;
         Ok(Json(
             json!({"saved":name, "profiles":s.engine.list_profiles()?}),
         ))
@@ -208,12 +209,8 @@ async fn audit(State(s): State<Arc<ServerState>>) -> Json<Value> {
     })
 }
 
-async fn notify(State(s): State<Arc<ServerState>>) -> Reply {
-    let delivered = s
-        .engine
-        .test_webhook_async()
-        .await
-        .map_err(|e| Error::new(StatusCode::BAD_GATEWAY, "notification_failed", e))?;
+async fn notify(State(s): State<Arc<ServerState>>, Query(base): Query<crate::control_routes::SettingsBase>) -> Reply {
+    let delivered = s.engine.test_webhook_since(base.rev).await?;
     Ok(Json(json!({"delivered":delivered})))
 }
 

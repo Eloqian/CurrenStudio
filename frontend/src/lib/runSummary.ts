@@ -1,7 +1,7 @@
 import type { AppConfig, EnginePublicSnapshot, PreflightReport } from "../types/studio";
-import { checkComponents } from "./components";
+import { checkComponents } from "./components.ts";
 import type { CultivationSection } from "../store/useStudioStore";
-import { DAILY_TASK_LABELS } from "./labels";
+import { DAILY_TASK_LABELS } from "./labels.ts";
 
 const CAREER = "养成";
 /** The emulator is connected, but its picture cannot be read. */
@@ -11,14 +11,12 @@ export const pictureLost = ({ connected, last_error }: EnginePublicSnapshot["cap
 /** What the running or paused session is working on. */
 export function currentTask(snapshot: EnginePublicSnapshot): string {
   if (snapshot.active_tool) return "小工具";
-  const run = snapshot.run_status;
-  const paused = run.state === "paused";
+  if (!snapshot.daily_active) return CAREER;
+  const paused = snapshot.run_status.state === "paused";
   const daily = snapshot.daily_progress.find(
     ({ status }) => status.status === "active" || (paused && status.status === "paused"),
   );
-  if (daily) return `日常：${DAILY_TASK_LABELS[daily.kind].label}`;
-  const later = snapshot.daily_progress.some(({ status }) => status.status === "deferred");
-  return later || (paused && run.reason_code === "daily_incomplete") ? "日常" : CAREER;
+  return daily ? `日常：${DAILY_TASK_LABELS[daily.kind].label}` : "日常";
 }
 
 /** Whether the readings of a career belong to what happens now. The last career stays in the snapshot. */
