@@ -210,14 +210,14 @@ where
 }
 
 impl AppConfig {
-    /// Resolve local settings once on import. An empty notification setting in a
-    /// saved local profile is an explicit choice, even on the default device.
-    pub fn fill_shared_profile(&mut self, current: &Self) {
-        if self.device == DeviceSettings::default() {
-            self.device = current.device.clone();
-            self.ops.device_backend = current.ops.device_backend;
+    /// Shared files leave the device at its default. A chosen emulator has its own backend.
+    pub fn fill_default_device(&mut self, local: &Self) -> bool {
+        if self.device != DeviceSettings::default() {
+            return false;
         }
-        self.ops.notifications.clone_from(&current.ops.notifications);
+        self.device.clone_from(&local.device);
+        self.ops.device_backend = local.ops.device_backend;
+        true
     }
 
     pub fn from_json_str(raw: &str) -> Result<Self, String> {

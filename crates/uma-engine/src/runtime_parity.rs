@@ -261,7 +261,7 @@ impl EngineService {
     }
 
     fn load_profile_locked(&self, name: &str) -> Result<AppConfig, ControlError> {
-        let mut cfg = self.profile_store()?.load(name)?;
+        let mut cfg = self.profile_store()?.load_local(name, &self.config_snapshot())?;
         cfg.ops.active_profile = name.into();
         self.keep_program_settings(&mut cfg);
         Ok(cfg)
@@ -281,19 +281,19 @@ impl EngineService {
             self.check_config_revision(rev)?;
         }
         let store = self.profile_store()?;
-        let activate =
-            config.ops.active_profile == name || self.config_snapshot().ops.active_profile == name;
+        let current = self.config_snapshot();
+        let activate = config.ops.active_profile == name || current.ops.active_profile == name;
         config.ops.active_profile = name.into();
         self.keep_program_settings(&mut config);
         config.veteran_retain.normalize().map_err(|e| ControlError::InvalidConfig(e.into()))?;
         let prev_saved = if activate {
-            match store.load(name) {
+            match store.load_local(name, &current) {
                 Ok(saved) => Some(saved),
                 Err(ControlError::ProfileNotFound | ControlError::InvalidConfig(_)) => None,
                 Err(error) => return Err(error),
             }
         } else { None };
-        store.save(name, &config)?;
+        store.save_local(name, &config, &current)?;
         if activate && let Err(err) = self.apply_config_locked(config) {
             match prev_saved {
                 Some(prev) => {

@@ -59,6 +59,18 @@ impl VisionSkillShopController {
         Some(pull.intent)
     }
 
+    /// Stay with the dispatched quote. If it is in view but unclear, wait for its
+    /// answer instead of seeking another planned row or dropping this one.
+    pub(in crate::vision_skill_shop) fn seek_outstanding(
+        &mut self, shop: &ObservedSkillShop, view: ListView, id: u32,
+    ) -> Option<ActionIntent> {
+        let y = self.targets.get(&id)?.y;
+        if view.clear(y - f64::from(self.scan_offset_px)) {
+            return None;
+        }
+        self.seek_row(shop, view.screen, y, TO_TARGET)
+    }
+
     /// The drag that shows the next skill still missing in the cart, or the
     /// skill that was in view without being recognised.
     pub(in crate::vision_skill_shop) fn seek_target(

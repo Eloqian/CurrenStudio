@@ -422,7 +422,7 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 | GET /api/profiles/{name} | 读取命名方案，返回 AppConfig。每套本地方案各自保留通知设置，包括已经清空的密钥。 |
 | POST /api/profiles/{name} | AppConfig，返回 `{saved:string,profiles:string[]}`。可带 `?rev=当前 config_rev`，版本过期时返回 409 `config_outdated`，不写入方案或主设置。 |
 | DELETE /api/profiles/{name} | `{deleted:string,profiles:string[]}`。 |
-| GET /api/profiles/{name}/share | 返回 `{name:string,bundle:Record<string,AppConfig>}`，自动重置 `ops.notifications` 与 `device`，适合分享给他人。 |
+| GET /api/profiles/{name}/share | 返回 `{name:string,bundle:Record<string,AppConfig>}`。当前方案以已生效的主设置为准，其余方案读取各自的存档。自动重置 `ops.notifications` 与 `device`，适合分享给他人。 |
 | GET /api/profiles/export | `{bundle:string}`，字符串是按方案名索引 AppConfig 的 JSON 对象。 |
 | POST /api/profiles/import | `{bundle:string\|Record<string,AppConfig>}`，返回 `{profiles:string[]}`。忽略导入文件的通知设置。同名方案保留本机该方案的通知设置，新方案沿用当前方案的。文件中 `device` 为默认值时，模拟器和设备后端也按相同规则沿用。 |
 | GET /api/race-schedules | 返回 `{schedules:Record<string,Record<string,number>>}`，读取跨方案共用的命名赛程。 |
@@ -438,6 +438,12 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 | GET /api/diagnostics/export | 本地诊断 JSON 文档 `{program_version,exported_at_ms,dropped_events,evicted_events,engine_snapshot,events,career}`。文字里的完整路径只留文件名，`engine_snapshot.follow.event` 设为 null，省去画面上的事件原文。 |
 | POST /api/control/notify/test | 使用当前配置测试已填写的通知渠道（PushPlus / Webhook），返回 `{delivered:boolean}`。可带 `?rev=当前 config_rev`，过期返回 409 `config_outdated`，不发送。 |
 
+
+### 旧方案的本机设置
+
+0.1.7 及以前保存的方案，如果设备为默认值，读取时沿用当前模拟器和设备后端。只有设备和通知都为默认值时才同时沿用当前通知设置。旧分享方案与这两项都留空的本地方案在文件里没有区别。
+
+0.1.8 在首次保存或导入方案前，按上述规则把有效值写回需要迁移的旧方案。每份文件独立原子替换，最后写入 `profiles/.local-settings-v1`。这个标记不含用户设置。中途写入失败时，下次写入会继续迁移。完成后每份方案独立保存设备和通知，主动清空也会保留。迁移前单独读取方案不会改写文件。
 
 ## 诊断文件
 

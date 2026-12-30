@@ -68,12 +68,12 @@ pub(super) fn confirmation_stock(boxes: &[OcrTextBox]) -> Option<DrinkStock> {
     let before = stock(boxes.iter(), |name, badge| {
         let cells = right_of(boxes, badge);
         if name == "持有数" {
-            let (first, last) = match cells[..] {
-                [first, last] => (first, last),
-                [first, arrow, last] if matches!(arrow.text.trim(), "▶" | "→" | ">") => (first, last),
+            let last = match cells[..] {
+                [_, last] => last,
+                [_, arrow, last] if matches!(arrow.text.trim(), "》" | "▶" | "→" | ">") => last,
                 _ => return None,
             };
-            if last.rect_px.x < first.rect_px.x + first.rect_px.width || after.is_some() {
+            if after.is_some() || cells.windows(2).any(|pair| pair[0].rect_px.x + pair[0].rect_px.width > pair[1].rect_px.x) {
                 return None;
             }
             after = Some(stock_number(last.confident_text(0.85)?)?);

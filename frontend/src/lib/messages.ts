@@ -69,7 +69,7 @@ const REASONS: Record<string, string> = {
   skill_plan_unavailable: "这次算不出技能搭配",
   below_retention_threshold: "低于你设的保留条件",
   invalid_request: "请求内容不对，可能是软件版本不一致",
-  config_outdated: "设置刚在另一个窗口里改过，请再试一次",
+  config_outdated: "设置或方案刚刚发生了变化，请核对当前方案后再试",
   invalid_config: "有一项设置超出了允许范围",
   invalid_profile: "名称只能 1~40 个字，不能含 / \\ : * ? \" < > |，也不能用系统保留名",
   update_check_failed: "连不上 GitHub，暂时查不到有没有新版本",

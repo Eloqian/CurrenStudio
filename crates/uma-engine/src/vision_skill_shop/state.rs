@@ -52,11 +52,21 @@ pub(super) enum ShopPhase {
     /// Single rows, after the whole list was read once.
     Rereading,
     Staging,
-    Locating(Option<LocatedSkill>),
+    /// A drag can bring back a quote whose original touch may still be answered.
+    Locating { prior: Option<LocatedSkill>, retry: Option<PurchaseStep> },
     AwaitingStage(PurchaseStep),
     AwaitingModal,
     AwaitingDebit,
     Exit(ShopExitOutcome),
+}
+
+impl ShopPhase {
+    pub(super) fn outstanding(&self) -> Option<&PurchaseStep> {
+        match self {
+            Self::AwaitingStage(step) | Self::Locating { retry: Some(step), .. } => Some(step),
+            _ => None,
+        }
+    }
 }
 
 impl Default for ShopPhase {
@@ -315,7 +325,7 @@ impl VisionSkillShopController {
         }
         let ours = match intent {
             ActionIntent::Swipe { reason, .. } if reason == TO_TARGET => {
-                self.phase = ShopPhase::Locating(None);
+                self.phase = ShopPhase::Locating { prior: None, retry: self.phase.outstanding().cloned() };
                 true
             }
             ActionIntent::Swipe { reason, .. } => {
@@ -330,7 +340,7 @@ impl VisionSkillShopController {
             ActionIntent::Tap { y, reason, .. } if reason.starts_with("stage skill:") => {
                 if let Some(step) = self.pending_tap.take() {
                     self.stage_y = *y;
-                    self.stage_repeated = matches!(self.phase, ShopPhase::AwaitingStage(_));
+                    self.stage_repeated = self.phase.outstanding().is_some();
                     self.phase = ShopPhase::AwaitingStage(step);
                 }
                 true

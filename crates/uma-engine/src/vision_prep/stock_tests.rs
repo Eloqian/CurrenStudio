@@ -31,7 +31,7 @@ fn the_stock_change_must_agree_with_the_quantity_and_price() {
     let mut page = vec![
         label("使用确认", 150, 150), label("活力饮料20", 150, 240),
         label("持有数", 20, 380), label("100", 120, 380),
-        label("▶", 195, 380), label("99", 270, 380),
+        label("》", 195, 380), label("99", 270, 380),
         label("取消", 80, 340), label("确定", 240, 450),
     ];
     assert_eq!(drink_offer(&page), Some((1, 20, 100)));
@@ -50,6 +50,33 @@ fn the_stock_change_must_agree_with_the_quantity_and_price() {
     page[4].rect_px = page[3].rect_px;
     assert_eq!(drink_offer(&page), None);
     assert!(matches!(act(&page), ActionIntent::Wait { .. }));
+}
+
+#[test]
+fn only_a_separate_arrow_can_stand_between_the_stock_counts() {
+    let mut page = vec![
+        label("回复训练值", 150, 150), label("能量饮料30", 150, 240),
+        label("持有数", 20, 380), label("750", 120, 380),
+        label("》", 195, 380), label("749", 270, 380),
+        label("取消", 80, 340), label("确定", 240, 450),
+    ];
+    for arrow in ["》", ">", "→", "▶"] {
+        page[4].text = arrow.into();
+        assert_eq!(drink_offer(&page), Some((1, 30, 750)));
+        assert!(matches!(act(&page), ActionIntent::ConsumableTap { .. }));
+    }
+    for ambiguous in ["7", "》1", "瓶", "×", ""] {
+        page[4].text = ambiguous.into();
+        for confidence in [0.84, 0.99] {
+            page[4].confidence = confidence;
+            assert_eq!(drink_offer(&page), None);
+            assert!(!matches!(act(&page), ActionIntent::ConsumableTap { .. }));
+        }
+    }
+    for x in [145, 235] {
+        page[4] = label("》", x, 380);
+        assert_eq!(drink_offer(&page), None, "overlapping boxes at {x}");
+    }
 }
 
 #[test]

@@ -64,7 +64,7 @@ impl VisionSkillShopController {
             return (wait_act("await skill purchase receipt"), false);
         }
         if shop.confirm_tap.is_some() && self.staged.is_empty()
-            && !matches!(self.phase, ShopPhase::AwaitingStage(_))
+            && self.phase.outstanding().is_none()
         {
             // Clearing a cart is free. Buying one nobody here planned is not.
             return (shop.reset_tap.map_or_else(
@@ -176,27 +176,20 @@ impl VisionSkillShopController {
         }
 
         let mut retry = None;
-        if let ShopPhase::AwaitingStage(step) = &self.phase {
-            if self.stage_observed(step, shop, catalog, frame.height) {
+        if let Some(step) = self.phase.outstanding().cloned() {
+            if self.stage_observed(&step, shop, catalog, frame.height) {
                 self.staged.insert(step.skill_id, step.cost);
                 self.phase = ShopPhase::Staging;
                 progress = true;
-            } else if !self.unanswered() || shop.skill_pt.is_none() {
-                return (wait_act("await skill stage confirmation"), false);
-            } else if self.unspent_sp() != shop.skill_pt {
-                if self.start_overs > 0 {
-                    self.unprovable.insert(step.skill_id);
-                }
-                return self.exit_shop(ShopExitOutcome::InsufficientEvidence, shop);
-            } else if self.stage_repeated || self.staged.is_empty() != shop.confirm_tap.is_none() {
-                return (wait_act("await skill stage confirmation"), false);
+            } else if let Some(action) = self.await_selection(&step, shop, view) {
+                return action;
             } else {
                 // An unchanged cart permits one more try at the same quote. Only a
                 // confirmed selection counts as progress, even if the button moved.
-                retry = Some(step.clone());
+                retry = Some(step);
             }
         }
-        if retry.is_some() || matches!(self.phase, ShopPhase::Staging | ShopPhase::Locating(_)) {
+        if retry.is_some() || matches!(self.phase, ShopPhase::Staging | ShopPhase::Locating { .. }) {
             if self.staged.len() == self.target_quotes.len() {
                 let intent = shop.confirm_tap.map_or_else(
                     || wait_act("await confirm button activation"),
@@ -219,7 +212,7 @@ impl VisionSkillShopController {
                 }
                 // The scene can be stable while a list is still coasting.
                 // A moving plus must settle on the same quoted row in a new frame.
-                if let ShopPhase::Locating(prior) = &mut self.phase {
+                if let ShopPhase::Locating { prior, .. } = &mut self.phase {
                     if prior.as_ref().is_none_or(|p| p.id != id || p.point != pt) {
                         *prior = Some(state::LocatedSkill { frame: frame_id, id, point: pt });
                         return (wait_act("verify skill button after scroll"), progress);
@@ -231,11 +224,13 @@ impl VisionSkillShopController {
                 self.pending_tap = Some(PurchaseStep { skill_id: id, cost });
                 return (tap_act(pt, format!("stage skill: {label}")), progress);
             }
-            if retry.is_some() {
-                return (wait_act("await skill stage confirmation"), false);
-            }
             if scrollbar == ScrollbarState::Unknown {
                 return (wait_act("await skill list scrollbar"), progress);
+            }
+            if let Some(step) = retry {
+                let intent = self.seek_outstanding(shop, view, step.skill_id)
+                    .unwrap_or_else(|| wait_act("await skill stage confirmation"));
+                return (intent, false);
             }
             return match self.seek_target(shop, frame.height, view) {
                 Ok(intent) => (intent, progress),

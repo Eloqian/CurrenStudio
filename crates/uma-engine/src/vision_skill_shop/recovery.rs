@@ -1,10 +1,10 @@
 //! What a visit does when a page stays unclear or a touch is lost: look at the
 //! whole list again, after the career buy skill by skill, then leave.
 use super::state::{ASK_PHASE, MAX_START_OVERS, ShopExitOutcome, ShopPhase};
-use super::{ActionIntent, ObservedSkillShop, SkillVisitPhase, VisionSkillShopController, tap_act, wait_act};
+use super::{ActionIntent, ListView, ObservedSkillShop, ScrollbarState, SkillVisitPhase, VisionSkillShopController, tap_act, wait_act};
 use crate::runtime_parity::{receipts::{TurnEvidence, Watched}, state::RuntimeController};
 use crate::{CommittedSnapshot, ObservedControls};
-use uma_brain::GameCatalog;
+use uma_brain::{GameCatalog, PurchaseStep};
 use uma_core::SceneId;
 use uma_vision::ScreenSnapshot;
 
@@ -59,6 +59,37 @@ impl VisionSkillShopController {
 
     pub(super) fn unspent_sp(&self) -> Option<u32> {
         self.batch_opening_sp?.checked_sub(self.staged.values().sum())
+    }
+
+    /// None permits the one repeat. Scrolling to find the dispatched row never
+    /// renews its touch budget or confirms a selection from the price alone.
+    pub(super) fn await_selection(
+        &mut self, step: &PurchaseStep, shop: &ObservedSkillShop, view: ListView,
+    ) -> Option<(ActionIntent, bool)> {
+        let wait = || Some((wait_act("await skill stage confirmation"), false));
+        if shop.skill_pt.is_none() || (matches!(self.phase, ShopPhase::AwaitingStage(_)) && !self.unanswered()) {
+            return wait();
+        }
+        if self.unspent_sp() == shop.skill_pt {
+            if self.stage_repeated || self.staged.is_empty() != shop.confirm_tap.is_none() {
+                return wait();
+            }
+            return None;
+        }
+        // The original touch can take effect while its row is still off screen.
+        if self.cart_matches_price(shop, step.cost) {
+            if shop.scrollbar.effective_state() == ScrollbarState::Unknown {
+                return wait();
+            }
+            self.place_page(shop, view.screen);
+            if let Some(intent) = self.seek_outstanding(shop, view, step.skill_id) {
+                return Some((intent, false));
+            }
+        }
+        if self.start_overs > 0 {
+            self.unprovable.insert(step.skill_id);
+        }
+        Some(self.exit_shop(ShopExitOutcome::InsufficientEvidence, shop))
     }
 
     /// A planned skill cannot be put in the cart as planned. Pay for what is

@@ -81,13 +81,17 @@ pub(crate) fn observe_skill_modal(
 }
 
 impl VisionSkillShopController {
+    pub(super) fn cart_matches_price(&self, shop: &ObservedSkillShop, cost: u32) -> bool {
+        shop.confirm_tap.is_some() && self.unspent_sp().and_then(|sp| sp.checked_sub(cost))
+            .is_some_and(|after| shop.skill_pt == Some(after))
+    }
+
     pub(super) fn stage_observed(
         &self, step: &uma_brain::PurchaseStep, shop: &ObservedSkillShop, cat: Option<&GameCatalog>, height: u32,
     ) -> bool {
         let Some(catalog) = cat else { return false };
         let Some(skill) = catalog.skill_by_id(step.skill_id) else { return false };
-        let paid = self.unspent_sp().and_then(|sp| sp.checked_sub(step.cost));
-        if shop.confirm_tap.is_none() || paid.is_none() || paid != shop.skill_pt {
+        if !self.cart_matches_price(shop, step.cost) {
             return false;
         }
         let name = normalize_skill_name(&skill.name);
@@ -101,7 +105,8 @@ impl VisionSkillShopController {
                 })
         };
         shop.cards.iter().any(|c| {
-            if touched(c) { return true; }
+            // A drag invalidates the touched screen position. The title can still prove the row.
+            if !matches!(self.phase, super::ShopPhase::Locating { .. }) && touched(c) { return true; }
             if !super::visit::card_title_trusted(c, cat) { return false; }
             let observed = normalize_skill_name(&c.name_ocr);
             (c.cart_state() == uma_vision::skill_scan::SkillCartState::Staged && observed == name

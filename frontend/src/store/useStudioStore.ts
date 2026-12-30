@@ -211,10 +211,28 @@ let askedRev = -1;
 const SAVE_TRIES = 4;
 let saveQueue: Promise<void> = Promise.resolve();
 let pendingSaves = 0;
-/** Only dismissing this error acknowledges the rollback to saved settings. */
-let saveErrorId: number | null = null;
+/** A later save resolves only the fields it actually edited. Never keep their values here. */
+let saveFailure: { toastId: number; fields: Set<string> } | null = null;
 /** Bumped by pause and stop, so a start still waiting for a save does not go through. */
 let haltSeq = 0;
+
+/** Compare the edit as shown, before it is replayed on newer settings from the engine.
+ * Lists are replaced as a whole. Unchanged sections share the same object. */
+function editedFields(before: AppConfig, after: AppConfig): string[] {
+  const fields: string[] = [];
+  const record = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  const visit = (a: unknown, b: unknown, path: string[]) => {
+    if (a === b) return;
+    if (record(a) && record(b)) {
+      for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) visit(a[key], b[key], [...path, key]);
+    } else {
+      fields.push(JSON.stringify(path));
+    }
+  };
+  visit(before, after, [before.ops.active_profile]);
+  return fields;
+}
 
 function closeSocket(): void {
   const closing = socket;
@@ -245,7 +263,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
 
   /** An error stays on screen until something the user does works. */
   const clearError = (): void => {
-    if (get().toast?.tone === "error") set({ toast: null });
+    const { toast } = get();
+    if (toast?.tone === "error" && toast.id !== saveFailure?.toastId) set({ toast: null });
   };
 
   /** The connected engine, or null after telling the user why nothing will happen. */
@@ -278,17 +297,29 @@ export const useStudioStore = create<StudioState>((set, get) => {
     pendingSaves += 1;
     saveQueue = saveQueue.then(task).finally(() => {
       pendingSaves -= 1;
+      // Settle optimistic edits even when a queued profile change was cancelled.
+      if (pendingSaves === 0 && confirmedConfig && get().connection !== "demo" && get().config !== confirmedConfig) {
+        set({ config: confirmedConfig });
+      }
     });
     return saveQueue;
+  };
+
+  const explainRollback = (reason: string): number => {
+    get().showToast("error", reason + "请重新保存，或关闭这条提示后使用已保存的设置。");
+    return toastSeq;
+  };
+
+  const canUseSavedSettings = (action: string): boolean => {
+    if (!saveFailure) return true;
+    saveFailure.toastId = explainRollback(`刚才的设置没保存成功，${action}。`);
+    return false;
   };
 
   /** A blur can queue the edit just before the click that consumes these settings. */
   const settingsReady = async (action: string): Promise<boolean> => {
     await saveQueue;
-    if (saveErrorId === null) return true;
-    get().showToast("error", `刚才的设置没保存成功，${action}。请重新保存，或关闭这条提示后使用已保存的设置。`);
-    saveErrorId = toastSeq;
-    return false;
+    return canUseSavedSettings(action);
   };
 
   /** Starts only with the settings on screen. */
@@ -322,8 +353,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     for (let attempt = 1; ; attempt++) {
       const current = confirmedConfig ?? (await readConfig(boot));
       if (current.ops.active_profile !== owner) {
-        set({ config: current });
-        throw new HttpError(409, "config_outdated", "另一个窗口已切换方案，请确认当前方案");
+        throw new HttpError(409, "config_outdated", "请确认当前方案");
       }
       try {
         await write(current, configRev);
@@ -339,8 +369,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
   const reloadConfig = (boot: BootstrapInfo, onError?: (err: unknown) => void): Promise<void> =>
     enqueueSave(async () => {
       try {
-        const config = await readConfig(boot);
-        if (pendingSaves === 1) set({ config });
+        await readConfig(boot);
       } catch (err) {
         onError?.(err);
       }
@@ -394,8 +423,6 @@ export const useStudioStore = create<StudioState>((set, get) => {
       });
       await readConfig(boot);
     }
-    if (confirmedConfig) set({ config: confirmedConfig });
-    saveErrorId = null;
     await loadProfiles(boot);
   };
 
@@ -466,7 +493,6 @@ export const useStudioStore = create<StudioState>((set, get) => {
         confirmedConfig = config;
         configRev = snapshot.config_rev;
         askedRev = -1;
-        saveErrorId = null;
         set((s) => ({
           connection: "live",
           connectError: null,
@@ -545,13 +571,16 @@ export const useStudioStore = create<StudioState>((set, get) => {
       }
     },
     dismissToast: () => {
-      if (get().toast?.id === saveErrorId) saveErrorId = null;
+      if (saveFailure && get().toast?.id === saveFailure.toastId) saveFailure = null;
       set({ toast: null });
     },
 
     updateConfig: async (updater, announce) => {
-      const owner = get().config.ops.active_profile;
-      set((s) => ({ config: updater(s.config) }));
+      const before = get().config;
+      const owner = before.ops.active_profile;
+      const changed = updater(before);
+      const fields = editedFields(before, changed);
+      set({ config: changed });
       if (get().connection === "demo") return true;
       const boot = requireEngine();
       if (!boot) return false;
@@ -565,16 +594,20 @@ export const useStudioStore = create<StudioState>((set, get) => {
             configRev = rev + 1;
             applySnapshot(answer);
           });
-          saveErrorId = null;
           saved = true;
-          clearError();
-          if (announce) get().showToast("ok", announce);
+          if (saveFailure) {
+            for (const field of fields) saveFailure.fields.delete(field);
+            if (!saveFailure.fields.size) saveFailure = null;
+          }
+          if (!saveFailure) {
+            clearError();
+            if (announce) get().showToast("ok", announce);
+          }
         } catch (err) {
-          reportError("保存设置", err);
-          saveErrorId = toastSeq;
+          const failed = saveFailure?.fields ?? new Set<string>();
+          for (const field of fields) failed.add(field);
+          saveFailure = { fields: failed, toastId: explainRollback(describeError("保存设置", err).text) };
         }
-        // Later edits are still queued on top of this one; only the last save settles the screen.
-        if (pendingSaves === 1 && confirmedConfig) set({ config: confirmedConfig });
       });
       return saved;
     },
@@ -631,6 +664,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (!boot) return;
       const owner = get().config.ops.active_profile;
       await enqueueSave(async () => {
+        if (!canUseSavedSettings("暂未切换方案")) return;
         try {
           await changeProfile(boot, owner, name, "switch");
           get().showToast("ok", `已换成方案“${name}”`);
@@ -645,6 +679,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (!boot) return;
       const owner = get().config.ops.active_profile;
       await enqueueSave(async () => {
+        if (!canUseSavedSettings("暂未另存方案")) return;
         try {
           await changeProfile(boot, owner, name, "copy");
           get().showToast("ok", `已存为方案“${name}”`);
@@ -667,6 +702,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     exportProfileForShare: async (name) => {
       const boot = requireEngine();
       if (!boot) return;
+      await saveQueue;
       try {
         if (!(await saveJsonFile(`${name}.curren-profile.json`, await fetchProfileShare(boot, name)))) return;
         get().showToast("ok", `已导出方案“${name}”，已自动去掉通知密钥和本机路径`);
@@ -677,7 +713,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
 
     importProfilesFromJson: async (raw) => {
       const boot = requireEngine();
-      if (!boot) return false;
+      if (!boot || !(await settingsReady("暂未导入方案"))) return false;
       try {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         const bundle =
