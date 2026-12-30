@@ -122,20 +122,25 @@ impl Played {
         let proved = |kind: &&Kind| {
             if with_her(kind) { hers == Some(true) } else { alone && !shown.contains(&None) && after(kind) == shown }
         };
-        let proven = ways.iter().find(proved);
+        let mut matches = ways.iter().filter(proved);
+        let by_levels = matches.next();
         let fits = |kind: &&Kind| {
             hers != Some(!with_her(kind)) && !after(kind).iter().zip(shown).any(|(known, shown)| known.zip(shown).is_some_and(|(a, b)| a != b))
         };
-        let doubted = proven.is_none() || shown.contains(&None);
-        let chosen = proven.or_else(|| ways.first().filter(fits)).cloned();
+        let doubted = by_levels.is_none() || shown.contains(&None);
+        let chosen = match (by_levels, page) {
+            (Some(rest @ Kind::Rest), Page::Training(slot)) =>
+                rest_or_failed_training(rest, &ways, slot, stats[usize::from(slot)]),
+            _ => by_levels.or_else(|| ways.first().filter(fits)),
+        };
         // Equal colour totals can fit several different trainings. Only the
         // printed gains can distinguish them when more than one slot fits.
         let paid = |kind: &&Kind| matches!(kind, Kind::Train { slot, .. } if paid_training(tracker, *slot, &stats) == Some(true));
-        let unique = ways.iter().filter(fits).filter(paid).count() == 1;
-        let witnessed = chosen.as_ref().filter(|kind| {
-            (unique && paid(kind)) || (proved(kind) && ways.iter().filter(proved).count() == 1)
+        let witnessed = chosen.filter(|kind| {
+            (by_levels.is_some() && matches.next().is_none())
+                || (paid(kind) && ways.iter().filter(fits).filter(paid).count() == 1)
         });
-        let pending = match (&chosen, page) {
+        let pending = match (chosen, page) {
             (Some(Kind::Train { slot, .. }), Page::Training(selected)) if *slot == selected && witnessed.is_none() => Some(selected),
             _ => None,
         };
@@ -144,7 +149,7 @@ impl Played {
         }
         let history = &mut tracker.uaf.history;
         history.pending_action = None;
-        if let Some(kind) = chosen {
+        if let Some(kind) = chosen.cloned() {
             if doubted {
                 self.doubted = Some(Box::new(history.clone()));
             }
@@ -157,6 +162,18 @@ impl Played {
         if let Some(before) = self.doubted.take() {
             tracker.uaf.before_restored_action = Some(before);
         }
+    }
+}
+
+/// A failed training leaves the same three totals as a rest. Without evidence
+/// of either, let the next board's level gains distinguish the two.
+fn rest_or_failed_training<'a>(rest: &'a Kind, ways: &'a [Kind], slot: u8, now: Option<u16>) -> Option<&'a Kind> {
+    let selected = ways.iter().find(|k| matches!(k, Kind::Train { slot: s, .. } if *s == slot))?;
+    match selected {
+        Kind::Train { fail_rate: Some(0), .. } => Some(rest),
+        Kind::Train { fail_rate: Some(1..), stat_before: Some(before), .. }
+            if now.is_some_and(|after| after < *before) => Some(selected),
+        _ => None,
     }
 }
 

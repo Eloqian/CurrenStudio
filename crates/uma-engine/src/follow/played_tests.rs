@@ -2,6 +2,9 @@ use super::*;
 use uma_core::{ScenarioKind, SourceEpoch, UafSportColor::{Blue, Red, Yellow}};
 use uma_vision::{ObservedTileDetail, UafLobbyObservation, UafTrainingObservation, VisionTurnObservation};
 
+#[path = "played_tests/failure.rs"]
+mod failure;
+
 const GAINS: [u8; 5] = [5, 4, 6, 3, 7];
 
 /// A career watched from its first turn, one picture at a time, as following does.
