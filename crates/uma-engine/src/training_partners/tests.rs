@@ -1,6 +1,39 @@
 use super::*;
 
 #[test]
+fn a_missing_bond_only_holds_a_preview_that_needs_it() {
+    let db = crate::runtime_tests::packaged_cards();
+    let refs = PartnerReferences { cards: Some(db), deck_seen: true, portraits: None };
+    for (id, limit_break, slot, expected) in [
+        (30183, 4, 2, true),  // Power on power, friendship depends on the current gauge.
+        (30183, 4, 1, false), // Her unique only changes friendship.
+        (20008, 4, 2, false), // Stamina on power without a bond-dependent bonus.
+        (30188, 2, 0, false), // A friend can participate with the gauge obscured.
+        (30178, 4, 2, true),  // A mood bonus can change even off specialty.
+        (30083, 4, 2, true),  // Extra training bonus off specialty.
+        (30081, 1, 2, false), // The group's unique has not been unlocked.
+        (30081, 2, 2, true),
+    ] {
+        let mut tracker = crate::vision_career::VisionCareerTracker::default();
+        tracker.deck_slots[0] = Some(ObservedDeckSlot {
+            slot: 0, card_id: Some(id), limit_break: Some(limit_break), live_vector: None,
+        });
+        tracker.card_bonds[0] = Some(79);
+        let mut tile = ObservedTileDetail {
+            slot, partners: vec![ObservedPartner {
+                occupied: true, deck_slot: Some(0), card_type: refs.card_type(id), ring: Some(false),
+                ..Default::default()
+            }], ..Default::default()
+        };
+        assert_eq!(refs.partners_unsettled(&tracker, &tile), expected, "{id} LB{limit_break}, slot {slot}");
+        for bond in [0, 79, 80, 100] {
+            tile.partners[0].bond_pct = Some(bond);
+            assert!(!refs.partners_unsettled(&tracker, &tile));
+        }
+    }
+}
+
+#[test]
 fn duplicate_type_and_npc_partner_resolution_uses_partner_index_and_fails_closed() {
     use uma_vision::{CardSignature, CardSignatureIndex, ObservedPartner};
 

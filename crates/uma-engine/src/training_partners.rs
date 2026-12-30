@@ -26,20 +26,28 @@ impl PartnerReferences<'_> {
         u8::try_from(self.cards?.card_type(i32::try_from(id).ok()?)?).ok()
     }
 
-    /// During a training preview the group ring can still be fading in and the
-    /// next partner's hint can cover Ryoka's bond. Leave the preview open for
-    /// the next observation while the current page can still supply the value.
+    /// A hint can hide a bond after the training rewards have settled. On a
+    /// card's own training that bar decides whether friendship is active.
+    /// Keep the page open for both the ordinary and the read-ahead sweep.
     pub(crate) fn partners_unsettled(&self, tracker: &crate::vision_career::VisionCareerTracker, tile: &ObservedTileDetail) -> bool {
         let ctx = TileEvalCtx::new(*self, &tracker.deck_slots);
-        let group = ctx.types.contains(&Some(6));
+        let has_group = ctx.types.contains(&Some(6));
         tile.partners.iter().filter(|p| p.occupied).any(|p| {
-            let ring = group && p.ring.is_none();
-            let bond = ctx.has_ryoka_card == Some(false) && p.bond_pct.is_none();
+            let ring = has_group && p.ring.is_none();
+            let bond = p.bond_pct.is_none();
             if !ring && !bond {
                 return false;
             }
-            match ctx.by_portrait(&ctx.scores(p, &tracker.partner_vectors)) {
-                Some(PartnerId::Deck(s)) => ring && ctx.types[s] == Some(6),
+            let scores = ctx.scores(p, &tracker.partner_vectors);
+            match ctx.identify(p, &scores, ctx.by_portrait(&scores)) {
+                Some(PartnerId::Deck(s)) => {
+                    let group = ctx.types[s] == Some(6);
+                    if group && ring { return true; }
+                    let Some((db, card)) = self.cards.zip(tracker.deck_slots[s].as_ref()) else { return false };
+                    let Some((id, lb)) = card.card_id.zip(card.limit_break) else { return false };
+                    let shining = if group { p.ring } else { p.is_rainbow };
+                    bond && db.uaf_training_needs_bond(id as i32, lb, tile.slot, shining)
+                }
                 Some(PartnerId::Npc(s)) => bond && s == 2 && ctx.restored_role_matches(p) == Some(true),
                 None => ring && p.card_type == Some(6),
             }
@@ -149,6 +157,26 @@ impl<'a> TileEvalCtx<'a> {
         }
     }
 
+    fn identify(&self, part: &ObservedPartner, scores: &Scores, portrait: Option<PartnerId>) -> Option<PartnerId> {
+        // A badge cannot break a close contest with staff: they have no badge.
+        let staff = best(&scores.npcs);
+        let settled = self.refs.deck_seen && portrait.is_some() || matches!(portrait, Some(PartnerId::Npc(_)));
+        match by_badge(&self.types, part.card_type).filter(|_| !settled).as_deref() {
+            _ if portrait.is_none() && staff.is_some_and(|(_, s)| s >= STAFF_MATCH) => None,
+            // A portrait that clearly shows another card means one of the two is misread.
+            Some(&[only]) => Some(PartnerId::Deck(only)).filter(|own| portrait.is_none_or(|p| p == *own)),
+            Some(slots) => scores.within(slots),
+            // Without any reference the crop of the deck page is all there is.
+            None if best(&scores.strongest()).is_none() && staff.is_none() => part.deck_slot
+                .filter(|&s| s < 6).map(PartnerId::Deck).or_else(|| part.npc_slot.map(PartnerId::Npc)),
+            // A card of another type than the badge is somebody else.
+            None => portrait.filter(|p| match *p {
+                PartnerId::Deck(s) => settled || part.card_type.is_none() || self.types[s].is_none() || self.types[s] == part.card_type,
+                PartnerId::Npc(_) => true,
+            }),
+        }
+    }
+
     /// Whom the portrait shows without the help of the badge.
     fn by_portrait(&self, scores: &Scores) -> Option<PartnerId> {
         let deck = scores.strongest();
@@ -223,23 +251,7 @@ impl PartnerReferences<'_> {
             }
             let scores = ctx.scores(part, cached);
             let portrait = ctx.by_portrait(&scores);
-            // A badge cannot break a close contest with staff: they have no badge.
-            let staff = best(&scores.npcs);
-            let settled = self.deck_seen && portrait.is_some() || matches!(portrait, Some(PartnerId::Npc(_)));
-            let named = match by_badge(&types, part.card_type).filter(|_| !settled).as_deref() {
-                _ if portrait.is_none() && staff.is_some_and(|(_, s)| s >= STAFF_MATCH) => None,
-                // A portrait that clearly shows another card means one of the two is misread.
-                Some(&[only]) => Some(PartnerId::Deck(only)).filter(|own| portrait.is_none_or(|p| p == *own)),
-                Some(slots) => scores.within(slots),
-                // Without any reference the crop of the deck page is all there is.
-                None if best(&scores.strongest()).is_none() && staff.is_none() => part.deck_slot
-                    .filter(|&s| s < 6).map(PartnerId::Deck).or_else(|| part.npc_slot.map(PartnerId::Npc)),
-                // A card of another type than the badge is somebody else.
-                None => portrait.filter(|p| match *p {
-                    PartnerId::Deck(s) => settled || part.card_type.is_none() || types[s].is_none() || types[s] == part.card_type,
-                    PartnerId::Npc(_) => true,
-                }),
-            };
+            let named = ctx.identify(part, &scores, portrait);
             (part.deck_slot, part.npc_slot) = (None, None);
             match named {
                 Some(PartnerId::Npc(s)) => {

@@ -372,3 +372,69 @@ fn a_burst_cannot_close_a_training_over_an_unread_scenario_bond() {
     }
     assert_eq!(dev.inputs(), 0);
 }
+
+/// The first read of the power page lacked the power card's bond, including
+/// during a second sweep. The next frame on that very page showed it.
+#[test]
+fn a_late_specialty_bond_reaches_the_search_without_another_tap() {
+    use crate::{PartnerReferences, vision_sweep::SweepAction};
+    let (svc, dev, ledger) = session(10);
+    let db = crate::runtime_tests::packaged_cards();
+    let game = svc.committer.read().unwrap().latest().unwrap().clone();
+    let ids = [30188, 20008, 30179, 30187, 30178, 30183];
+    let index: uma_vision::CardSignatureIndex =
+        serde_json::from_str(include_str!("../../../../resources/vision_refs/partner_portrait_signatures.json")).unwrap();
+    let partner = |slot: usize, bond_pct| uma_vision::ObservedPartner {
+        occupied: true, card_type: Some(db.card_type(ids[slot] as i32).unwrap() as u8),
+        portrait_vector: Some(index.entry_vectors(ids[slot]).next().unwrap().to_vec()),
+        bond_pct, has_hint: Some(true), ring: Some(false), ..Default::default()
+    };
+    let page = ObservedControls {
+        hud_turn: Some(VisionTurnObservation { turn: Some(10), ..Default::default() }),
+        selected_training: Some(2),
+        selected_tile_detail: Some(ObservedTileDetail {
+            slot: 2, stat_gains: [1, 9, 22, 1, 0].map(Some), skill_pt_gain: Some(13), fail_rate: Some(0),
+            vital_delta_pct: Some(-17.), partners: vec![partner(5, None), partner(1, Some(53))],
+            ..Default::default()
+        }), ..Default::default()
+    };
+    {
+        let mut rt = svc.runtime.lock().unwrap();
+        rt.card_db = Some(db.clone());
+        rt.partner_index = Some(Arc::new(index));
+        let v = &mut rt.vision_tracker;
+        v.deck_slots = std::array::from_fn(|slot| Some(uma_vision::ObservedDeckSlot {
+            slot, card_id: Some(ids[slot]), limit_break: Some(if slot == 0 { 2 } else { 4 }), live_vector: None,
+        }));
+        v.uaf.deck_seen = true;
+        v.card_bonds[..6].copy_from_slice(&[45, 53, 63, 58, 59, 64].map(Some));
+        v.bundle.as_mut().unwrap().swept_mask = 31;
+        v.look_again(&["tile_3".into(), "training_preview".into()]);
+        let b = v.bundle.as_mut().unwrap();
+        (b.lobby_vital_pct, b.max_vital, b.mood) = (Some(65.625), Some(104), Some(5));
+        v.uaf.history.tile_level_gains[2] = Some(6);
+        v.uaf.history.training_colors[2] = Some(uma_core::UafSportColor::Yellow);
+    }
+    let early = page.clone();
+    svc.set_frame_observer(Some(Arc::new(move |_, _, _, _| early.clone())));
+    svc.runtime_bridge().record_shot(&picture(Some(2), true), &mapper(), Vec::new());
+    let mut rt = svc.runtime.lock().unwrap();
+    let rt = &mut *rt;
+    let refs = PartnerReferences { cards: Some(db), portraits: rt.partner_index.as_deref(), deck_seen: true };
+    let v = &mut rt.vision_tracker;
+    let swept = v.bundle.as_ref().unwrap().swept_mask;
+    let (waiting, _) = rt.vision_sweeper.step(&game, SceneId::Training, 11, 500, &page, v, refs);
+    let mut clear = page;
+    clear.selected_tile_detail.as_mut().unwrap().partners[0].bond_pct = Some(71);
+    let (action, captured) = rt.vision_sweeper.step(&game, SceneId::Training, 12, 600, &clear, v, refs);
+    let (input, needs) = v.assemble_uaf_input(&Default::default(), None, Some(db), Default::default()).unwrap();
+    let tile = input.tiles[2].unwrap();
+    assert!(tile.card_multiplier.is_some(), "{:?}", needs.raw);
+    assert!(!tile.shining);
+    assert_eq!((swept, v.card_bonds[5], input.cards[5].friendship), (0b11011, Some(71), Some(71)));
+    assert!(matches!(waiting, SweepAction::Wait(_)) && matches!(action, SweepAction::Done) && captured);
+    assert!(v.bundle.as_ref().unwrap().sweep_complete);
+    assert!(!needs.items.iter().any(|m| m.slot == Some(2) && m.code.starts_with("training_")), "{:?}", needs.items);
+    assert_eq!(dev.inputs(), 0);
+    assert!(std::fs::read(&ledger.0).unwrap_or_default().is_empty());
+}

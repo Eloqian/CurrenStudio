@@ -267,7 +267,7 @@ fn only_the_group_in_a_mixed_deck_needs_its_ring_even_with_an_unreadable_badge()
     for id in [30188, 30137, 30178, 102] {
         for badge in [None, Some(5), Some(6)] {
             let p = uma_vision::ObservedPartner {
-                occupied: true, card_type: badge, portrait_vector: Some(index.entry_vectors(id).next().unwrap().to_vec()),
+                occupied: true, card_type: badge, bond_pct: Some(60), portrait_vector: Some(index.entry_vectors(id).next().unwrap().to_vec()),
                 ..Default::default()
             };
             let detail = uma_vision::ObservedTileDetail { partners: vec![p], ..Default::default() };

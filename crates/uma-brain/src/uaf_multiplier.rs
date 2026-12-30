@@ -27,6 +27,22 @@ pub struct UafTrainingContext {
 }
 
 impl CardDatabase {
+    /// Whether this training preview must wait for the card's current bond.
+    pub fn uaf_training_needs_bond(&self, id: i32, limit_break: u8, training: usize, shining: Option<bool>) -> bool {
+        let specialty = self.card_type(id) == Some(training as i32);
+        if specialty && shining.is_none() {
+            return true;
+        }
+        // A card can have a bond threshold for a bonus unrelated to training.
+        let Some(unique) = self.uaf_cards.get(&id).and_then(|c| c.unique_at(limit_break)) else { return false };
+        let relevant = |key| matches!(key, 2 | 8) || (key == 1 && shining == Some(true));
+        match unique.kind {
+            1 | 2 => relevant(unique.params[2]) || relevant(unique.params[4]) || id == 30137,
+            3 => !specialty,
+            _ => false,
+        }
+    }
+
     /// Returns the model's card multiplier and whether any participant shines.
     /// `None` means an input was not read.
     ///
@@ -79,27 +95,18 @@ impl CardDatabase {
             match unique.map_or(0, |u| u.kind) {
                 // Stat, initial value, event, skill point or bond bonuses do not enter this factor.
                 0 | 5 | 12 | 15 | 18..=20 | 22 => {}
+                1..=3 if !self.uaf_training_needs_bond(member.id, member.limit_break, training, Some(shines))
+                    || i32::from(member.bond?) < args?[1] => {}
                 1 | 2 => {
-                    let [_, threshold, first, a, second, b] = args?;
-                    let relevant = |key| matches!(key, 2 | 8) || (key == 1 && shines);
-                    if (relevant(first) || relevant(second) || member.id == 30137)
-                        && i32::from(member.bond?) >= threshold
-                    {
-                        apply(first, a);
-                        apply(second, b);
-                        if member.id == 30137 {
-                            apply(1, 10);
-                            apply(2, 15);
-                        }
+                    let [_, _, first, a, second, b] = args?;
+                    apply(first, a);
+                    apply(second, b);
+                    if member.id == 30137 {
+                        apply(1, 10);
+                        apply(2, 15);
                     }
                 }
-                3 => {
-                    if self.card_type(member.id)? != training as i32
-                        && i32::from(member.bond?) >= args?[1]
-                    {
-                        bonus += 20.;
-                    }
-                }
+                3 => bonus += 20.,
                 4 => {
                     let share = match ctx.turn {
                         ..=34 => 0.0,
