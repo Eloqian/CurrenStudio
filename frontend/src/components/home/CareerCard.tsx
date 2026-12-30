@@ -68,7 +68,6 @@ function SportsPanel({ uaf }: { uaf: UafTurnState }) {
 /** Current career as last read from the screen. Unread values show a dash. While following, the advice shows the rest. */
 export function CareerCard({ compact = false }: { compact?: boolean }) {
   const luck = useStudioStore((s) => s.snapshot.career.luck);
-  const following = useStudioStore((s) => !!s.snapshot.follow);
   const game = useStudioStore((s) => s.snapshot.game);
   const uaf = useStudioStore((s) => s.snapshot.uaf);
   const targets = useStudioStore((s) => s.config.training.groups[0]?.targets);
@@ -103,8 +102,7 @@ export function CareerCard({ compact = false }: { compact?: boolean }) {
         </div>
       </div>}
 
-      {(seen?.turn || (following && luck.length > 0)) &&
-        <LuckRibbon points={luck} follow={following} turn={seen?.turn ? game.turn : undefined} />}
+      {seen?.turn && <LuckRibbon points={luck} turn={game.turn} />}
 
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
         {STATS.map((stat, i) => {

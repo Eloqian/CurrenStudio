@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { BookOpen, Check, ChevronRight, CircleCheck, NotebookText, Sprout, Timer, Trophy } from "lucide-react";
-import { duration, forecastView, formatScore, keptRoll, luckView } from "../../lib/careerReport";
+import { duration, keptRoll, luckView } from "../../lib/careerReport";
 import { statRank } from "../../lib/formatters";
 import { STATS } from "../../lib/labels";
 import { useCatalogItems } from "../../lib/useCatalog";
@@ -30,9 +30,7 @@ function Trainee({ id, large = false }: { id: number | null; large?: boolean }) 
 
 function Purchases({ report }: { report: CareerReport }) {
   const find = useCatalogItems("shop_skills", report.skills.map((s) => s.id));
-  if (!report.skills.length) return <p className="cs-luck-note">
-    {report.skill_spent === null ? "没有读到已确认的技能购买明细。" : "已核实技能点花费，没读到具体学了哪些技能。"}
-  </p>;
+  if (!report.skills.length) return <p className="cs-luck-note">没有读到已确认的技能购买明细。</p>;
   return (
     <ul className="cs-report-skills">
       {report.skills.map(({ id, cost }, index) => {
@@ -77,10 +75,6 @@ function SkillCost({ report }: { report: CareerReport }) {
   return report.skill_spent === null ? <>未读到花费</> : <>{report.skill_spent.toLocaleString()} Pt</>;
 }
 
-function skillSummary(report: CareerReport) {
-  return report.skills.length ? `已确认 ${report.skills.length} 个技能` : "技能花费";
-}
-
 function Report({ report, initial }: { report: CareerReport; initial: Tab }) {
   const [tab, change] = useState(initial);
   const skills = tab === "skills";
@@ -99,7 +93,7 @@ function Report({ report, initial }: { report: CareerReport; initial: Tab }) {
         </div>
       </div>
       <div className="cs-report-body">
-        <LuckRibbon final follow={report.number === null} points={report.luck} />
+        <LuckRibbon final points={report.luck} />
         {report.stats ? <div className="cs-report-stats">
           {STATS.map(({ key, color, label },i)=>{
             const value = report.stats![i];
@@ -114,7 +108,7 @@ function Report({ report, initial }: { report: CareerReport; initial: Tab }) {
             <button type="button" aria-pressed={skills} onClick={()=>change("skills")}><BookOpen size={15}/>已学技能</button>
             <button type="button" aria-pressed={!skills} onClick={()=>change("factors")}><Sprout size={15}/>因子结果</button>
           </div>
-          {skills ? <span>{skillSummary(report)} · <b><SkillCost report={report}/></b></span> :
+          {skills ? <span>已确认 {report.skills.length} 个 · <b><SkillCost report={report}/></b></span> :
             roll && <span>保留 <b>{roundPoints(roll.total)} 分</b></span>}
         </div>
         {skills ? <Purchases report={report}/> : report.factors && roll ? <KeptFactors choice={report.factors}/> :
@@ -127,9 +121,7 @@ function Report({ report, initial }: { report: CareerReport; initial: Tab }) {
 function Previous({ report }: { report: CareerReport }) {
   const [tab, show] = useState<Tab | null>(null);
   const roll = keptRoll(report);
-  const { score, start: luckStart } = luckView(report.luck);
-  const prediction = report.number === null || score === undefined ? forecastView(report.luck) : undefined;
-  const start = prediction?.start ?? luckStart;
+  const { score, start } = luckView(report.luck);
   return (
     <Card className="cs-previous">
       <header>
@@ -139,12 +131,9 @@ function Previous({ report }: { report: CareerReport }) {
       </header>
       <div className="cs-previous-body">
         <div className="cs-previous-id"><Trainee id={report.trainee_id} /><small><Timer size={13}/>{duration(report.elapsed_ms)}</small></div>
-        <div className="cs-previous-score">
-          <small>{start && start>1 ? "接手后胡度" : "最终胡度"}</small>
-          {prediction ? <b className="cs-bib-num">{formatScore(prediction.score)}</b> : <SignedScore value={score}/>}
-        </div>
-        {(prediction || score!==undefined) && <LuckChart mode="mini" points={prediction?.points ?? report.luck} projected={!!prediction}/>}
-        <div className="cs-previous-spent"><small>{skillSummary(report)}</small><b><SkillCost report={report}/></b></div>
+        <div className="cs-previous-score"><small>{start && start>1 ? "接手后胡度" : "最终胡度"}</small><SignedScore value={score}/></div>
+        {score!==undefined && <LuckChart mode="mini" points={report.luck}/>}
+        <div className="cs-previous-spent"><small>已确认 {report.skills.length} 个技能</small><b><SkillCost report={report}/></b></div>
       </div>
       {roll && <button type="button" className="cs-previous-kept" onClick={()=>show("factors")}>
         <span><CircleCheck size={15} color="var(--cs-mint)"/>保留因子</span>

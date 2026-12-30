@@ -123,22 +123,6 @@ export function describeReason(code: string): string {
   return REASONS[code] ?? UNKNOWN_REASON;
 }
 
-const LUCK_GAPS = new Map([
-  ["interrupted", "缺少连续的回合记录"],
-  ["action_unknown", "没能确认实际行动"],
-  ["result_unread", "没读全行动结果"],
-  ["preview_missing", "没读全同色训练的收益"],
-  ["linked_trainings", "多项同色训练都符合结果"],
-  ["result_conflict", "行动结果与预览对不上"],
-  ["action_not_evaluated", "没有对应行动的预期收益"],
-  ["objective_changed", "推演目标发生了变化"],
-  ["skill_points", "技能点变化没核对清楚"],
-]);
-
-export function describeLuckGap(code?: string): string | undefined {
-  return code ? LUCK_GAPS.get(code) : undefined;
-}
-
 export function describeError(what: string, err: unknown): UserError {
   if (err instanceof HttpError) {
     const known = err.code ? REASONS[err.code] : undefined;

@@ -538,13 +538,9 @@ export interface FactorChoice {
 
 export interface LuckPoint {
   turn: number;
-  /** Estimated ending score at the first completed search on this turn. */
-  projected_score?: number;
   total: number;
   /** Starts a new segment if no previous result could be compared. */
   joined: boolean;
-  /** Absent on the first point, measured intervals and older reports. */
-  gap?: string;
 }
 
 export interface CareerReport {
