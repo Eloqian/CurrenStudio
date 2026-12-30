@@ -67,7 +67,7 @@ export function ProfilesCard() {
         onConfirm: run,
       });
     } catch {
-      showToast("error", "读不懂这个方案文件，请确认是从本软件导出的 JSON。");
+      showToast("error", "读不懂这个方案文件。请确认它是从卡莲导出的 JSON 文件。");
     } finally {
       if (fileRef.current) fileRef.current.value = "";
     }

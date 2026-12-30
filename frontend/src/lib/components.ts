@@ -10,7 +10,7 @@ export interface ComponentCheck {
   needed: "always" | "career" | "ai_career" | "skills";
 }
 
-const REINSTALL = "这部分随软件附带，缺了多半是被杀毒软件删了。先恢复文件，再运行一次安装程序。";
+const REINSTALL = "这个组件随卡莲一起安装，可能被杀毒软件删除了。请先恢复文件，再运行一次安装程序。";
 
 export function checkComponents(p: PreflightReport): ComponentCheck[] {
   const checks: ComponentCheck[] = [
@@ -18,7 +18,7 @@ export function checkComponents(p: PreflightReport): ComponentCheck[] {
       name: "VC++ 运行库",
       ok: p.msvc_crt_loadable,
       effect: "没有装或者版本太旧，文字识别和 AI 都启动不了，不能开始。",
-      fix: "到 https://aka.ms/vc14/vc_redist.x64.exe 下载安装，再重新打开软件。",
+      fix: "到 https://aka.ms/vc14/vc_redist.x64.exe 下载并安装，然后重启卡莲。",
       needed: "always",
     },
     {

@@ -105,7 +105,7 @@ export function pageFromText(page: SharedPage, text: string, catalog?: readonly 
     const { skill_prefs: prefs } = source;
     const { stop_before_skills: manual } = prep;
     if ((!profile && data.卡莲技能 !== 1) || !skills(prefs) || !flag(manual)) return null;
-    const mode = manual ? "自己买技能" : prefs.buy_rule === "best_value" ? "软件自己挑" : "按单子买";
+    const mode = manual ? "自己买技能" : prefs.buy_rule === "best_value" ? "全程让卡莲挑技能" : "按单子买";
     return {
       description: `技能名单共 ${skillRanks(prefs).size} 个，${mode}。将替换本页的名单、购买和进化设置，其他页面不变。`,
       confirmLabel: "导入技能",

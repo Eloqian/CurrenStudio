@@ -19,7 +19,7 @@ const SURFACES = (["turf", "dirt"] as const).map((value) => ({ value, label: APT
 
 const LEFTOVER = [
   { value: "by_type", label: "按颜色买" },
-  { value: "best_value", label: "软件自己挑" },
+  { value: "best_value", label: "让卡莲挑" },
 ] as const;
 
 function BackButton({ onClick, children }: { onClick: () => void; children: string }) {
@@ -57,7 +57,7 @@ export function SkillsSection() {
       )}
       {auto && !prep.stop_before_skills && (
         <Notice action={<BackButton onClick={() => setSkills({ buy_rule: "configured_only" })}>改回按单子买</BackButton>}>
-          现在由软件自己挑技能，下面除了“不买”、“优先适合”和买的时间，都不起作用。
+          现在由卡莲挑技能。下方只有“不买”“优先适合”和购买时间设置会生效。
         </Notice>
       )}
 
@@ -105,7 +105,7 @@ export function SkillsSection() {
         </Line>
       </Card>
 
-      <CollapsibleSection icon={SlidersHorizontal} title="更多设置" subtitle="双圈、打折、进化，或者交给软件和自己买">
+      <CollapsibleSection icon={SlidersHorizontal} title="更多设置" subtitle="双圈、打折、进化，以及由谁买技能">
         <div className="flex flex-col gap-1">
           <ToggleRow
             title="不买双圈（◎）技能"
@@ -125,8 +125,8 @@ export function SkillsSection() {
             onChange={(skip_skill_evolution) => setSkills({ skip_skill_evolution })}
           />
           <ToggleRow
-            title="全程让软件自己挑"
-            description="途中和结束后都不按单子买。只想让它花剩下的点数，不用开这个，在上面“还有剩”里选"
+            title="全程让卡莲挑技能"
+            description="途中和结束后都不按单子买。只想用剩下的点数自动买技能，在上面“还有剩”里选“让卡莲挑”就好"
             checked={auto}
             onChange={(on) => setSkills({ buy_rule: on ? "best_value" : "configured_only" })}
           />

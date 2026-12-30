@@ -93,7 +93,7 @@ export function StatusCard() {
             disabled={nothingRuns}
             onClick={() => void setFollow(true)}
             className="cs-btn cs-btn-secondary px-5 py-2.5 text-[13.5px]"
-            title="你自己养成，软件看着画面给建议，不会替你点"
+            title="你来操作，卡莲只看画面给建议，不会替你点"
           >
             <Compass className="w-4 h-4" />
             跟随建议

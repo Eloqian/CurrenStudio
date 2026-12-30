@@ -3,7 +3,7 @@ import { hasTauriRuntime } from "../../lib/transport";
 import { useStudioStore } from "../../store/useStudioStore";
 import { Notice } from "../ui/Primitives";
 
-const REOPEN = "软件关掉或重新打开过以后，这个网页就不能用了。请打开软件，在“设置 > 窗口”里再点一次“在浏览器里打开”。";
+const REOPEN = "关闭或重启卡莲后，这个网页就失效了。请在卡莲的“设置 > 窗口”里再点一次“在浏览器里打开”。";
 
 /** Shown instead of the app until real data has been read. */
 export function ConnectionScreen() {
@@ -18,12 +18,12 @@ export function ConnectionScreen() {
       <div className="cs-card w-full max-w-md p-7 flex flex-col items-center text-center gap-3">
         <img src="/curren-icon.png" alt="" className="w-16 h-16 object-contain" draggable={false} />
         <h1 className="text-[17px] font-extrabold" style={{ color: "var(--cs-ink)" }}>
-          {connecting ? "正在启动…" : hasTauriRuntime() ? "后台服务没有启动" : "连不上软件"}
+          {connecting ? "正在启动…" : hasTauriRuntime() ? "后台服务没有启动" : "连不上卡莲"}
         </h1>
         {!connecting && (
           <>
             <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--cs-ink-muted)" }}>
-              {hasTauriRuntime() ? "现在不能操作模拟器，设置也读不出来。请先重试；还不行就关掉软件重新打开。" : REOPEN}
+              {hasTauriRuntime() ? "现在无法操作模拟器，也读不到设置。请先重试，仍然连不上就重启卡莲。" : REOPEN}
             </p>
             <div className="flex gap-2 mt-1">
               <button type="button" onClick={() => void connect()} className="cs-btn cs-btn-primary">

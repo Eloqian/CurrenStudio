@@ -21,15 +21,15 @@ export function WindowCard() {
         title="点 × 的时候"
         description={
           ops.close_to_tray
-            ? "窗口收进任务栏右下角的图标，养成和日常照常做。点图标或再打开一次软件就回来，右键图标可以退出"
-            : "软件会关掉，正在做的养成和日常也会停"
+            ? "窗口会缩到任务栏右下角，养成和日常照常进行。点击图标或重新打开卡莲就能恢复窗口，右键点击图标可以退出"
+            : "退出卡莲后，正在进行的养成和日常也会停止"
         }
         control={
           <SelectField
             label="点 × 的时候"
             value={ops.close_to_tray ? "tray" : "quit"}
             options={[
-              { value: "quit", label: "关掉软件" },
+              { value: "quit", label: "退出卡莲" },
               { value: "tray", label: "缩到右下角" },
             ]}
             onChange={(action) => setOps({ close_to_tray: action === "tray" })}
@@ -39,7 +39,7 @@ export function WindowCard() {
       {hasTauriRuntime() && (
         <SettingRow
           title="在浏览器里打开"
-          description="和这个窗口一样能操作。只能在这台电脑上打开，软件要一直开着"
+          description="仅限本机。用浏览器操作时，请保持卡莲运行"
           control={
             <button type="button" onClick={open} className="cs-btn cs-btn-secondary py-1.5">
               <ExternalLink className="w-3.5 h-3.5" />

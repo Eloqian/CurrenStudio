@@ -109,7 +109,7 @@ export function UpdateBox() {
             <p>
               {busy
                 ? "正在养成、做日常或跟随建议，等结束以后再更新。"
-                : "软件会关掉，装好后自动重新打开。设置、方案和记录都会保留。"}
+                : "卡莲会暂时退出，更新后自动重启。设置、方案和记录都会保留。"}
             </p>
             <Actions>
               <button
@@ -126,7 +126,7 @@ export function UpdateBox() {
           </>
         );
       case "installing":
-        return <p>软件马上会关掉。装好 {download.version} 以后会自动重新打开，请稍等。</p>;
+        return <p>卡莲即将退出，装好 {download.version} 后会自动重启，请稍等。</p>;
       case "failed":
         return (
           <>
@@ -202,7 +202,7 @@ export function UpdateBox() {
       {hasTauriRuntime() && (
         <label className="inline-flex items-center gap-2 cursor-pointer text-[12px]">
           <input type="checkbox" checked={autoCheck} onChange={(e) => setAutoCheck(e.target.checked)} />
-          打开软件时自动检查新版本和公告
+          启动时自动检查新版本和公告
         </label>
       )}
       {hasTauriRuntime() && download.can_install && (
