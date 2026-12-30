@@ -59,16 +59,38 @@ impl VisionSkillShopController {
         Some(pull.intent)
     }
 
-    /// Stay with the dispatched quote. If it is in view but unclear, wait for its
-    /// answer instead of seeking another planned row or dropping this one.
+    /// A darkened row can still be placed against the scanned list. A predicted
+    /// drag distance alone cannot prove which row carries a minus button.
+    pub(in crate::vision_skill_shop) fn quoted_row_at(
+        &self, id: u32, shop: &ObservedSkillShop, height: u32, card_y: f64, catalog: &GameCatalog,
+    ) -> bool {
+        let Some(look) = self.targets.get(&id) else { return false };
+        let neighbors = shop.cards.iter().filter(|c| {
+            c.card_y_norm != card_y && super::super::visit::card_title_trusted(c, Some(catalog))
+        });
+        self.offset_from_rows(neighbors, height).is_some_and(|offset| {
+            (look.y - f64::from(offset) - card_y * f64::from(height)).abs() <= row_tolerance(height)
+        })
+    }
+
+    /// Stay with the dispatched quote. An unread plus in view may be brought to
+    /// a different height once. Never retry the touch merely because we scrolled.
     pub(in crate::vision_skill_shop) fn seek_outstanding(
         &mut self, shop: &ObservedSkillShop, view: ListView, id: u32,
     ) -> Option<ActionIntent> {
-        let y = self.targets.get(&id)?.y;
-        if view.clear(y - f64::from(self.scan_offset_px)) {
+        let look = self.targets.get(&id)?;
+        let y = look.y;
+        let in_view = view.clear(y - f64::from(self.scan_offset_px));
+        if in_view && (!matches!(self.phase, ShopPhase::Locating { .. }) || look.tries > 0
+            || !self.unanswered() || self.unspent_sp() != shop.skill_pt)
+        {
             return None;
         }
-        self.seek_row(shop, view.screen, y, TO_TARGET)
+        let intent = self.seek_row(shop, view.screen, y, TO_TARGET)?;
+        if in_view {
+            self.targets.get_mut(&id)?.tries += 1;
+        }
+        Some(intent)
     }
 
     /// The drag that shows the next skill still missing in the cart, or the

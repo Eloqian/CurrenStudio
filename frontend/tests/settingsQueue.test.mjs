@@ -71,6 +71,7 @@ for (const action of ["sendTestNotification", "installUpdate"]) {
       assert.equal(saved().notify_every_run_summary, true);
       assert.deepEqual(effects, []);
       assert.equal(state().toast.tone, "error");
+      assert.equal(state().toast.detail, "HTTP 500 storage_error");
       state().showToast("error", "different error");
       state().dismissToast();
       await state()[action]();
@@ -118,4 +119,16 @@ test("a successful retry already in the same queue permits one test notification
   assert.deepEqual(await Promise.all([first, second]), [false, true]);
   assert.equal(saved().pushplus_token, "second");
   assert.deepEqual(effects, ["/api/control/notify/test"]);
+});
+
+test("export cannot replace a save failure with a stale download", async (t) => {
+  const { edit, effects, replies, state } = await settings(t, "saved");
+  replies.push(500);
+  const saving = edit({ pushplus_token: "replacement" });
+  await state().exportProfileForShare("default");
+  assert.equal(await saving, false);
+  assert.deepEqual(effects, []);
+  assert.match(state().toast.text, /暂未导出/);
+  assert.equal(state().toast.detail, "HTTP 500 storage_error");
+  assert.doesNotMatch(JSON.stringify(state().toast), /replacement|fixture/);
 });

@@ -369,7 +369,7 @@ mod binders_tests;
 mod w3b_calibration_tests;
 pub(crate) use controls::map_source_for_config;
 pub use uma_vision::universal_modal::is_account_takeover_text;
-pub(crate) use controls::parse_config;
+pub(crate) use controls::{config_body, parse_config};
 pub use controls::{OwnedDailyObservation, load_config_file, save_config_file};
 pub use daily_bind::DailySceneLayout;
 pub use rules::{RaceCalibration, RaceEvidence, RuleControlLayout, RuleTileBadges};

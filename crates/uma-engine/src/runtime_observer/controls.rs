@@ -85,11 +85,14 @@ pub(crate) fn parse_config(raw: &str) -> Result<AppConfig, String> {
     Ok(cfg)
 }
 
-pub fn save_config_file(path: &Path, cfg: &AppConfig) -> Result<(), crate::ControlError> {
+pub(crate) fn config_body(cfg: &AppConfig) -> Result<String, crate::ControlError> {
     cfg.validate_values().map_err(crate::ControlError::InvalidConfig)?;
     crate::validate_ops_config(&cfg.ops).map_err(|e| crate::ControlError::InvalidConfig(e.into()))?;
-    let body = cfg.to_json_pretty().map_err(|e| crate::ControlError::Internal(e.to_string()))?;
-    write_file_atomic(path, &body).map_err(crate::ControlError::Storage)
+    cfg.to_json_pretty().map_err(|e| crate::ControlError::Internal(e.to_string()))
+}
+
+pub fn save_config_file(path: &Path, cfg: &AppConfig) -> Result<(), crate::ControlError> {
+    write_file_atomic(path, &config_body(cfg)?).map_err(crate::ControlError::Storage)
 }
 
 pub(crate) fn map_source_for_config(_cfg: &AppConfig) -> StateSource {

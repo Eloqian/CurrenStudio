@@ -157,6 +157,33 @@ fn a_darkened_name_read_right_but_faintly_counts_at_its_place() {
 }
 
 #[test]
+fn a_darkened_upgrade_after_scrolling_needs_the_neighbor_and_the_minus() {
+    let cat = opt_catalog();
+    let step = PurchaseStep { skill_id: 200012, cost: 90 };
+    let mut ctrl = VisionSkillShopController {
+        batch_opening_sp: Some(500),
+        phase: ShopPhase::Locating { prior: None, retry: Some(step.clone()) },
+        ..Default::default()
+    };
+    let mut neighbor = card("短途齿轮", Some(160), SkillPlusState::Available);
+    neighbor.card_y_norm = 0.65;
+    let before = list(500, vec![card("顺时针○", Some(90), SkillPlusState::Available), neighbor.clone()]);
+    ctrl.upsert_visible(&before, 160, Some(&cat)).unwrap();
+    ctrl.targets.insert(step.skill_id, state::Look { y: 80.0, tries: 0 });
+    let mut after = list(410, vec![card("顺时针◎", Some(110), SkillPlusState::Available), neighbor]);
+    after.confirm_tap = Some((40, 120));
+    after.cards[0].confidence = 0.87;
+    for row in &mut after.cards { row.card_y_norm -= 0.05; }
+    let observed = |s: &ObservedSkillShop| ctrl.stage_observed(&step, s, Some(&cat), 160);
+    assert!(observed(&after));
+    after.cards[1].card_y_norm += 0.1;
+    assert!(!observed(&after));
+    after.cards[1].card_y_norm -= 0.1;
+    after.cards[0].minus_tap = None;
+    assert!(!observed(&after));
+}
+
+#[test]
 fn a_skill_that_never_proves_itself_costs_only_that_skill() {
     let mut v = Visit::new(SkillVisitPhase::PostCareer);
     v.prefs.staged_budgets[0].allow_fallback_skills = true;

@@ -8,6 +8,7 @@ use uma_vision::{ObservedScrollbar, SkillShopCard};
 
 /// Title, price (0 when learned), discount.
 mod faults;
+mod selection;
 
 const ROWS: [(&str, u32, u8); 60] = [
     ("Shadow Break", 0, 0), ("精诚所至，金石为开", 180, 10), ("胜利者☆飞扑", 140, 30), ("∴win Q.E.D.", 120, 40),
@@ -237,62 +238,6 @@ fn wishes(levels: &[(u32, i8)]) -> SkillPrefConfig {
 /// 追击 first, then the three second rings and 危险回避, 向前抢位 last.
 fn recorded_wishes() -> SkillPrefConfig {
     wishes(&[(201212, 3), (200161, 2), (200171, 2), (200251, 2), (201262, 2), (200592, 1)])
-}
-
-#[test]
-fn a_missed_plus_can_follow_its_quote_across_the_list_only_once() {
-    let mut prefs = wishes(&[(201212, 3)]);
-    prefs.min_pt_to_buy = 0;
-    prefs.must_buy_skill_ids = vec![201212];
-    let mut g = super::opt_tests::vision_game(120);
-    g.turn = 78;
-    let (mut frame, mapper) = (blank_frame(1, 0).0, ViewportMapper::from_size(720, 1280).unwrap());
-    (frame.width, frame.height, frame.bytes) = (720, 1280, vec![0; 720 * 1280 * 4].into());
-    // Covered by the sort bar, below, above, back at the very top, late selection during the scroll.
-    for (shift, late) in [(950, false), (985, false), (465, false), (0, false), (950, true), (0, true)] {
-        let mut shop = Game::new(60, 120);
-        let mut ctrl = VisionSkillShopController::default();
-        ctrl.observe_visit_phase(&g, SceneId::SkillPurchase, true, false);
-        let (mut taps, mut drags, mut confirmed) = (0, 0, false);
-        let mut first = None;
-        for id in 1..220 {
-            (frame.frame_id, frame.captured_at_ms) = (id, id * 1_000);
-            let ctx = ShopContext { visit_phase: SkillVisitPhase::PostCareer, ..ShopContext::breeding_fixture() };
-            let (act, progress) = ctrl.decide_with_track(&frame, &mapper, &g, id, &shop.page(), Some(catalog()), &prefs, false, ctx);
-            ctrl.note_dispatched(id, &g, &act);
-            if taps > 0 && !late { assert!(!progress, "only a confirmed selection advances the visit"); }
-            match act {
-                ActionIntent::Swipe { y1, y2, reason, .. } => {
-                    shop.drag(y1, y2, &reason);
-                    if taps > 0 {
-                        assert_eq!(reason, TARGET);
-                        drags += 1;
-                        if late && drags == 1 {
-                            shop.cart.push(27);
-                            shop.points -= shop.price(27);
-                        }
-                    }
-                }
-                ActionIntent::Tap { reason, y, .. } if reason == "stage skill: 追击" => {
-                    assert_eq!(y, shop.y(27));
-                    assert!((535..945).contains(&y));
-                    taps += 1;
-                    if first.replace(id).is_none() {
-                        shop.offset = if shift == 0 { 0 } else { shop.offset + y - shift };
-                    }
-                }
-                ActionIntent::Tap { reason, .. } if late && reason == "confirm vision skill purchase" => {
-                    confirmed = true;
-                    break;
-                }
-                ActionIntent::Wait { .. } => {}
-                other => panic!("{other:?}"),
-            }
-            if first.is_some_and(|at| id >= at + 20) { break; }
-        }
-        assert!(drags > 0, "lost the row at {shift}");
-        assert_eq!((taps, confirmed), if late { (1, true) } else { (2, false) }, "at {shift}");
-    }
 }
 
 #[test]

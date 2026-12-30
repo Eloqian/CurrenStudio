@@ -3,8 +3,9 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::{save_config_file, ControlError};
+use crate::ControlError;
 use uma_core::AppConfig;
+use uma_device::write_file_atomic;
 
 pub struct ProfileStore {
     directory: PathBuf,
@@ -69,10 +70,10 @@ pub(super) fn check_profile_entry(path: &Path, directory: bool) -> Result<(), Co
 }
 
 fn profile_io_error(error: std::io::Error) -> ControlError {
-    if error.kind() == ErrorKind::NotFound {
-        ControlError::ProfileNotFound
-    } else {
-        ControlError::Storage(error.to_string())
+    match error.kind() {
+        ErrorKind::NotFound => ControlError::ProfileNotFound,
+        ErrorKind::InvalidData => ControlError::InvalidConfig("profile is not UTF-8".into()),
+        _ => ControlError::Storage(error.to_string()),
     }
 }
 
@@ -118,65 +119,86 @@ impl ProfileStore {
     }
 
     pub fn load(&self, name: &str) -> Result<AppConfig, ControlError> {
-        let raw = fs::read_to_string(self.path(name)?).map_err(profile_io_error)?;
+        Self::read(&self.path(name)?)
+    }
+
+    fn read(path: &Path) -> Result<AppConfig, ControlError> {
+        let raw = fs::read_to_string(path).map_err(profile_io_error)?;
         let mut cfg = crate::runtime_observer::parse_config(&raw).map_err(ControlError::InvalidConfig)?;
         // No page shows this stop any more, so a profile must not bring it back.
         cfg.prep.stop_before_start = false;
         Ok(cfg)
     }
 
-    fn pending_local_migration(&self) -> Result<Option<PathBuf>, ControlError> {
-        check_profile_entry(&self.directory, true)?;
-        let path = self.directory.join(".local-settings-v1");
-        check_profile_entry(&path, false)?;
-        Ok((!path.try_exists().map_err(profile_io_error)?).then_some(path))
+    /// Track explicit defaults per file. Other profiles, including new imports
+    /// made by an older version, must keep their own interpretation.
+    fn local_marker(path: &Path) -> Result<(PathBuf, bool), ControlError> {
+        let marker = path.with_extension("curren-local-v1");
+        check_profile_entry(&marker, false)?;
+        match fs::read(&marker) {
+            Ok(bytes) if bytes == b"1\n" => Ok((marker, true)),
+            Ok(_) => Err(ControlError::Storage("Invalid local profile marker".into())),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok((marker, false)),
+            Err(err) => Err(profile_io_error(err)),
+        }
     }
 
-    /// Reads remain side-effect free, including before the first local write.
     pub(crate) fn load_local(&self, name: &str, current: &AppConfig) -> Result<AppConfig, ControlError> {
-        let mut cfg = self.load(name)?;
-        if self.pending_local_migration()?.is_some() {
+        let path = self.path(name)?;
+        let mut cfg = Self::read(&path)?;
+        if cfg.device == Default::default() && !Self::local_marker(&path)?.1 {
             resolve_legacy(&mut cfg, current);
         }
         Ok(cfg)
     }
 
-    /// Under the settings lock, materialize the old effective values once. Mark
-    /// completion last, before accepting any explicit clear in the new version.
-    /// The marker stays outside the JSON so old versions can still read it.
-    fn migrate_local_settings(&self, current: &AppConfig) -> Result<(), ControlError> {
-        let Some(marker) = self.pending_local_migration()? else { return Ok(()) };
-        for name in self.list()? {
-            let mut cfg = match self.load(&name) {
-                Ok(cfg) => cfg,
-                Err(ControlError::InvalidConfig(_)) => continue, // Keep a damaged file available for repair.
-                Err(err) => return Err(err),
-            };
-            if resolve_legacy(&mut cfg, current) {
-                self.save(&name, &cfg)?;
-            }
-        }
-        uma_device::write_file_atomic(&marker, "1\n").map_err(ControlError::Storage)
-    }
-
+    /// An old reader rejects unknown fields. Keep the marker separate and write
+    /// the old effective settings first, so interruption cannot turn a placeholder
+    /// into an explicit clear. A non-default device already identifies a local file.
     pub(crate) fn save_local(&self, name: &str, config: &AppConfig, current: &AppConfig) -> Result<(), ControlError> {
         let path = self.path(name)?;
-        self.migrate_local_settings(current)?;
-        Self::write(&path, config)
+        let body = Self::body(config)?;
+        if config.device != Default::default() {
+            return write_file_atomic(&path, &body).map_err(ControlError::Storage);
+        }
+        let (marker, local) = Self::local_marker(&path)?;
+        if !local {
+            match Self::read(&path) {
+                Ok(mut old) => {
+                    if resolve_legacy(&mut old, current) {
+                        write_file_atomic(&path, &Self::body(&old)?).map_err(ControlError::Storage)?;
+                    }
+                }
+                Err(ControlError::ProfileNotFound | ControlError::InvalidConfig(_)) => {}
+                Err(err) => return Err(err),
+            }
+            write_file_atomic(&marker, "1\n").map_err(ControlError::Storage)?;
+        }
+        let result = write_file_atomic(&path, &body).map_err(ControlError::Storage);
+        if !local && result.is_err() {
+            let _ = fs::remove_file(marker);
+        }
+        result
     }
 
     pub fn save(&self, name: &str, config: &AppConfig) -> Result<(), ControlError> {
-        Self::write(&self.path(name)?, config)
+        write_file_atomic(&self.path(name)?, &Self::body(config)?).map_err(ControlError::Storage)
     }
 
     /// The tray is a matter of the program. Left out, so that older versions can read the file.
-    fn write(path: &Path, config: &AppConfig) -> Result<(), ControlError> {
+    fn body(config: &AppConfig) -> Result<String, ControlError> {
         let mut config = config.clone();
         config.ops.close_to_tray = false;
-        save_config_file(path, &config)
+        crate::runtime_observer::config_body(&config)
     }
     pub fn delete(&self, name: &str) -> Result<(), ControlError> {
-        fs::remove_file(self.path(name)?).map_err(profile_io_error)
+        let path = self.path(name)?;
+        let (marker, local) = Self::local_marker(&path)?;
+        fs::remove_file(path).map_err(profile_io_error)?;
+        if local {
+            fs::remove_file(marker).map_err(profile_io_error)?;
+        }
+        Ok(())
     }
 
     pub fn export_bundle(&self) -> Result<String, ControlError> {
@@ -206,11 +228,11 @@ impl ProfileStore {
                 return Err(ControlError::InvalidProfile("Duplicate profile name".into()));
             }
         }
-        if let Some(current) = current {
-            self.migrate_local_settings(current)?;
-        }
         for (name, config) in profiles {
-            self.save(name, config)?;
+            match current {
+                Some(local) => self.save_local(name, config, local)?,
+                None => self.save(name, config)?,
+            }
         }
         Ok(())
     }

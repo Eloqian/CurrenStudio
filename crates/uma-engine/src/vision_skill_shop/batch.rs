@@ -105,18 +105,21 @@ impl VisionSkillShopController {
                 })
         };
         shop.cards.iter().any(|c| {
-            // A drag invalidates the touched screen position. The title can still prove the row.
+            // A drag invalidates the touched screen position. For a faint title
+            // require its exact identity, minus button and verified list position.
             if !matches!(self.phase, super::ShopPhase::Locating { .. }) && touched(c) { return true; }
-            if !super::visit::card_title_trusted(c, cat) { return false; }
             let observed = normalize_skill_name(&c.name_ocr);
-            (c.cart_state() == uma_vision::skill_scan::SkillCartState::Staged && observed == name
-                && catalog.find_skill_by_ocr(&c.name_ocr, true).is_some_and(|read| read.id == skill.id))
-                // The row then offers the next ring. Its plus is dark when the points are short.
-                || (c.minus_tap.is_some()
-                    && name.strip_suffix('○').is_some_and(|stem| observed.strip_suffix('◎') == Some(stem))
-                    && catalog.find_skill_by_ocr(&c.name_ocr, true).is_some_and(|next| {
-                        skill.group_id > 0 && next.group_id == skill.group_id && next.rate > skill.rate
-                    }))
+            let selected = c.cart_state() == uma_vision::skill_scan::SkillCartState::Staged && observed == name
+                && catalog.find_skill_by_ocr(&c.name_ocr, true).is_some_and(|read| read.id == skill.id);
+            // The row then offers the next ring. Its plus is dark when the points are short.
+            let upgraded = c.minus_tap.is_some()
+                && name.strip_suffix('○').is_some_and(|stem| observed.strip_suffix('◎') == Some(stem))
+                && catalog.find_skill_by_ocr(&c.name_ocr, true).is_some_and(|next| {
+                    skill.group_id > 0 && next.group_id == skill.group_id && next.rate > skill.rate
+                });
+            (selected || upgraded) && (super::visit::card_title_trusted(c, cat)
+                || matches!(self.phase, super::ShopPhase::Locating { .. }) && c.minus_tap.is_some()
+                    && self.quoted_row_at(step.skill_id, shop, height, c.card_y_norm, catalog))
         })
     }
 

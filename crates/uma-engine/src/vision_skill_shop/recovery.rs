@@ -86,6 +86,10 @@ impl VisionSkillShopController {
                 return Some((intent, false));
             }
         }
+        // While the list settles the points can precede the button or title.
+        if !self.unanswered() {
+            return wait();
+        }
         if self.start_overs > 0 {
             self.unprovable.insert(step.skill_id);
         }

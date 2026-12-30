@@ -57,8 +57,14 @@ impl VisionSkillShopController {
     /// The rows repeat every 182 px and look alike, so the picture alone cannot
     /// always tell a shift from the same shift plus one row.
     pub(super) fn offset_by_titles(&self, shop: &ObservedSkillShop, height: u32) -> Option<i32> {
+        self.offset_from_rows(shop.cards.iter(), height)
+    }
+
+    pub(super) fn offset_from_rows<'a>(
+        &self, cards: impl Iterator<Item = &'a uma_vision::SkillShopCard>, height: u32,
+    ) -> Option<i32> {
         let height = f64::from(height);
-        let offsets: Vec<f64> = shop.cards.iter().filter_map(|card| {
+        let offsets: Vec<f64> = cards.filter_map(|card| {
             let title = normalize_skill_name(&card.name_ocr);
             let mut rows = self.scanned.iter().filter(|row| {
                 !title.is_empty() && normalize_skill_name(&row.offer.name_ocr) == title

@@ -341,6 +341,9 @@ impl VisionSkillShopController {
                 if let Some(step) = self.pending_tap.take() {
                     self.stage_y = *y;
                     self.stage_repeated = self.phase.outstanding().is_some();
+                    if !self.stage_repeated && let Some(look) = self.targets.get_mut(&step.skill_id) {
+                        look.tries = 0;
+                    }
                     self.phase = ShopPhase::AwaitingStage(step);
                 }
                 true

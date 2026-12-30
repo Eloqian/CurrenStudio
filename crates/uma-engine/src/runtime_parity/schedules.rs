@@ -178,6 +178,40 @@ mod tests {
     }
 
     #[test]
+    fn legacy_resolution_belongs_to_the_file_not_the_whole_profiles_folder() {
+        let dir = std::env::temp_dir().join(format!("curren-mixed-profiles-{}", std::process::id()));
+        let files = dir.join("profiles");
+        std::fs::create_dir_all(&files).unwrap();
+        let mut live = AppConfig::default();
+        live.device.instance_index = 2;
+        live.ops.notifications.notify_lifecycle = true;
+        let service = EngineService::new(live.clone());
+        service.set_config_path(dir.join("config.json"));
+        let damaged = files.join("bad.json");
+        std::fs::write(&damaged, [0xff, 0xfe, b'{', 0]).unwrap();
+        let blank = AppConfig::default();
+        service.save_profile("off", blank.clone()).unwrap();
+        assert!(matches!(service.load_profile("bad"), Err(ControlError::InvalidConfig(_))));
+        assert_eq!(std::fs::read(damaged).unwrap(), [0xff, 0xfe, b'{', 0]);
+        // A share imported by 0.1.7 after this folder already had a 0.1.8 save.
+        let old = files.join("later.json");
+        std::fs::write(&old, blank.to_json_pretty().unwrap()).unwrap();
+        let mut invalid = blank.clone();
+        invalid.ops.sleep_after_minutes = Some(0);
+        assert!(matches!(service.save_profile("later", invalid), Err(ControlError::InvalidConfig(_))));
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), blank.to_json_pretty().unwrap());
+        let effective = service.load_profile("later").unwrap();
+        assert_eq!(effective.device, live.device);
+        assert_eq!(effective.ops.notifications, live.ops.notifications);
+        assert_eq!(service.load_profile("off").unwrap().ops.notifications, Default::default());
+        assert_eq!(service.list_profiles().unwrap(), ["bad", "later", "off"]);
+        service.delete_profile("off").unwrap();
+        std::fs::rename(old, files.join("off.json")).unwrap();
+        assert_eq!(service.load_profile("off").unwrap().device, live.device);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn sharing_the_active_profile_uses_its_latest_saved_edits() {
         let dir = std::env::temp_dir().join(format!("curren-share-live-{}", std::process::id()));
         let service = EngineService::new(AppConfig::default());

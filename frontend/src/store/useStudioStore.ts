@@ -212,7 +212,7 @@ const SAVE_TRIES = 4;
 let saveQueue: Promise<void> = Promise.resolve();
 let pendingSaves = 0;
 /** A later save resolves only the fields it actually edited. Never keep their values here. */
-let saveFailure: { toastId: number; fields: Set<string> } | null = null;
+let saveFailure: { toastId: number; fields: Set<string>; detail?: string } | null = null;
 /** Bumped by pause and stop, so a start still waiting for a save does not go through. */
 let haltSeq = 0;
 
@@ -305,14 +305,14 @@ export const useStudioStore = create<StudioState>((set, get) => {
     return saveQueue;
   };
 
-  const explainRollback = (reason: string): number => {
-    get().showToast("error", reason + "请重新保存，或关闭这条提示后使用已保存的设置。");
+  const explainRollback = (reason: string, detail?: string): number => {
+    get().showToast("error", reason + "请重新保存，或关闭这条提示后使用已保存的设置。", detail);
     return toastSeq;
   };
 
   const canUseSavedSettings = (action: string): boolean => {
     if (!saveFailure) return true;
-    saveFailure.toastId = explainRollback(`刚才的设置没保存成功，${action}。`);
+    saveFailure.toastId = explainRollback(`刚才的设置没保存成功，${action}。`, saveFailure.detail);
     return false;
   };
 
@@ -606,7 +606,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
         } catch (err) {
           const failed = saveFailure?.fields ?? new Set<string>();
           for (const field of fields) failed.add(field);
-          saveFailure = { fields: failed, toastId: explainRollback(describeError("保存设置", err).text) };
+          // The response body may contain settings. Only display the API status and code.
+          const detail = err instanceof HttpError ? `HTTP ${err.status} ${err.code ?? ""}`.trim() : undefined;
+          const toastId = explainRollback(describeError("保存设置", err).text, detail);
+          saveFailure = { fields: failed, toastId, detail };
         }
       });
       return saved;
@@ -701,8 +704,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
 
     exportProfileForShare: async (name) => {
       const boot = requireEngine();
-      if (!boot) return;
-      await saveQueue;
+      if (!boot || !(await settingsReady("暂未导出方案"))) return;
       try {
         if (!(await saveJsonFile(`${name}.curren-profile.json`, await fetchProfileShare(boot, name)))) return;
         get().showToast("ok", `已导出方案“${name}”，已自动去掉通知密钥和本机路径`);
