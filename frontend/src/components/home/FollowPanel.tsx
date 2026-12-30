@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowRight, Compass, Flag, Hand, HeartPulse, LoaderCircle } from "lucide-react";
-import { GOAL_DUE, INFIRMARY, adviceTitle, behindText, closeOptions, goalText, isClose, raceLoss, reasonText, stepText } from "../../lib/followAdvice";
+import { GOAL_DUE, INFIRMARY, adviceTitle, behindText, closeOptions, goalText, isClose, luckPreviewHint, raceLoss, reasonText, stepText } from "../../lib/followAdvice";
 import { missingHints } from "../../lib/followHints";
 import { UAF_COLORS } from "../../lib/labels";
 import { NO_PICTURE, pictureLost } from "../../lib/runSummary";
@@ -139,6 +139,7 @@ export function FollowPanel({ follow }: { follow: FollowStatus }) {
   const step = next && stepText(next, advice);
   const game = useStudioStore((s) => s.snapshot.game);
   const lost = useStudioStore((s) => pictureLost(s.snapshot.capture));
+  const luckHint = !lost && luckPreviewHint(follow);
   const board = follow.board && <FollowBoard board={follow.board} advice={advice} />;
   const spent = advice?.slot !== null && advice?.slot !== undefined ? follow.board?.[advice.slot]?.vitality : null;
   const after = game?.validity?.vital && typeof spent === "number" ? Math.max(0, Math.min(100, game.vital + spent)) : null;
@@ -169,6 +170,7 @@ export function FollowPanel({ follow }: { follow: FollowStatus }) {
       )}
       {follow.event && <FollowEvent event={follow.event} traineeUnknown={blocking.some(({ code }) => code === "trainee_identity")} />}
       {advice && <Advice advice={advice} next={step} board={board} />}
+      {luckHint && <p className="text-[12.5px]" style={{ color: "var(--cs-ink-muted)" }}>{luckHint}</p>}
       {!advice && follow.encounter_choices && (
         <div className="cs-silk rounded-2xl p-4 flex flex-col gap-2" role="status">
           <p className="text-[13px] font-bold">之前有没有和都留岐凉花一起训练过？两种情况的建议不同。</p>

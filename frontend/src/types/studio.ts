@@ -541,6 +541,8 @@ export interface LuckPoint {
   total: number;
   /** Starts a new segment if no previous result could be compared. */
   joined: boolean;
+  /** Absent on the first point, measured intervals and older reports. */
+  gap?: string;
 }
 
 export interface CareerReport {

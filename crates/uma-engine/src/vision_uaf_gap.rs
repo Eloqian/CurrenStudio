@@ -110,7 +110,7 @@ impl VisionUafHistory {
 
     /// What a colour adds up to after an outing with her. Levels on record can be behind the total,
     /// and then none of them may have reached its limit in the meantime.
-    pub(super) fn total_after_outing(&self, color: usize) -> Option<u16> {
+    pub(crate) fn total_after_outing(&self, color: usize) -> Option<u16> {
         let sum = self.exact_color_sum(color)?;
         let total = self.color_totals[color].or((!self.level_drift_dirty).then_some(sum))?;
         let behind = total.checked_sub(sum)?;

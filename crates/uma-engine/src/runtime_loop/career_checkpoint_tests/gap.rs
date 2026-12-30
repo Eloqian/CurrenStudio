@@ -1,6 +1,30 @@
 //! The record of a career whose turns were not all seen.
 use super::*;
 
+#[test]
+fn old_and_unrecognized_luck_gaps_leave_the_career_loadable() {
+    use crate::career_report::LuckGap;
+    let dir = Temp::new();
+    save(&dir, 4);
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(dir.file()).unwrap()).unwrap();
+    json["log"]["luck"] = serde_json::json!([
+        {"turn":1, "total":0, "joined":false},
+        {"turn":2, "total":15, "joined":true},
+        {"turn":3, "total":15, "joined":false, "gap":"future_code"},
+        {"turn":4, "total":15, "joined":false, "gap":"preview_missing"}
+    ]);
+    fs::write(dir.file(), serde_json::to_vec(&json).unwrap()).unwrap();
+    let e = dir.engine();
+    feed(&e, SceneId::CultivationLobby, None, hud(4));
+    let points = e.snapshot().career.luck;
+    assert_eq!(points.len(), 4);
+    assert_eq!(points[1].total, 15);
+    assert_eq!(points[0].gap, None);
+    assert_eq!(points[2].gap, Some(LuckGap::Unknown));
+    assert_eq!(points[3].gap, Some(LuckGap::PreviewMissing));
+    assert!(!points[3].joined);
+}
+
 /// Two turns were played while the program was closed. One look at the formation page is due, and
 /// the sport levels tell a second career with the same trainee and the same deck.
 #[test]

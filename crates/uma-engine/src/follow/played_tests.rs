@@ -4,6 +4,8 @@ use uma_vision::{ObservedTileDetail, UafLobbyObservation, UafTrainingObservation
 
 #[path = "played_tests/failure.rs"]
 mod failure;
+#[path = "played_tests/luck.rs"]
+mod luck;
 
 const GAINS: [u8; 5] = [5, 4, 6, 3, 7];
 
@@ -87,10 +89,13 @@ fn the_delayed_stats_must_distinguish_the_training_for_luck() {
         let mut event = hud(2, 110);
         event.hud_turn.as_mut().unwrap().five_status = [None; 5];
         watch.show(SceneId::EventChoice, &event);
-        watch.lobby(2, 110, [Some(14), Some(5), Some(5)]);
         input.turn = 2;
         input.state.color_totals = [Some(14), Some(5), Some(5)];
         input.stats_disp = [110, 110, 110, 115, 115].map(Some);
+        let mut page = hud(2, 110);
+        page.hud_turn.as_mut().unwrap().five_status = input.stats_disp;
+        page.uaf.lobby = Some(UafLobbyObservation { color_totals: input.state.color_totals, ..Default::default() });
+        watch.show(SceneId::CultivationLobby, &page);
         let v = &mut watch.1;
         v.forecast(&input, "target", &answer);
         assert_eq!(v.log.luck[1].joined, joined);

@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { curve, luckAt, segments, signed } from "../../lib/careerReport";
+import { describeLuckGap } from "../../lib/messages";
 import { CAREER_TURNS, turnLabel } from "../../lib/turnCalendar";
 import type { LuckPoint } from "../../types/studio";
 
@@ -57,6 +58,7 @@ function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
   const current = active ?? shown.at(-1)!;
   const prev = points[points.indexOf(current) - 1];
   const gap = prev && !current.joined;
+  const reason = gap ? describeLuckGap(current.gap) : undefined;
   const gapNote = "该段未计入胡度";
   const last = shown.at(-1)!;
   const nearest = (clientX: number) => {
@@ -66,13 +68,17 @@ function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
   };
   const side = x(current.turn) > width / 2;
   const tooltipX = Math.max(0, Math.min(width - 194, x(current.turn) + (width < 430 ? -97 : side ? -207 : 13)));
-  const tooltipY = width < 430 ? y(current.total) - 77 : Math.max(0, Math.min(floor - 60, y(current.total) - 30));
+  const tipHeight = reason ? 86 : 64;
+  const tipY = y(current.total);
+  const tooltipY = width < 430
+    ? tipY > tall / 2 ? Math.max(0, tipY - tipHeight - 10) : Math.min(tall - tipHeight, tipY + 10)
+    : Math.max(0, Math.min(floor - tipHeight, tipY - tipHeight / 2));
   const ticks = recent ? [...new Set([left, Math.round((left + right) / 2), right])] : [];
   return (
     <div className={`cs-luck-plot ${mini ? "mini" : ""}`} ref={ref} style={{ height: tall }}
       aria-hidden={mini || undefined} role={mini ? undefined : "slider"} tabIndex={mini ? undefined : 0}
       aria-label="胡度走势，用左右方向键查看记录" aria-valuemin={first} aria-valuemax={end}
-      aria-valuenow={current.turn} aria-valuetext={`第 ${current.turn} 回合，累计 ${signed(current.total)}${gap ? "，" + gapNote : ""}`}
+      aria-valuenow={current.turn} aria-valuetext={`第 ${current.turn} 回合，累计 ${signed(current.total)}${gap ? "，" + gapNote : ""}${reason ? "，" + reason : ""}`}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); nearest(e.clientX); }}
       onPointerMove={(e) => { if (e.pointerType === "mouse" || e.currentTarget.hasPointerCapture(e.pointerId)) nearest(e.clientX); }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse") select(undefined); }}
@@ -152,6 +158,7 @@ function Plot({ points, mode = "normal", recent = false, focusTurn }: Props) {
       {active && !mini && <div className="cs-luck-tip" style={{left:tooltipX,top:tooltipY}}>
           <b>{gap ? `第 ${prev.turn} 至 ${active.turn} 回合` : `第 ${active.turn} 回合 · ${turnLabel(active.turn)}`}</b>
           <div>累计 <b>{signed(active.total)}</b><span>{gap ? gapNote : !prev ? "开始记录" : `较上次 ${signed(active.total - prev.total)}`}</span></div>
+          {reason && <div>{reason}</div>}
       </div>}
     </div>
   );

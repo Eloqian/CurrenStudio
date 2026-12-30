@@ -10,12 +10,31 @@ use std::path::{Path, PathBuf};
 use uma_core::{ConsumableKind, SceneId, SnapshotIdentity};
 use uma_device::mumu_probe_report::sha256_bytes;
 
+/// Only the reason for a missing comparison is retained, never the proposed action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LuckGap {
+    Interrupted,
+    ActionUnknown,
+    ResultUnread,
+    PreviewMissing,
+    LinkedTrainings,
+    ResultConflict,
+    ActionNotEvaluated,
+    ObjectiveChanged,
+    SkillPoints,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LuckPoint {
     pub turn: u16,
     pub total: i32,
     /// False at the first observation and when a comparison could not be made.
     pub joined: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap: Option<LuckGap>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -41,6 +41,14 @@ impl Played {
 
     pub(super) fn note(&mut self, tracker: &mut VisionCareerTracker, scene: SceneId, controls: &ObservedControls) {
         let Some(turn) = tracker.bundle.as_ref().map(|b| b.turn) else { return };
+        // A mandatory race has a lobby but no search. Read its numbers before
+        // the rewards and before the race replaces the last page.
+        if matches!(scene, SceneId::CultivationLobby | SceneId::Training)
+            && !matches!(tracker.uaf.history.pending_action.as_ref().map(|a| &a.kind), Some(Kind::ObservedRace))
+            && let Some(hud) = controls.hud_turn.as_ref().filter(|h| h.turn == Some(turn))
+        {
+            tracker.luck.read_result(turn, hud, totals(controls), controls.goal_race, &tracker.log);
+        }
         let page = match scene {
             SceneId::CultivationLobby => Page::Lobby,
             SceneId::Training => match controls.selected_training.map(u8::try_from) {
@@ -96,6 +104,7 @@ impl Played {
         }
         // A page that was opened afterwards says more.
         let sent = sent.filter(|_| matches!(page, None | Some(Page::Lobby)));
+        let sent_rest = matches!(sent, Some(Kind::Rest));
         let page = page.or_else(|| sent.as_ref().map(|kind| match kind {
             Kind::Outing { .. } | Kind::OutingWithSomeone => Page::Outing,
             _ => Page::Lobby,
@@ -117,7 +126,8 @@ impl Played {
         // Levels that were not read leave the totals after an outing with her open, but not that she came.
         let history = &tracker.uaf.history;
         let hers = history.came_along(shown);
-        let alone = hers == Some(false) || history.friend_cannot_come(&tracker.deck_slots, turn);
+        let unavailable = history.friend_cannot_come(&tracker.deck_slots, turn);
+        let alone = hers == Some(false) || unavailable;
         let with_her = |kind: &Kind| matches!(kind, Kind::Outing { is_friend: Some(true) });
         let proved = |kind: &&Kind| {
             if with_her(kind) { hers == Some(true) } else { alone && !shown.contains(&None) && after(kind) == shown }
@@ -133,19 +143,22 @@ impl Played {
                 rest_or_failed_training(rest, &ways, slot, stats[usize::from(slot)]),
             _ => by_levels.or_else(|| ways.first().filter(fits)),
         };
-        // Equal colour totals can fit several different trainings. Only the
-        // printed gains can distinguish them when more than one slot fits.
-        let paid = |kind: &&Kind| matches!(kind, Kind::Train { slot, .. } if paid_training(tracker, *slot, &stats) == Some(true));
-        let witnessed = chosen.filter(|kind| {
-            (by_levels.is_some() && matches.next().is_none())
-                || (paid(kind) && ways.iter().filter(fits).filter(paid).count() == 1)
-        });
-        let pending = match (chosen, page) {
-            (Some(Kind::Train { slot, .. }), Page::Training(selected)) if *slot == selected && witnessed.is_none() => Some(selected),
-            _ => None,
-        };
         if let Some(board) = &tracker.bundle {
-            tracker.luck.manual(turn, witnessed, pending, board, history);
+            // History can follow a plausible action. The report needs separate proof.
+            let only = by_levels.is_some() && matches.next().is_none();
+            let candidate = chosen.filter(|kind| match kind {
+                Kind::Train { slot, .. } => only || page == Page::Training(*slot)
+                    || paid_training(tracker, *slot, &stats) == Some(true),
+                Kind::Outing { is_friend: Some(true) } => !unavailable,
+                // A solo outing without a picker and the infirmary can leave
+                // the very same page and levels as a rest.
+                Kind::Rest if page == Page::Lobby && !sent_rest && !uma_core::uaf_is_summer_camp(turn) => {
+                    only && board.illness == Some(false) && history.outing_without_picker(&tracker.deck_slots).is_none()
+                }
+                _ => only,
+            });
+            let failed = matches!((by_levels, candidate), (Some(Kind::Rest), Some(Kind::Train { .. })));
+            tracker.luck.manual(board, history, candidate, failed, unavailable);
         }
         let history = &mut tracker.uaf.history;
         history.pending_action = None;

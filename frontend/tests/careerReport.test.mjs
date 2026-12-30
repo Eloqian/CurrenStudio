@@ -1,8 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createServer } from "vite";
 import { curve, duration, keptRoll, luckAt, luckView, segments, signed } from "../src/lib/careerReport.ts";
 
 const sample = (n) => Array.from({length:n}, (_,i) => ({turn:37+i, total:-17*i, joined:i!==0}));
+
+test("a reason belongs to the gap hovered, without changing scores or exposing unknown codes", async (t) => {
+  const vite = await createServer({
+    configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  t.after(() => vite.close());
+  const { describeLuckGap } = await vite.ssrLoadModule("/src/lib/messages.ts");
+  const points = sample(4);
+  points[2] = { turn: 40, joined: false, total: -17, gap: "linked_trainings" };
+  points[3] = { turn: 41, joined: false, total: -17, gap: "skill_points" };
+  assert.match(describeLuckGap(luckAt(points, 39).gap), /同色/);
+  assert.match(describeLuckGap(luckAt(points, 40.5).gap), /技能点/);
+  assert.equal(describeLuckGap(undefined), undefined);
+  assert.equal(describeLuckGap("future_reason"), undefined);
+  assert.equal(luckView(points).score, -17);
+  assert.equal(luckView(points).recent, undefined);
+  assert.deepEqual(segments(points).map(s => s.length), [2, 1, 1]);
+});
 
 test("receiving a partial career needs five changes before it has a trend", () => {
   for(let n=0;n<=5;n++){

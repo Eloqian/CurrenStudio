@@ -62,21 +62,25 @@ fn gain_is_for_the_actual_action_and_swaps_are_part_of_that_action() {
         v.forecast(&input(10), "one", &decision(1100.));
         v.forecast(&input(10), "one", &decision(1110.));
         assert_eq!(v.log.luck, [
-            LuckPoint {turn: 9, total: 0, joined: false},
-            LuckPoint {turn: 10, total: expected, joined: true},
+            LuckPoint {turn: 9, total: 0, joined: false, gap: None},
+            LuckPoint {turn: 10, total: expected, joined: true, gap: None},
         ]);
     }
 }
 
 #[test]
 fn a_missed_tap_an_unknown_action_or_a_new_goal_breaks_the_line() {
-    for (slot, applied, objective) in [(0,false,"a"),(1,true,"a"),(0,true,"b")] {
+    for (slot, applied, objective, gap) in [
+        (0, false, "a", LuckGap::ResultUnread),
+        (1, true, "a", LuckGap::ActionNotEvaluated),
+        (0, true, "b", LuckGap::ObjectiveChanged),
+    ] {
         let mut v = VisionCareerTracker::default();
         v.forecast(&input(4), "a", &decision(3000.));
         played(&mut v, 4, slot, COLOURS, 3);
         v.record_receipt(ConsumableKind::CommitTraining, &format!("turn-4-action-{slot}"), applied);
         v.forecast(&input(5), objective, &decision(12000.));
-        assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 5, total: 0, joined: false }));
+        assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 5, total: 0, joined: false, gap: Some(gap) }));
     }
 }
 
@@ -90,10 +94,10 @@ fn a_race_between_decisions_is_not_an_extra_decision() {
     v.uaf.history.pending_action = Some(PendingUafAction { turn1: 12, kind: Kind::ObservedRace });
     v.luck.advance(12, 13, &v.uaf.history);
     v.forecast(&input(13), "a", &decision(1930.));
-    assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 13, total: -90, joined: true }));
+    assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 13, total: -90, joined: true, gap: None }));
     v.luck.advance(13, 16, &v.uaf.history);
     v.forecast(&input(16), "a", &decision(3000.));
-    assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 16, total: -90, joined: false }));
+    assert_eq!(v.log.luck.last(), Some(&LuckPoint { turn: 16, total: -90, joined: false, gap: Some(LuckGap::Interrupted) }));
 }
 
 #[test]
@@ -111,6 +115,8 @@ fn only_settled_skills_of_this_career_offset_the_change() {
     v.record_receipt(buy, &key, false);
     assert!(v.log.skills.is_empty());
     v.record_receipt(buy, &key, true);
+    let hud = uma_vision::VisionTurnObservation { turn: Some(2), skill_pt: Some(220), ..Default::default() };
+    for _ in 0..2 { v.luck.read_result(2, &hud, [None;3], false, &v.log); }
     let mut next = input(2);
     next.skill_pt = Some(220);
     v.forecast(&next, "a", &decision(601.));
@@ -128,13 +134,13 @@ fn daily_scores_are_scoped_to_finished_careers_and_the_beijing_date() {
     let mut report = CareerReport {
         number: Some(1), trainee_id: None, elapsed_ms: None, first_turn: Some(1), skills: vec![], skill_spent: None,
         finished_ms: 15 * 3_600_000, stats: None, factors: None,
-        luck: vec![LuckPoint { turn: 1, total: 0, joined: false }, LuckPoint { turn: 2, total: 22, joined: true }],
+        luck: vec![LuckPoint { turn: 1, total: 0, joined: false, gap: None }, LuckPoint { turn: 2, total: 22, joined: true, gap: None }],
     };
     archive.finish("a", report.clone());
     report.luck[1].total = -17;
     archive.finish("a", report.clone());
     report.luck[0].turn = 22;
-    report.luck[1] = LuckPoint { turn: 23, total: 580, joined: true };
+    report.luck[1] = LuckPoint { turn: 23, total: 580, joined: true, gap: None };
     archive.finish("a", report.clone());
     assert_eq!(archive.today("a", report.finished_ms), Some([-17, 22]));
     assert_eq!(archive.today("b", report.finished_ms), None);
@@ -142,6 +148,11 @@ fn daily_scores_are_scoped_to_finished_careers_and_the_beijing_date() {
     let saved = serde_json::to_vec(&archive).unwrap();
     let again: Archive = serde_json::from_slice(&saved).unwrap();
     assert_eq!(again.last.unwrap().luck[1].total, 580);
+    let mut old: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert!(old["last"]["luck"][0].get("gap").is_none());
+    old["last"]["luck"][1] = serde_json::json!({"turn":23,"total":0,"joined":false,"gap":"future_reason"});
+    let future: Archive = serde_json::from_value(old).unwrap();
+    assert_eq!(future.last.unwrap().luck[1].gap, Some(LuckGap::Unknown));
 }
 
 #[test]

@@ -115,6 +115,7 @@ export function LuckRibbon({ points, final, compact, turn }: RibbonProps) {
             </div>
             <p className="cs-luck-note">
               {broken && "灰色虚线表示这段没有计入胡度，累计值沿用上一次记录。"}
+              {points.some((p) => p.gap === "preview_missing") && "跟随时，商量换色后可以先预览其他同色训练，方便卡莲核对你选了哪项。"}
               {start && start > 1 && "接手前的回合留空，本局不计入今日最高和最低。"}
               胡度只供参考，不能直接换算成最终评价。
             </p>

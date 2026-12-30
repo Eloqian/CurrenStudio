@@ -618,7 +618,7 @@ latest_factor_choice 是最近一次读完整的因子评分。重抽期间只�
 CareerView {
   luck:LuckPoint[], scoring:boolean, previous:CareerReport|null, today:[number,number]|null
 }
-LuckPoint { turn:number, total:number, joined:boolean }
+LuckPoint { turn:number, total:number, joined:boolean, gap?:string }
 CareerReport {
   number:number|null, trainee_id:number|null, first_turn:number|null,
   elapsed_ms:number|null, finished_ms:number, stats:[number;5]|null,
@@ -627,6 +627,8 @@ CareerReport {
 ```
 
 - `luck` 按回合排列。初始基准和无法比较后的新起点标为 `joined=false`，不把未知按零变化画线。其余点记录有实际行动证据的累计分差，取整显示。近五次需要连续五次有效比较。
+- `gap` 只在无法比较的区间右端记录一个原因。首个基准、有效区间和旧记录没有这个字段。读到未知代码时保留原分数和虚线，使用通用提示。代码包括 `interrupted`（缺少连续记录）、`action_unknown`（行动不明）、`result_unread`（未读全结果）、`preview_missing`（训练预览不全）、`linked_trainings`（同色训练多解）、`result_conflict`（观测矛盾）、`action_not_evaluated`（行动没有唯一对应的推演收益）、`objective_changed`（目标改变）和 `skill_points`（技能点无法核对）。
+- 跟随只用紧接着的下一回合中有日期的养成主页和训练页补读结果。固定比赛可跨过，赛后奖励不能补证赛前的训练。相谈次数、训练颜色、等级增量和五维未变时，可以复用该回合初次推演时读全的预览。预览冲突、相谈后同色备选收益未读全或仍有多项符合时无法确认。未完成的核对只存在本局内存，不能通过存档续接。
 - 推演取最后一轮基础动作的预测分。实际行动的收益用该行动和基础动作最后共同参与的一轮排序分相减。下次预测分减去上次预测分和行动收益，再加回两次之间确认花费的技能点乘 2.02。相谈和最终训练合算一次。它不参与训练选择或任何停止条件。
 - `today` 是当前模拟器北京时间当日从首回合记录的完赛胡度最低、最高值。没有可用值时为空。`previous` 只在同局结算确认后替换。跟随不增加自动批次计数，`number` 为空。用时从开始记录到回到主页，含暂停。完赛五维必须来自同一结算画面。
 - `scoring` 表明当前正在查看本局的因子评分。`previous.factors.chosen` 为最终确认的编号，可能与得分最高的一组不同。跟随模式只收录完整观察到的保留组，跨屏需有重叠行。无法确认保留组时 `previous.factors` 为空。技能只记已核实的扣点，手动购买无法拆分的价格为空。技能购买发出后，养成存档只用订单摘要关联后续回执。重启后核实的购买只有在摘要一致时才能计入该局，不能据此重发操作。只保存最近一局和每日最高、最低值到本机 `latest_career.json`，切换实例不混用。
