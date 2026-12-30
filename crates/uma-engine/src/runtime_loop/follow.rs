@@ -159,9 +159,10 @@ impl RuntimeFrameBridge {
             let slot = uma_vision::uaf_selected_training(frame, mapper, &layout)?;
             Some((layout, slot))
         }) else { return true };
-        // The tap that starts a training can follow at once, before the page stands still.
-        // After the page was left, a picture of the story can look like one, too.
-        if last == SceneId::Training {
+        // A quick switch can be the last picture before starting. The banner and
+        // outfit can still match another card during the animation, after the
+        // failure bubble has gone. Settled pages have their own full reading.
+        if last == SceneId::Training && uma_vision::uaf_preview_landed(frame, mapper, &layout, slot) {
             follow.note_selected(slot);
         }
         // A hint mark can keep a portrait moving, so a preview has landed by then in any case.

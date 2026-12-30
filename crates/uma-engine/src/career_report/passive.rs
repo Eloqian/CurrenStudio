@@ -12,6 +12,18 @@ struct Quote {
 }
 
 impl Quote {
+    /// Consecutive receipts can replace the empty list between purchases.
+    /// The final balance must still settle the whole chain.
+    fn following(mut self, earlier: Option<Self>) -> Option<Self> {
+        if let Some(mut paid) = earlier {
+            if self.after.checked_add(self.spent) != Some(paid.after) { return None; }
+            self.spent = self.spent.checked_add(paid.spent)?;
+            paid.ids.append(&mut self.ids);
+            self.ids = paid.ids;
+        }
+        Some(self)
+    }
+
     fn read(modal: &SkillModal, catalog: Option<&uma_brain::GameCatalog>) -> Option<Self> {
         let ((before, after), names) = match modal {
             SkillModal::Checkout { before, after, labels } => ((*before, *after), labels.as_slice()),
@@ -48,6 +60,7 @@ struct ShopVisit {
     empty: Option<u32>,
     staged: Option<u32>,
     quote: Option<Quote>,
+    acquired: Option<Quote>,
 }
 
 impl Passive {
@@ -68,25 +81,33 @@ impl ShopVisit {
                 self.quote = Some(next);
             }
         } else if c.skill_acquired_close.is_some() {
-            // A quick checkout can skip the price window. The staged balance
-            // is only a candidate until it reappears on the empty list.
-            if self.quote.is_none() && self.turn.is_some()
-                && c.continue_button.is_none() && c.dismiss_notice.is_none()
-                && let (Some(before), Some(after)) = (self.empty, self.staged)
-                && before > after
-            {
-                self.quote = Some(Quote { after, spent: before - after, ids: Vec::new() });
-            }
+            if c.continue_button.is_some() || c.dismiss_notice.is_some() { return None; }
+            let staged = self.staged.take();
+            let purchase = self.quote.take().or_else(|| {
+                self.turn?;
+                let before = self.acquired.as_ref().map(|q| q.after).or(self.empty)?;
+                let after = staged?;
+                (before > after).then(|| Quote { after, spent: before - after, ids: Vec::new() })
+            })?;
+            self.acquired = purchase.following(self.acquired.take());
         } else if let Some(shop) = &c.skill_shop {
             if c.skill_cart_empty {
                 let balance = shop.skill_pt?;
                 let before = self.empty.replace(balance);
                 self.staged = None;
-                return self.quote.take().filter(|q| {
+                let paid = self.acquired.take();
+                let settled = match self.quote.take() {
+                    Some(q) if q.after == balance => q.following(paid),
+                    _ => paid,
+                };
+                return settled.filter(|q| {
                     balance == q.after && before.is_none_or(|pt| pt.checked_sub(balance) == Some(q.spent))
                 });
             }
-            if shop.confirm_tap.is_some() { self.staged = shop.skill_pt; }
+            if shop.confirm_tap.is_some() {
+                self.quote = None;
+                self.staged = shop.skill_pt;
+            }
         }
         None
     }

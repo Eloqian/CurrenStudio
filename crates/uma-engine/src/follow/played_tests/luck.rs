@@ -324,18 +324,37 @@ fn the_selected_training_can_reach_a_known_cap_when_nothing_else_fits() {
 
 #[test]
 fn a_lobby_with_no_level_change_does_not_identify_rest() {
-    for (ill, badge, rest) in [(false, false, None), (true, true, None), (false, true, Some(50))] {
+    for lobby in [true, false] {
+        for (ill, badge, rest) in [(false, false, None), (true, true, None), (false, true, Some(50))] {
+            let mut t = start(0);
+            let v = &mut t.watch.1;
+            v.uaf.history.friend_stage = Some(2);
+            v.uaf.history.friend_badge = Some(badge);
+            v.uaf.history.friend_badge_seen = badge;
+            v.bundle.as_mut().unwrap().illness = Some(ill);
+            if lobby { t.watch.show(SceneId::CultivationLobby, &hud(1, 100)); }
+            t.read([100;5], [5;3], 120, false);
+            assert_eq!(t.watch.1.uaf.history.last_turn_not_train, Some(true));
+            assert_eq!(t.finish(2, [100;5], [5;3]), rest);
+        }
+    }
+}
+
+#[test]
+fn a_rest_result_is_for_one_date_and_needs_matching_levels() {
+    for (seen, total, still_on_turn, expected) in [
+        (1, [5;3], false, Some(50)), (1, BLUE, false, None),
+        (0, [5;3], false, None), (1, [5;3], true, None),
+    ] {
         let mut t = start(0);
-        let v = &mut t.watch.1;
-        v.uaf.history.friend_stage = Some(2);
-        v.uaf.history.friend_badge = Some(badge);
-        v.uaf.history.friend_badge_seen = badge;
-        let mut page = hud(1, 100);
-        page.illness = Some(ill);
-        t.watch.show(SceneId::CultivationLobby, &page);
-        t.read([100;5], [5;3], 120, false);
-        assert_eq!(t.watch.1.uaf.history.last_turn_not_train, Some(true));
-        assert_eq!(t.finish(2, [100;5], [5;3]), rest);
+        t.watch.1.uaf.history.friend_stage = Some(2);
+        t.watch.1.uaf.history.friend_outings_used = Some(5);
+        t.watch.show(SceneId::CultivationLobby, &hud(1, 100));
+        t.watch.0.rested = Some(seen);
+        if still_on_turn { t.watch.show(SceneId::CultivationLobby, &hud(1, 100)); }
+        t.event();
+        t.read([100;5], total, 120, false);
+        assert_eq!(t.finish(2, [100;5], total), expected);
     }
 }
 

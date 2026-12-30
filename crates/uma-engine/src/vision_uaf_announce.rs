@@ -148,13 +148,14 @@ impl VisionCareerTracker {
             text.show(panel, before, ms);
         }
         let Some(b) = self.bundle.as_mut() else { return };
-        let Some(known) = b.conditions else { return };
-        if still && let Some(shown) = text.panel.as_mut().filter(|p| !p.read)
+        if still && (b.conditions.is_some() || text.by_hand)
+            && let Some(shown) = text.panel.as_mut().filter(|p| !p.read)
             && let Some(lines) = read(&shown.text)
         {
             shown.read = true;
             text.event = Some(true);
             text.asked = false;
+            let Some(known) = b.conditions else { return };
             let next = lines.iter().try_fold(known, |c, line| c.after(line));
             if next != Some(known) {
                 b.conditions = next;

@@ -274,6 +274,12 @@ fn a_picture_after_the_training_page_does_not_change_what_was_trained() {
     assert_eq!(show(1, SceneId::Training), Some(1));
     // The player turns to another training and starts it before the page stands still.
     assert_eq!(show(2, SceneId::Unknown), Some(2));
+    // On turns 30 and 49 the animation matched another title bar after the cards were gone.
+    svc.capture_state.write().unwrap().last_scene = SceneId::Training;
+    svc.runtime_bridge().observe_follow(
+        &picture(Some(3), false), &mapper(), true, Some((SceneId::Unknown, None)), svc.handoff_generation(), &AppConfig::default(), None,
+    );
+    assert_eq!(svc.runtime.lock().unwrap().follow.as_ref().unwrap().played_training(), Some(2));
     svc.capture_state.write().unwrap().last_scene = SceneId::Unknown;
     assert_eq!(show(4, SceneId::Unknown), Some(2));
 }

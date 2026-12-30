@@ -81,13 +81,18 @@ impl RuntimeFrameBridge {
     /// Event texts pass while the picture still moves, so every frame is looked at.
     pub(super) fn observe_event_text(&self, frame: &Frame, mapper: &ViewportMapper) {
         let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
-        if rt.vision_tracker.bundle.is_none() {
-            return;
-        }
-        let RuntimeController { vision_tracker, ocr, .. } = &mut *rt;
+        let Some(turn) = rt.vision_tracker.bundle.as_ref().map(|b| b.turn) else { return };
+        let RuntimeController { vision_tracker, ocr, follow, .. } = &mut *rt;
         vision_tracker.observe_event_text(
             frame.captured_at_ms, uma_vision::event_panel::probe_event_panel(frame, mapper),
-            |panel| panel.read_effects(frame, ocr.as_ref()?),
+            |panel| {
+                let ocr = ocr.as_ref()?;
+                let lines = panel.read_effects(frame, ocr)?;
+                if let Some(follow) = follow && uma_vision::event_panel::rest_result(frame, mapper, ocr, &lines) {
+                    follow.note_rest(turn);
+                }
+                Some(lines)
+            },
         );
     }
 

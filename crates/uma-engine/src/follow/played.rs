@@ -18,6 +18,8 @@ enum Page {
 pub(super) struct Played {
     /// The last page of this turn that can end it.
     page: Option<(u16, Page)>,
+    /// A rest result seen between the last turn page and the new date.
+    rested: Option<u16>,
     /// The trainings as they were when all five showed what they are worth. The page flashes
     /// when one is started, and nothing can be read from it then.
     board: Option<(u16, [Kind; 5])>,
@@ -25,6 +27,12 @@ pub(super) struct Played {
     doubted: Option<Box<VisionUafHistory>>,
     /// The turn and the count printed by the last retry question.
     retry: Option<(u16, Option<u8>)>,
+}
+
+impl super::FollowSession {
+    pub(crate) fn note_rest(&mut self, turn: u16) {
+        self.played.rested = Some(turn);
+    }
 }
 
 impl Played {
@@ -64,6 +72,7 @@ impl Played {
             _ => return,
         };
         self.page = Some((turn, page));
+        self.rested = None;
         if scene == SceneId::Training {
             self.keep_board(tracker, turn);
         }
@@ -116,7 +125,10 @@ impl Played {
             .or_else(|| (0..5).map(|slot| tracker.training_kind(slot)).collect::<Option<Vec<_>>>()?.try_into().ok());
         let mut ways = ways(tracker, page, trainings, &stats);
         let named = |kind: &Kind| !matches!(kind, Kind::Outing { is_friend: None } | Kind::OutingWithSomeone);
-        ways.splice(0..0, sent.filter(named));
+        if let Some(sent) = sent.filter(named) {
+            ways.retain(|k| *k != sent);
+            ways.insert(0, sent);
+        }
         let after = |kind: &Kind| {
             let mut history = tracker.uaf.history.clone();
             history.pending_action = Some(PendingUafAction { turn1: turn, kind: kind.clone() });
@@ -152,11 +164,16 @@ impl Played {
                 Kind::Outing { is_friend: Some(true) } => !unavailable,
                 // A solo outing without a picker and the infirmary can leave
                 // the very same page and levels as a rest.
-                Kind::Rest if page == Page::Lobby && !sent_rest && !uma_core::uaf_is_summer_camp(turn) => {
+                Kind::Rest if !sent_rest && !uma_core::uaf_is_summer_camp(turn) => {
                     only && board.illness == Some(false) && history.outing_without_picker(&tracker.deck_slots).is_none()
                 }
                 _ => only,
             });
+            // A result can precede the date, or an event can hide its numbers.
+            // The report still verifies unchanged levels on the new date.
+            let candidate = if self.rested == Some(turn) && matches!(page, Page::Lobby | Page::Training(_)) {
+                Some(&Kind::Rest)
+            } else { candidate };
             let failed = matches!((by_levels, candidate), (Some(Kind::Rest), Some(Kind::Train { .. })));
             tracker.luck.manual(board, history, candidate, failed, unavailable);
         }

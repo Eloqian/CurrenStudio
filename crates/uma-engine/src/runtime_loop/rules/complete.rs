@@ -235,6 +235,61 @@ mod tests {
     use super::*;
     use crate::watchdog::StallLevel;
 
+    #[test]
+    fn a_hidden_bond_survives_one_reread_then_stops_without_a_training_tap() {
+        use uma_vision::{ObservedDeckSlot, ObservedPartner, ObservedTileDetail};
+        let (svc, taps, _ledger) = crate::runtime_loop::burst::tests::session(10);
+        let game = svc.committer.read().unwrap().latest().unwrap().clone();
+        let db = crate::runtime_tests::packaged_cards();
+        let mut owner = svc.runtime.lock().unwrap();
+        let rt = &mut *owner;
+        let refs = crate::PartnerReferences { cards: Some(db), portraits: None, deck_seen: true };
+        let page = ObservedControls {
+            selected_training: Some(2),
+            selected_tile_detail: Some(ObservedTileDetail {
+                slot: 2, stat_gains: [Some(1); 5], skill_pt_gain: Some(9), fail_rate: Some(0),
+                vital_delta_pct: Some(-6.), partners: vec![ObservedPartner {
+                    occupied: true, deck_slot: Some(0), ..Default::default()
+                }], ..Default::default()
+            }), ..Default::default()
+        };
+        let v = &mut rt.vision_tracker;
+        v.deck_slots[0] = Some(ObservedDeckSlot {
+            slot: 0, card_id: Some(30183), limit_break: Some(4), live_vector: None,
+        });
+        v.card_bonds[0] = Some(78);
+        v.uaf.history.tile_level_gains = [Some(6); 5];
+        v.uaf.history.training_colors = [Some(uma_core::UafSportColor::Blue); 5];
+        v.bundle.as_mut().unwrap().max_vital = Some(104);
+        v.bundle.as_mut().unwrap().mood = Some(5);
+        for slot in [0, 1, 3, 4] {
+            v.record_swept_tile(slot, ObservedTileDetail {
+                slot, stat_gains: [Some(1); 5], skill_pt_gain: Some(9), fail_rate: Some(0),
+                vital_delta_pct: Some(-6.), ..Default::default()
+            }, None, refs);
+        }
+        for attempt in 0..2 {
+            let v = &mut rt.vision_tracker;
+            v.bundle.as_mut().unwrap().lobby_vital_pct = Some(80.);
+            for elapsed in [0, 5100] {
+                let ms = 6000 * attempt + elapsed;
+                let (action, _) = rt.vision_sweeper.step(&game, SceneId::Training, ms, ms, &page, v, refs);
+                assert!(matches!((action, elapsed), (SweepAction::Wait(_), 0) | (SweepAction::Done, 5100)));
+            }
+            assert!(v.bundle.as_ref().unwrap().tiles[2].is_none());
+            let (_, needs) = v.assemble_uaf_input(&Default::default(), None, Some(db), Default::default()).unwrap();
+            assert!(needs.items.iter().any(|m| m.blocking && m.slot == Some(2) && m.code == "training_slot"));
+            let intent = incomplete(rt, needs);
+            if attempt == 0 {
+                assert!(matches!(intent, ActionIntent::Wait { .. }));
+            } else {
+                assert!(matches!(intent, ActionIntent::Stop { reason } if reason.starts_with("uaf_input_incomplete:")));
+            }
+        }
+        assert_eq!(taps.inputs(), 0);
+        assert!(svc.executor.lock().unwrap().as_ref().unwrap().ledger().active().is_none());
+    }
+
     /// Pictures of one unmoving page, one a second, while the search works.
     fn stalls(seconds: u64) -> (StallLevel, bool) {
         let mut rt = RuntimeController::from_config(&uma_core::AppConfig::default());

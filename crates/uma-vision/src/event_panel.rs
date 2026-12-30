@@ -41,6 +41,17 @@ impl EventPanel {
     }
 }
 
+/// The recovery line alone also appears on outings. On the CN rest result
+/// (turns 58 and 66, 26 December) the four-character title follows the portrait.
+pub fn rest_result(frame: &Frame, mapper: &ViewportMapper, ocr: &OcrEngine, lines: &[String]) -> bool {
+    if !matches!(lines, [line] if matches!(line.as_str(), "体力回复了50" | "体力恢复了50")) {
+        return false;
+    }
+    let title = AnchoredRegion { corners: [0.15, 0.188, 0.34, 0.218], zone: AnchorZone::Top };
+    title.pixels(mapper).and_then(|r| ocr.recognize_roi(frame, r).ok().flatten())
+        .is_some_and(|hit| hit.confident_text(0.90) == Some("放松完毕"))
+}
+
 fn darkest(rgb: [f32; 3]) -> f32 {
     rgb.into_iter().fold(255.0, f32::min)
 }

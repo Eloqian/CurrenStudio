@@ -413,3 +413,36 @@ fn follow_shop_never_guesses_a_spend_from_a_cart_or_another_visit() {
         assert_eq!(follow_shop(&[start, Staged(140), cut, Learned, end]).spent(), 0);
     }
 }
+
+#[test]
+fn consecutive_purchases_join_only_at_the_same_balance() {
+    use ShopFrame::*;
+    for first in [true, false] {
+        for second in [true, false] {
+            for middle in [Some(Empty(Some(320))), Some(Empty(None)), None] {
+                let mut frames = vec![Empty(Some(500)), Staged(320)];
+                frames.extend(first.then_some(Price(500, 320)));
+                frames.extend([Learned, Learned]);
+                frames.extend(middle);
+                frames.push(Staged(160));
+                frames.extend(second.then_some(Price(320, 160)));
+                frames.extend([Learned, Learned, Empty(Some(160)), Empty(Some(160))]);
+                let log = follow_shop(&frames);
+                assert_eq!(log.spent(), 340);
+                assert_eq!(log.skills.len(), usize::from(first) + usize::from(second));
+            }
+        }
+    }
+    let first = [Empty(Some(500)), Staged(320), Price(500, 320), Learned];
+    for cut in [Leave, NextTurn, NewRun, RestartFollow] {
+        let mut frames = first.to_vec();
+        frames.extend([cut, Staged(160), Learned, Empty(Some(160))]);
+        assert_eq!(follow_shop(&frames).spent(), 0);
+    }
+    let mut conflict = first.to_vec();
+    conflict.extend([Staged(160), Price(330, 160), Learned, Empty(Some(160))]);
+    assert_eq!(follow_shop(&conflict).spent(), 0);
+    let mut cancelled = first.to_vec();
+    cancelled.extend([Staged(160), Price(320, 160), Cancel, Empty(Some(320))]);
+    assert_eq!(follow_shop(&cancelled).spent(), 180);
+}

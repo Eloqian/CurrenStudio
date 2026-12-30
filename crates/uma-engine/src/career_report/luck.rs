@@ -123,7 +123,7 @@ enum Proof {
     Seen,
     Missing(Gap),
     Training(Training),
-    Outing([u16; 3]),
+    Levels([u16; 3]),
 }
 
 #[derive(Debug)]
@@ -211,10 +211,11 @@ impl Proof {
                 Training::read(b, history, usize::from(*slot), *training_colors, *level_gains, board, alone)
                     .map_or_else(Self::Missing, Self::Training)
             }
+            Some(Kind::Rest) => complete(history.color_totals).map_or(Self::Missing(Gap::ResultUnread), Self::Levels),
             Some(Kind::Outing { is_friend: Some(true) }) => {
                 let expected = std::array::from_fn(|c| history.total_after_outing(c));
                 match complete(expected) {
-                    Some(levels) if history.came_along(expected) == Some(true) => Self::Outing(levels),
+                    Some(levels) if history.came_along(expected) == Some(true) => Self::Levels(levels),
                     _ => Self::Missing(Gap::ActionUnknown),
                 }
             }
@@ -230,7 +231,7 @@ impl Proof {
             Self::Automatic(_) | Self::Seen => Ok(()),
             Self::Missing(gap) => Err(*gap),
             Self::Training(t) => t.verify(totals()?, result.stats),
-            Self::Outing(expected) => (totals()? == *expected).then_some(()).ok_or(Gap::ResultConflict),
+            Self::Levels(expected) => (totals()? == *expected).then_some(()).ok_or(Gap::ResultConflict),
         }
     }
 }
