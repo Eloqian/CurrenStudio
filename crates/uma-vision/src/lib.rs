@@ -26,6 +26,7 @@ pub mod ocr_norm;
 pub mod official_auto;
 pub mod paddock_and_evo;
 pub mod paddock_style;
+pub mod race_jewels;
 pub mod race_list_scan;
 mod region;
 pub mod scene;

@@ -86,7 +86,7 @@ impl VisionUafHistory {
             && !self.only_friend(deck, db)
     }
 
-    fn only_friend(&self, deck: &Deck, db: Option<&CardDatabase>) -> bool {
+    pub(crate) fn only_friend(&self, deck: &Deck, db: Option<&CardDatabase>) -> bool {
         let her = friend_slot(deck);
         card_types(deck, db).iter().enumerate()
             .all(|(i, ty)| Some(i) == her || ty.is_some_and(|ty| !matches!(ty, 5 | 6)))

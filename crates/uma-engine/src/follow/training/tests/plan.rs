@@ -111,6 +111,15 @@ fn the_training_chosen_with_a_swap_stays_advised_only_on_the_expected_board() {
     let kept = |kind, swaps, reasons: &[&str]| Some((kind, Some(4), swaps, reasons.iter().map(|r| (*r).to_owned()).collect()));
     let red_to_blue = || FollowSwap { from: Red, to: Blue };
 
+    let mut changed = start(vec![red_to_blue()], [Red; 5]);
+    let mut new_page = tile(9, 0);
+    new_page.uaf.training.as_mut().unwrap().training_colors = [Some(Blue); 5];
+    changed.see(&new_page);
+    assert!(changed.follow.plan.is_some(), "a flash without levels cannot replace the board");
+    new_page.uaf.training.as_mut().unwrap().tile_sport_levels = [Some(12); 5];
+    changed.see(&new_page);
+    assert!(changed.follow.plan.is_none(), "an unstarted plan belongs to the original board");
+
     let mut one = start(vec![red_to_blue()], [Red; 5]);
     let done = kept(FollowKind::Train, 0, &["linked", "chosen_with_swap"]);
     assert_eq!(advised(&mut one, 2, [Blue; 5]), done);

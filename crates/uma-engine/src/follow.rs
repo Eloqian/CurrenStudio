@@ -193,8 +193,8 @@ impl FollowSession {
             history.keep_friend_stage(&read);
             // An unconfirmed first training cannot be resolved by opening an
             // outing when she is not on the list. Keep the solver requirement.
-            if history.friend_stage.is_none() && history.friend_outings_used == Some(0)
-                && (history.friend_badge == Some(false) || history.friend_unlisted)
+            if history.friend_stage.is_none() && (history.friend_unlisted
+                || history.friend_outings_used == Some(0) && history.friend_badge == Some(false))
                 && let Some(missing) = status.missing.iter_mut().find(|m| m.code == "friend_stage")
             {
                 missing.code = "friend_encounter".into();

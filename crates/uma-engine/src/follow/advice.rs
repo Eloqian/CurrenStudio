@@ -196,22 +196,17 @@ const TRAINING: [&str; 9] = ["training_slot", "training_person", "training_gain"
 pub(super) fn next_step(scene: SceneId, controls: &ObservedControls, status: &FollowStatus, views: [u8; 5]) -> Option<FollowStep> {
     let selected = controls.selected_training.and_then(|s| usize::try_from(s).ok()).filter(|_| scene == SceneId::Training);
     let on_training = |m: &FollowMissing| TRAINING.contains(&m.code.as_str()) || m.code == "npc_bonds";
-    let mut missing: Vec<&FollowMissing> = status.missing.iter().filter(|m| m.blocking)
+    let missing: Vec<&FollowMissing> = status.missing.iter().filter(|m| m.blocking && m.readable_this_turn(status.turn))
         .filter(|m| {
             // A portrait that is wrong is read already. Waiting on its page brings nothing new.
             let on_screen = m.slot == selected && m.code != "training_person";
             on_screen || !on_training(m) || m.slot.is_none_or(|slot| views.get(slot).is_none_or(|&n| n < VIEWS))
         })
         .collect();
-    if missing.iter().any(|m| lost_for_the_career(m, status.turn)) {
-        // The network is not asked any more, so nothing has to be looked up for it.
-        missing.clear();
-    }
     let any = |codes: &[&str]| missing.iter().any(|m| codes.contains(&m.code.as_str()));
     let unread = |slot: usize| missing.iter().any(|m| m.slot == Some(slot) && on_training(m));
     let formation = any(&["career_changed", "trainee_identity", "deck_overview", "support_card_id", "support_limit_break"]);
-    // The levels show whether an earlier tournament can still be settled. Nothing else has
-    // to be looked up when it cannot.
+    // The levels can settle recent results. A lost result never hides other readings.
     let results = any(&["tournament_wins"]);
     match scene {
         SceneId::Training if results => step("back_to_lobby", None),
@@ -226,7 +221,9 @@ pub(super) fn next_step(scene: SceneId, controls: &ObservedControls, status: &Fo
             if selected.is_some_and(unread) || any(&["training_restriction", "training_color", "consultation_count"]) {
                 return step("hold", selected);
             }
-            (!missing.is_empty() && !only_unreachable(&missing)).then(|| step("back_to_lobby", None)).flatten()
+            // The lobby asks for the outing list whenever its button has the badge.
+            missing.iter().any(|m| m.code != "friend_encounter")
+                .then(|| step("back_to_lobby", None)).flatten()
         }
         SceneId::CultivationLobby if formation => step("open_formation", None),
         SceneId::CultivationLobby if any(&["conditions"]) => step("open_details", None),
@@ -244,28 +241,6 @@ pub(super) fn next_step(scene: SceneId, controls: &ObservedControls, status: &Fo
         SceneId::SystemModal if controls.formation_summary || controls.trainee_status.is_some() => step("close_page", None),
         _ => None,
     }
-}
-
-/// The network needs it on every turn that is left, and the game does not show it again.
-/// The deck stays as it is too.
-fn lost_for_the_career(missing: &FollowMissing, turn: Option<u16>) -> bool {
-    match missing.code.as_str() {
-        crate::vision_uaf_reading::TOURNAMENT_WINS_LOST | "support_card_effects" => true,
-        "blue_factors" => turn.is_some_and(|turn| turn >= crate::vision_aptitudes::INHERITANCE_TURNS[0]),
-        _ => false,
-    }
-}
-
-/// The page on screen does not help with these.
-fn only_unreachable(missing: &[&FollowMissing]) -> bool {
-    missing.iter().all(|m| match m.code.as_str() {
-        // Without a training they stand on, the staff are not there this turn.
-        "npc_bonds" => m.slot.is_none(),
-        // The lobby asks for it whenever its button has the badge.
-        code => matches!(code, "friend_stage" | "friend_encounter" | "blue_factors" | "model_unavailable" | "model_inference_failed"
-            | "no_legal_actions" | "game_data_missing"
-            | "trainee_growth" | "race_calendar" | "previous_turn_action"),
-    })
 }
 
 #[cfg(test)]

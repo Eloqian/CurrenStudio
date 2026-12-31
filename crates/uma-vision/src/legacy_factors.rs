@@ -51,25 +51,94 @@ pub fn observe(
 /// a limit only holds the scenario's own value and what the six horses add to it, one blue
 /// factor each. Several readings of the same limits prove nothing.
 pub fn stars_from_caps(caps: [u16; 5]) -> Option<[i32; 5]> {
-    let mut found = vec![(0u16, Vec::new())];
-    for (cap, base) in caps.into_iter().zip(UAF_CAPS) {
-        let gain = cap.checked_sub(base)?;
-        let ways: Vec<_> = (0..=6u16)
-            .flat_map(|one| (0..=6 - one).flat_map(move |two| (0..=6 - one - two).map(move |three| (one, two, three))))
-            .filter(|(one, two, three)| 4 * one + 9 * two + 16 * three == gain)
-            .collect();
-        found = found.iter()
-            .flat_map(|(horses, stars)| ways.iter().map(move |(one, two, three)| {
-                let mut stars = stars.clone();
-                stars.push(i32::from(one + 2 * two + 3 * three));
-                (horses + one + two + three, stars)
-            }))
-            .filter(|(horses, _)| *horses <= 6)
-            .collect();
+    let [first, last] = star_scenarios(caps, 0)?;
+    (first == last).then(|| first.map(i32::from))
+}
+
+/// Two six-horse scenarios in stat order. Before inheritance, both must
+/// explain all five caps exactly. Later, observed caps only bound the initial
+/// caps from above. Even matching scenarios then are estimates.
+/// Prefer the closest simulated range, breaking ties toward opposite ends
+/// of the star totals. Repeat the first vector only if no other one fits.
+pub fn star_scenarios(caps: [u16; 5], inheritances: u8) -> Option<[[i16; 5]; 2]> {
+    let first = best_scenario(caps, inheritances, None)?;
+    let last = best_scenario(caps, inheritances, Some(first)).unwrap_or(first);
+    Some([first, last])
+}
+
+struct BlueGroup {
+    count: u8,
+    stars: i16,
+    gain: u16,
+    limit: u16,
+}
+
+/// One blue factor per horse. A parent branch has three horses, both branches six.
+fn groups(max: u16) -> impl Iterator<Item = BlueGroup> {
+    (0..=max).flat_map(|count| {
+        (0..=count).flat_map(move |one| {
+            (0..=count - one).map(move |two| {
+                let three = count - one - two;
+                BlueGroup {
+                    count: count as u8,
+                    stars: (one + 2 * two + 3 * three) as i16,
+                    gain: 5 * one + 12 * two + 21 * three,
+                    limit: 4 * one + 9 * two + 16 * three,
+                }
+            })
+        })
+    })
+}
+
+#[derive(Clone, Copy, Default)]
+struct Scenario {
+    distance: u32,
+    stars: [i16; 5],
+}
+
+impl Scenario {
+    fn order(self) -> (i16, [i16; 5]) {
+        (self.stars.iter().sum(), self.stars)
     }
-    let mut stars = found.into_iter().filter(|(horses, _)| *horses == 6).map(|(_, stars)| stars);
-    let first = stars.next()?;
-    stars.all(|other| other == first).then(|| first.try_into().expect("five limits"))
+}
+
+fn best_scenario(caps: [u16; 5], inheritances: u8, exclude: Option<[i16; 5]>) -> Option<[i16; 5]> {
+    // Keep just the best prefix per horse count. On the second pass keep a
+    // separate prefix once its stars differ from the first solution.
+    let mut best = [[None; 2]; 7];
+    best[0][0] = Some(Scenario::default());
+    let waves = i32::from(inheritances);
+    for (i, (cap, base)) in caps.into_iter().zip(UAF_CAPS).enumerate() {
+        let gain = cap.checked_sub(base)?;
+        let mut next = [[None; 2]; 7];
+        for group in groups(6) {
+            let Some(extra) = gain.checked_sub(group.limit) else { continue };
+            if waves == 0 && extra != 0 { continue; }
+            // R9 adds 2*stars + [0,7] internal points per wave.
+            // Above 1200 each displayed point costs two. This is
+            // only a ranking hint, never a reason to reject a family.
+            let residual = 2 * (i32::from(extra) - waves * i32::from(group.stars));
+            let distance = residual.abs_diff(residual.clamp(0, 7 * waves));
+            let differs = exclude.is_some_and(|v| v[i] != group.stars);
+            for (dest, sources) in next[usize::from(group.count)..].iter_mut().zip(best.iter()) {
+                for (changed, &prefix) in sources.iter().enumerate() {
+                    let Some(mut candidate) = prefix else { continue };
+                    candidate.distance += distance;
+                    candidate.stars[i] = group.stars;
+                    let slot = &mut dest[changed | usize::from(differs)];
+                    if slot.is_none_or(|old: Scenario| {
+                        if candidate.distance != old.distance { candidate.distance < old.distance }
+                        else if exclude.is_some() { candidate.order() > old.order() }
+                        else { candidate.order() < old.order() }
+                    }) {
+                        *slot = Some(candidate);
+                    }
+                }
+            }
+        }
+        best = next;
+    }
+    Some(best[6][usize::from(exclude.is_some())]?.stars)
 }
 
 fn region(left: f64, top: f64, right: f64, bottom: f64) -> AnchoredRegion {
@@ -115,21 +184,8 @@ fn number(
 // Counts of one-, two- and three-star factors uniquely determine the displayed gain.
 // Enumerate only one to three horses from this family.
 fn decode(gain: u16) -> Option<(u8, i32, u16)> {
-    for one in 0u16..=3 {
-        for two in 0..=3 - one {
-            for three in 0..=3 - one - two {
-                let count = one + two + three;
-                if count != 0 && 5 * one + 12 * two + 21 * three == gain {
-                    return Some((
-                        count as u8,
-                        i32::from(one + 2 * two + 3 * three),
-                        4 * one + 9 * two + 16 * three,
-                    ));
-                }
-            }
-        }
-    }
-    None
+    let group = groups(3).find(|group| group.count != 0 && group.gain == gain)?;
+    Some((group.count, i32::from(group.stars), group.limit))
 }
 
 fn read(

@@ -63,13 +63,16 @@ impl DefaultFrameObserver {
     pub fn attach(self, engine: &EngineService) -> FrameObserver {
         let available = crate::DailyTaskKind::ALL.into_iter().filter(|&k| self.daily_layout_available(k)).collect();
         let Self {
-            layouts,
+            mut layouts,
             support_index,
             trainee_index,
             partner_index,
             uaf_layout,
             uaf_lexicon,
         } = self;
+        if let Some(training) = layouts.get_mut(&SceneId::Training) {
+            training.hud.mood_preview = training.selected_tile.as_ref().and_then(|t| t.energy_preview.clone());
+        }
         let trainee_index = trainee_index.map(Arc::new);
         let support_index = support_index.map(Arc::new);
         let uaf_layout = uaf_layout.map(Arc::new);
@@ -168,6 +171,11 @@ impl DefaultFrameObserver {
                 }
                 let probe = parity_bind::Probe { frame, boxes, confidence: CONFIDENCE };
                 probe.bind(scene, controls, catalog.as_deref());
+                if scene == SceneId::RaceResult && active_daily_task.is_none() {
+                    controls.parity.race_jewels = uma_vision::race_jewels::observed_jewels(
+                        frame, mapper, boxes, CONFIDENCE, runtime.lock().expect("runtime mutex poisoned").ocr.as_ref(),
+                    );
+                }
                 if scene == SceneId::DailyMenu && active_daily_task.is_none() {
                     // A career never goes through the races menu. The way on is back home.
                     controls.continue_button = uma_vision::daily_cn::DailyPage { frame, mapper, boxes }.home();

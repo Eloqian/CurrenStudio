@@ -51,7 +51,7 @@ impl VisionCareerTracker {
                 let badge = controls.uaf.lobby.as_ref()?.friend_badge == Some(true);
                 let tried = self.uaf.outing.turn == turn && self.uaf.outing.tries >= 2;
                 let known = history.friend_outings_used.is_some() && !self.friend_unproven(turn) && !history.badge_unowned(&self.deck_slots, db);
-                if !badge || tried || known
+                if !badge || tried || known || history.friend_unlisted
                     || crate::vision_uaf_state::friend_slot(&self.deck_slots).is_none()
                 {
                     return None;

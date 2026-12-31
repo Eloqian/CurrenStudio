@@ -1,4 +1,5 @@
 //! Complete UAF observations before releasing the current turn to the router.
+pub(crate) mod comparison;
 use crate::follow::FollowMissing;
 use crate::vision_career::{VisionCareerTracker, VisionTurnBundle};
 use uma_brain::{UafDecision, UafTurnInput};
@@ -40,6 +41,7 @@ pub(crate) struct UafReading {
     pub scope: Option<(String, u16, u8)>,
     /// How long this board has waited for the search.
     pub search_ms: u64,
+    pub comparison: Option<comparison::Comparison>,
 }
 
 impl UafReading {
@@ -75,8 +77,8 @@ impl UafReading {
 }
 
 impl VisionCareerTracker {
-    /// Clears what was misread or never read. The way to it leads through the lobby once more,
-    /// and past one training at least, so every page of the turn is seen again.
+    /// Return through the lobby once. Keep settled previews when the missing
+    /// value is on the HUD, the overview or the trainee's detail page.
     pub(crate) fn look_again(&mut self, missing: &[String]) {
         self.uaf.reading.reread = true;
         self.uaf.conditions.reopen();
@@ -85,7 +87,9 @@ impl VisionCareerTracker {
         let open = b.target_mask | b.unread_mask;
         let named = (0..5).filter(|i| missing.iter().any(|name| *name == format!("tile_{}", i + 1)))
             .fold(0, |mask, i| mask | 1 << i) & open;
-        let again = if named == 0 { open.isolate_lowest_one() } else { named };
+        let board = missing.iter().any(|name| matches!(name.as_str(), "training_restriction" | "uaf_training_colors"
+            | "uaf_consultations_remaining" | "heat_charges"));
+        let again = if named == 0 && board { open.isolate_lowest_one() } else { named };
         for i in (0..5).filter(|i| again & (1 << i) != 0) {
             (b.tiles[i], b.rule_tiles[i], self.uaf.history.tile_level_gains[i]) = (None, None, None);
         }
@@ -93,7 +97,7 @@ impl VisionCareerTracker {
         b.unread_mask &= !again;
         b.target_mask |= again;
         b.sweep_complete = false;
-        b.lobby_vital_pct = None;
+        (b.lobby_vital, b.lobby_vital_pct) = (None, None);
     }
 
     /// The page of a swap shows other cards than the trainings did.
@@ -110,16 +114,25 @@ pub(crate) struct ReadingNeeds {
     pub items: Vec<FollowMissing>,
 }
 
+impl FollowMissing {
+    /// A missing result or model cannot be recovered by opening another page.
+    /// Other values on the same turn may still be readable.
+    pub(crate) fn readable_this_turn(&self, turn: Option<u16>) -> bool {
+        match self.code.as_str() {
+            TOURNAMENT_WINS_LOST | "previous_turn_action" | "support_card_effects" | "game_data_missing"
+            | "model_unavailable" | "no_legal_actions" | "model_inference_failed" | "trainee_growth" | "race_calendar" => false,
+            "blue_factors" => turn.is_some_and(|t| t < crate::vision_aptitudes::INHERITANCE_TURNS[0]),
+            // On-screen staff with an unread bond also name the training that shows it.
+            "npc_bonds" => self.slot.is_some(),
+            _ => true,
+        }
+    }
+}
+
 impl ReadingNeeds {
     /// Nothing is missing that the network needs.
     pub(crate) fn complete(&self) -> bool {
         !self.items.iter().any(|item| item.blocking)
-    }
-
-    /// Only the network or the search failed. Another look at the pages cannot help it.
-    pub(crate) fn only_the_model(&self) -> bool {
-        self.items.iter().filter(|item| item.blocking)
-            .all(|item| matches!(item.code.as_str(), "model_unavailable" | "no_legal_actions" | "model_inference_failed"))
     }
 
     pub(crate) fn need(&mut self, raw: &str, code: &str, slot: Option<usize>, blocking: bool) {
@@ -238,6 +251,15 @@ impl ReadingNeeds {
         for slot in (0..5).filter(|&i| input.allowed_train_mask & (1 << i) != 0
             && input.tiles[i].is_none_or(|t| !t.is_complete()))
         {
+            // A missing maximum prevents conversion of every vitality change.
+            // A missing mood prevents calculation of every partner multiplier.
+            // Slot, rewards and failure rate already have their own blocking items.
+            if (input.mood.is_none() || input.max_vital.is_none())
+                && !self.items.iter().any(|item| item.slot == Some(slot)
+                    && matches!(item.code.as_str(), "training_vital_change" | "training_level_gain"))
+            {
+                continue;
+            }
             self.need(name, code, Some(slot), true);
         }
     }
@@ -319,13 +341,10 @@ impl ReadingNeeds {
             if d.vital_delta_pct.is_none() {
                 self.need(&name, "training_vital_change", Some(i), false);
             }
-            if input.max_vital.is_none() {
-                self.need(&name, "max_vitality", None, false);
-            }
             if history.level_gain(i, b.turn).is_none() {
                 self.need(&name, "training_level_gain", Some(i), false);
             }
-            if input.tiles[i].is_some_and(|tile| tile.card_multiplier.is_none()) {
+            if input.mood.is_some() && input.tiles[i].is_some_and(|tile| tile.card_multiplier.is_none()) {
                 self.need(&name, "training_partner_multiplier", Some(i), false);
             }
         }

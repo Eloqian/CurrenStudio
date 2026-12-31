@@ -10,7 +10,7 @@ mod encounter;
 #[derive(Debug, Default)]
 pub(super) struct FollowTraining {
     cached: Option<Cached>,
-    comparison: Option<encounter::Comparison>,
+    comparison: Option<crate::vision_uaf_reading::comparison::Comparison>,
     pub(super) missing_cards: Vec<uma_brain::uaf_input::MissingCard>,
     pub(super) raw: Vec<String>,
     board: Option<Board>,
@@ -62,7 +62,7 @@ impl SwapPlan {
         if spent > 0 {
             self.begun = true;
             // The numbers were those before the swap.
-            self.advice.reasons.retain(|r| matches!(r.code.as_str(), "friendship" | "linked" | "heat"));
+            self.advice.reasons.retain(|r| matches!(r.code.as_str(), "friendship" | "linked" | "heat" | "history_comparison"));
             self.advice.reasons.push(super::advice::reason("chosen_with_swap", None));
             self.advice.options.clear();
         }
@@ -144,7 +144,7 @@ impl FollowTraining {
                 && self.last_remaining == Some(now)
             {
                 let seen = tracker.uaf.history.training_colors;
-                self.plan = self.plan.take().and_then(|mut plan| (!plan.begun || plan.follows(0, seen)).then_some(plan));
+                self.plan = self.plan.take().and_then(|mut plan| plan.follows(0, seen).then_some(plan));
             } else if self.last_remaining.is_some_and(|old| old < now) {
                 self.plan = None;
             }
@@ -264,7 +264,7 @@ impl FollowTraining {
         }
         let advice = if !needs.complete() {
             self.cached = None;
-            self.compare_encounter(rt, &input, cfg, solver, &mut needs, &mut status);
+            self.compare_history(rt, &input, cfg, solver, &mut needs, &mut status);
             None
         } else {
             self.comparison = None;

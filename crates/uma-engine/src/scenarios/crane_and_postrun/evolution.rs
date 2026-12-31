@@ -201,7 +201,11 @@ impl RunResults {
             return tap(point, "finish evolutions");
         }
         if prefs.skip_skill_evolution && let Some(point) = list.evolution_skip {
+            // Cancelling a summary rejects the previous choice. If the scenario appears again,
+            // its Back leads to the picker. Going forward would reopen the rejected summary.
             self.evolution = None;
+            self.scenario = None;
+            self.no_evolution_choice = false;
             return tap(point, "skip skill evolution");
         }
         // The pages after the choice belong to it. Without one of its own, after a restart,

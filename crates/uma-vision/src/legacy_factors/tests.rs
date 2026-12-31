@@ -115,3 +115,31 @@ fn the_limits_of_a_career_name_the_parents_or_nothing() {
     assert_eq!(stars_from_caps([1716, 1504, 1517, 1509, 1301]), None);
     assert_eq!(stars_from_caps([1700, 1500, 1500, 1500, 1300]), None);
 }
+
+#[test]
+fn exact_caps_require_six_horses_and_keep_distinct_star_totals_separate() {
+    let unique = [1716, 1504, 1517, 1509, 1300];
+    assert_eq!(star_scenarios(unique, 0), Some([[3, 1, 4, 2, 0]; 2]));
+    // +16 can come from a single three-star or four one-stars.
+    let ambiguous = [1700, 1500, 1500, 1516, 1332];
+    assert_eq!(star_scenarios(ambiguous, 0), Some([[0, 0, 0, 3, 7], [0, 0, 0, 4, 6]]));
+    assert_eq!(stars_from_caps(ambiguous), None);
+    assert_eq!(star_scenarios([1716, 1504, 1517, 1509, 1301], 0), None);
+    for waves in 0..=2 {
+        assert_eq!(star_scenarios([1796, 1499, 1500, 1500, 1300], waves), None);
+        assert_eq!(star_scenarios([1723, 1500, 1500, 1500, 1300], waves), None);
+    }
+}
+
+#[test]
+fn inherited_caps_rank_scenarios_without_requiring_a_simulated_gain() {
+    // One simulated match out of many possible families. Keep another distinct possibility.
+    assert_eq!(star_scenarios([1720, 1505, 1523, 1513, 1302], 1),
+        Some([[3, 1, 4, 2, 0], [3, 1, 3, 2, 0]]));
+    // Both fit two waves of simulated inheritance.
+    assert_eq!(star_scenarios([1727, 1509, 1530, 1517, 1303], 2),
+        Some([[3, 1, 4, 2, 0], [4, 1, 4, 2, 0]]));
+    // Six one-stars exhaust the allowance. No simulated wave would have left it this low.
+    assert_eq!(star_scenarios([1704, 1504, 1504, 1504, 1308], 1), Some([[1, 1, 1, 1, 2]; 2]));
+    assert_eq!(star_scenarios([u16::MAX; 5], 2), Some([[0, 0, 0, 0, 18], [18, 0, 0, 0, 0]]));
+}

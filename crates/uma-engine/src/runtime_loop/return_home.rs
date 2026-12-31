@@ -19,6 +19,8 @@ pub(crate) struct RunEvidence {
     rolls: Vec<crate::vision_factor::RolledFactors>,
     accepted: Option<crate::FactorChoice>,
     skills: Option<usize>,
+    /// One race per turn. Conflicting observations disqualify that race alone.
+    jewels: std::collections::BTreeMap<u16, Option<u16>>,
     final_five_status: Option<[u16; 5]>,
 }
 
@@ -32,6 +34,11 @@ impl RunEvidence {
 
     pub(crate) fn accepted_roll(&self) -> Option<&uma_vision::ObservedFactorScreen> {
         self.rolls.first().map(|roll| &roll.factors)
+    }
+
+    pub(super) fn confirmed_jewels(&self) -> Option<u32> {
+        let mut seen = self.jewels.values().flatten().copied().map(u32::from);
+        Some(seen.next()? + seen.sum::<u32>())
     }
 
     pub(crate) fn rank_str(&self) -> Option<&str> {
@@ -57,6 +64,16 @@ impl RunEvidence {
                 owner: Some(game.identity.clone()),
                 ..Default::default()
             };
+        }
+        if let Some(turn) = game.valid_turn() {
+            if game.scene == SceneId::RaceEntry {
+                // As with finish rank, entering a replay withdraws that attempt.
+                self.jewels.remove(&turn);
+            } else if game.scene == SceneId::RaceResult && let Some(n) = parity.race_jewels.filter(|&n| n > 0) {
+                self.jewels.entry(turn).and_modify(|known| {
+                    if *known != Some(n) { *known = None; }
+                }).or_insert(Some(n));
+            }
         }
         // A final reading belongs to one verified result frame. Never combine partial
         // readings with each other or with the last in-career HUD snapshot.
@@ -261,6 +278,40 @@ mod tests {
             assert_eq!(rt.pending_return(&game.identity).is_some(), i < 3);
             assert_eq!(result.is_some(), i == 3);
         }
+    }
+
+    #[test]
+    fn only_distinct_career_rewards_reach_the_completion_notice() {
+        let cfg = AppConfig::default();
+        let svc = EngineService::new(cfg.clone());
+        let mut game = svc.commit_vision(proposal("jewels")).unwrap();
+        let mut rt = svc.runtime.lock().unwrap();
+        let mut see = |scene, turn, amount, stable| {
+            (game.scene, game.turn) = (scene, turn);
+            let mut frame = screen(scene);
+            frame.stable = stable;
+            let mut parity = ParityFrameControls { race_jewels: amount, ..Default::default() };
+            observe_return(&mut rt, Some(&game), &frame, &cfg, &mut parity, true);
+        };
+        use SceneId::{RaceEntry, RaceResult};
+        see(SceneId::SystemModal, 10, Some(300), true);
+        see(RaceResult, 12, Some(5), false);
+        see(RaceResult, 14, Some(5), true);
+        see(RaceEntry, 14, None, true);
+        see(RaceResult, 16, Some(5), true);
+        see(RaceResult, 16, Some(10), true);
+        for _ in 0..3 { see(RaceResult, 20, Some(5), true); }
+        see(RaceResult, 24, Some(5), true);
+        assert_eq!(rt.parity.run_evidence.confirmed_jewels(), Some(10));
+        rt.note_return_home(&game.identity, 1);
+        game.scene = SceneId::Home;
+        let home = screen(SceneId::Home);
+        let note = observe_return(&mut rt, Some(&game), &home, &cfg, &mut Default::default(), true).unwrap();
+        assert_eq!(note.matches("本局比赛获得宝石（已确认）：10 个").count(), 1);
+        game.identity.run_id = "next".into();
+        rt.note_return_home(&game.identity, 2);
+        let note = observe_return(&mut rt, Some(&game), &home, &cfg, &mut Default::default(), true).unwrap();
+        assert!(!note.contains("宝石"));
     }
 
     #[test]

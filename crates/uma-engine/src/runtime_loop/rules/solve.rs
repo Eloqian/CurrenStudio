@@ -1,4 +1,5 @@
 use super::*;
+use crate::vision_uaf_reading::comparison::{self, Comparison};
 use crate::vision_uaf_reading::{Decided, ReadingNeeds};
 
 /// The turn is fully read and the search program is still working on it.
@@ -21,11 +22,24 @@ pub(super) fn materialize_vision_solve(
         needs.model_failure("uaf_solver_model_unattached");
     }
     let mut searching = false;
-    if needs.complete() && let Some(solver) = solver {
+    let cases = if needs.complete() { None } else { tracker.history_cases(&input, &needs, rt.card_db.as_ref()) };
+    let comparing = cases.is_some();
+    if !comparing { tracker.uaf.reading.comparison = None; }
+    if (comparing || needs.complete()) && let Some(solver) = solver {
         let spec = uma_brain::compile_objective(&cfg.training);
-        match solver.solve_nn(&input, &spec) {
+        let decision = if let Some(boards) = cases {
+            Comparison::poll(&mut tracker.uaf.reading.comparison, boards, solver, &spec, cfg.scenario_extras.uaf_search())
+                .map(comparison::choose)
+        } else {
+            solver.solve_nn(&input, &spec)
+        };
+        match decision {
             Ok(decision) => {
-                tracker.forecast(&input, &spec.objective_hash, &decision);
+                if comparing {
+                    needs.items.retain(|m| !m.blocking);
+                } else {
+                    tracker.forecast(&input, &spec.objective_hash, &decision);
+                }
                 let input_rev = tracker.bundle.as_ref()?.input_rev;
                 tracker.uaf.reading.decided = Some(Decided { identity: game.identity.clone(), input_rev, decision });
             }
@@ -37,6 +51,7 @@ pub(super) fn materialize_vision_solve(
         }
     }
     let (tier, reason, missing) = if searching { (UAF_SEARCHING, None, Vec::new()) }
+        else if comparing && needs.complete() { (comparison::TIER, None, needs.raw.clone()) }
         else if needs.complete() { ("uaf_nn", None, Vec::new()) }
         else { ("uaf_stopped", Some("uaf_input_incomplete"), needs.raw.clone()) };
     tracker.trace_assembly(&input, tier);

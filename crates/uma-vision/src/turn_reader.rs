@@ -1,6 +1,7 @@
 mod calendar;
 mod countdown;
 mod energy;
+mod mood;
 mod status;
 pub(crate) use energy::energy_strip;
 pub use calendar::parse_cn_calendar;
@@ -9,7 +10,7 @@ use status::{parse_stat_cap, printed_value, whole_value, without_cut_values};
 
 use crate::{
     AnchoredRegion, ColorMarker, HsvRange, OcrEngine, OcrError, OcrTextBox,
-    color_probe::{dominant, hsv},
+    color_probe::hsv,
     ocr::single_label,
 };
 use serde::{Deserialize, Serialize};
@@ -107,6 +108,9 @@ pub struct HudLayout {
     pub numbers: TurnLayout,
     pub energy_bar: Option<EnergyBar>,
     pub mood_indicator: Option<MoodIndicator>,
+    /// On the training page only the end of the preview bar positions the badge.
+    #[serde(skip)]
+    pub mood_preview: Option<crate::EnergyPreviewBar>,
     /// Configure only the projections visible in this scene, in five-stat order.
     pub training: [TrainingLayout; 5],
 }
@@ -360,14 +364,12 @@ impl HudLayout {
             return HudObservation::default();
         }
         let mut turn = self.numbers.parse(finals, race_buttons, |r, s| printed_value(frame, mapper, r, s), &text);
-        if let Some((pct, capacity)) = self.energy_bar.as_ref().and_then(|bar| bar.read(frame, mapper)) {
+        let energy = self.energy_bar.as_ref().and_then(|bar| bar.read(frame, mapper));
+        if let Some((pct, capacity, _)) = energy {
             turn.vital_pct.get_or_insert(pct);
             turn.observed_max_vital = capacity;
         }
-        turn.mood = turn.mood.or_else(|| {
-            let mood = self.mood_indicator.as_ref()?;
-            dominant(&mood.region.crop(frame, mapper)?, &mood.colors).map(|i| i as u8 + 1)
-        });
+        turn.mood = turn.mood.or_else(|| self.read_mood(frame, mapper, energy.map(|(_, _, width)| width)));
         let gain = |r| {
             let s = text(r)?;
             integer(s.strip_prefix('+').unwrap_or(s))

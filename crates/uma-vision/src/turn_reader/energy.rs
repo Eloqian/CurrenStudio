@@ -44,14 +44,14 @@ pub(crate) fn energy_strip<'a>(
 impl EnergyBar {
     #[cfg(test)]
     pub(super) fn percent(&self, frame: &Frame, mapper: &ViewportMapper) -> Option<f32> {
-        self.read(frame, mapper).map(|(pct, _)| pct)
+        self.read(frame, mapper).map(|(pct, _, _)| pct)
     }
 
     pub(super) fn read(
         &self,
         frame: &Frame,
         mapper: &ViewportMapper,
-    ) -> Option<(f32, Option<u16>)> {
+    ) -> Option<(f32, Option<u16>, u32)> {
         let (crop, capacity) = energy_strip(frame, mapper, self.region, |p| {
             self.filled.contains(p) || self.track.contains(p)
         })?;
@@ -87,6 +87,6 @@ impl EnergyBar {
         } else {
             rect.width
         };
-        (total_seam < rect.width).then_some((filled.min(span) as f32 * 100.0 / span as f32, capacity))
+        (total_seam < rect.width).then_some((filled.min(span) as f32 * 100.0 / span as f32, capacity, rect.width))
     }
 }

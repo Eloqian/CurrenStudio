@@ -44,13 +44,9 @@ impl StopProof {
 /// A new picture cannot repair missing installation data, a failed search, or history
 /// the game no longer displays. Before the first inheritance the caps still tell the stars.
 fn can_read_turn(rt: &RuntimeController) -> bool {
-    let before_inheritance = rt.recovery.turn().is_some_and(|t| t < crate::vision_aptitudes::INHERITANCE_TURNS[0]);
-    rt.vision_tracker.uaf.reading.missing.iter().filter(|m| m.blocking).all(|m| match m.code.as_str() {
-        "blue_factors" => before_inheritance,
-        crate::vision_uaf_reading::TOURNAMENT_WINS_LOST | "model_unavailable" | "no_legal_actions"
-        | "model_inference_failed" | "game_data_missing" | "support_card_effects" => false,
-        _ => true,
-    })
+    let missing = &rt.vision_tracker.uaf.reading.missing;
+    missing.iter().filter(|m| m.blocking).all(|m| m.readable_this_turn(rt.recovery.turn())
+        || (m.code == "npc_bonds" && missing.iter().any(|p| p.code == "npc_bonds" && p.slot.is_some())))
 }
 
 /// Forget previews from a session that is being restarted. The turn, action

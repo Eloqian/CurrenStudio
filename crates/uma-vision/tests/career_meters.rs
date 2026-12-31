@@ -163,3 +163,93 @@ fn five_uaf_icons_identify_one_allowed_or_unrestricted() {
         );
     }
 }
+
+/// The training page can have a 120-point bar. The "极佳" arrow and
+/// background then fall partly outside the original 100-point crop.
+#[test]
+fn mood_moves_with_the_observed_cap_without_using_preview_vital() {
+    let data = layouts();
+    for scene in ["training", "cultivation_lobby", "event_choice"] {
+        let mut hud: HudLayout = serde_json::from_value(data[scene]["hud"].clone()).unwrap();
+        let preview: EnergyPreviewBar =
+            serde_json::from_value(data["training"]["selected_tile"]["energy_preview"].clone()).unwrap();
+        if scene == "training" {
+            hud.mood_preview = Some(preview.clone());
+        }
+        for (w, h) in [(720, 1280), (1080, 2400), (1440, 1920)] {
+            let (mut f, map) = blank(w, h);
+            let meter = preview.region.pixels(&map).unwrap();
+            let base = hud.mood_indicator.as_ref().unwrap().region.pixels(&map).unwrap();
+            for (n, rgb) in [[155, 54, 233], [30, 130, 250], [249, 201, 5], [251, 133, 24], [250, 66, 125]].into_iter().enumerate() {
+                let full = StageRect { width: (meter.width as f32 * 1.2338).round() as u32, ..meter };
+                let badge = StageRect { x: base.x + full.width - meter.width, ..base };
+                paint(&mut f, full, |x| if x < meter.width { [240, 140, 30] } else { [117; 3] });
+                paint(&mut f, base, |_| [248; 3]);
+                paint(&mut f, badge, |_| rgb);
+                let result = hud.observe_boxes(&f, &map, &[], 0.9).turn;
+                assert_eq!(result.mood, Some(n as u8 + 1), "{scene} {w}");
+                if scene == "training" {
+                    assert_eq!((result.observed_max_vital, result.vital_pct), (None, None));
+                } else {
+                    assert_eq!(result.observed_max_vital, Some(120));
+                }
+                paint(&mut f, badge, |_| [244; 3]);
+                assert_eq!(hud.observe_frame(&f, &map, None, 0.9).unwrap().turn.mood, None);
+                paint(&mut f, full, |_| [255; 3]);
+                paint(&mut f, meter, |_| [117; 3]);
+                paint(&mut f, base, |_| rgb);
+                assert_eq!(hud.observe_frame(&f, &map, None, 0.9).unwrap().turn.mood, Some(n as u8 + 1));
+            }
+        }
+    }
+}
+
+#[test]
+fn unbounded_meter_and_mixed_badges_cannot_select_a_mood_or_shift_custom_regions() {
+    let data = layouts();
+    let (mut frame, mapper) = blank(720, 1280);
+    let mut hud: HudLayout = serde_json::from_value(data["training"]["hud"].clone()).unwrap();
+    let preview: EnergyPreviewBar = serde_json::from_value(
+        data["training"]["selected_tile"]["energy_preview"].clone()
+    ).unwrap();
+    let meter = preview.region.pixels(&mapper).unwrap();
+    let badge = hud.mood_indicator.as_ref().unwrap().region.pixels(&mapper).unwrap();
+    hud.mood_preview = Some(preview);
+    let excellent = [250, 66, 125];
+    let good = [251, 133, 24];
+
+    // A coloured patch in the right margin cannot move the sample on its own.
+    let extended = StageRect { width: (meter.width as f32 * 1.2338).round() as u32, ..meter };
+    let shifted = StageRect { x: badge.x + extended.width - meter.width, ..badge };
+    paint(&mut frame, shifted, |_| excellent);
+    assert_eq!(hud.observe_boxes(&frame, &mapper, &[], 0.9).turn.mood, None);
+    paint(&mut frame, extended, |_| [117; 3]);
+    // A new cap must displace the old crop, even when the latter has a false
+    // majority in a different colour.
+    paint(&mut frame, badge, |_| good);
+    paint(&mut frame, shifted, |_| excellent);
+    assert_eq!(hud.observe_boxes(&frame, &mapper, &[], 0.9).turn.mood, Some(5));
+    paint(&mut frame, shifted, |x| if x < shifted.width / 2 { good } else { excellent });
+    assert_eq!(hud.observe_boxes(&frame, &mapper, &[], 0.9).turn.mood, None);
+    paint(&mut frame, StageRect { width: 720 - meter.x, ..meter }, |_| [117; 3]);
+    assert_eq!(hud.observe_boxes(&frame, &mapper, &[], 0.9).turn.mood, None);
+
+    // User-supplied non-Top regions never depend on the energy strip.
+    hud.mood_indicator.as_mut().unwrap().region.zone = uma_core::AnchorZone::Scale;
+    assert_eq!(hud.observe_boxes(&frame, &mapper, &[], 0.9).turn.mood, Some(4));
+}
+
+#[test]
+#[ignore = "set CURREN_TRAINING_MOOD_RGBA to the 720 × 1280 RGBA8 replay"]
+fn recorded_expanded_training_badge_reads_excellent() {
+    let bytes = std::fs::read(std::env::var_os("CURREN_TRAINING_MOOD_RGBA").unwrap()).unwrap();
+    assert_eq!(bytes.len(), 720 * 1280 * 4);
+    let (mut f, map) = blank(720, 1280);
+    f.bytes = bytes.into();
+    let data = layouts();
+    let mut hud: HudLayout = serde_json::from_value(data["training"]["hud"].clone()).unwrap();
+    hud.mood_preview = Some(serde_json::from_value(data["training"]["selected_tile"]["energy_preview"].clone()).unwrap());
+    let result = hud.observe_boxes(&f, &map, &[], 0.9).turn;
+    assert_eq!(result.mood, Some(5));
+    assert_eq!((result.observed_max_vital, result.vital_pct), (None, None));
+}

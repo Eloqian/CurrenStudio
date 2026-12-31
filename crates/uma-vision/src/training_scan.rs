@@ -38,13 +38,17 @@ impl EnergyPreviewBar {
         (consume && (!gain || !mint), gain && (!consume || mint))
     }
 
+    pub(crate) fn strip<'a>(&self, frame: &'a Frame, mapper: &ViewportMapper) -> Option<crate::region::Crop<'a>> {
+        crate::turn_reader::energy_strip(frame, mapper, self.region, |p| {
+            let (consume, gain) = self.preview_masks(p);
+            self.remaining.contains(p) || self.track.contains(p) || consume || gain
+        }).map(|(crop, _)| crop)
+    }
+
     /// Returns exact percentage delta (`< 0` consumption, `> 0` gain, `0.0` neutral) only on an
     /// unambiguous left-to-right transition `[remaining][consume|gain]?[track]`.
     pub fn observe_delta_pct(&self, frame: &Frame, mapper: &ViewportMapper) -> Option<f32> {
-        let (crop, _) = crate::turn_reader::energy_strip(frame, mapper, self.region, |p| {
-            let (consume, gain) = self.preview_masks(p);
-            self.remaining.contains(p) || self.track.contains(p) || consume || gain
-        })?;
+        let crop = self.strip(frame, mapper)?;
         let rect = crop.rect();
         let y = rect.height / 2;
         #[derive(Clone, Copy, PartialEq, Eq)]

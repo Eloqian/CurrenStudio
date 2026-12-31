@@ -89,7 +89,11 @@ fn installed_solver() -> (Arc<uma_brain::UafSolver>, std::path::PathBuf) {
     let (data, program) = (dir("CURREN_DATA_DIR"), dir("CURREN_UAF_SEARCH_DIR"));
     let dll = data.join("sidecars/onnxruntime.dll");
     let _ocr = uma_vision::OcrEngine::load(&dll, &data.join("ocr")).unwrap();
-    let models = std::env::temp_dir().join(format!("uma-search-{}", std::process::id()));
+    // A previous test's program can still be unloading on Windows. Each
+    // verification must start in a new directory without a checksum.
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let models = std::env::temp_dir().join(format!("uma-search-{}-{stamp}", std::process::id()));
+    std::fs::create_dir(&models).unwrap();
     let network = program.join(crate::UAF_MODEL_FILENAME);
     let search_program = "uaf-search-r9/uaf-search.exe";
     let exe = models.join(search_program);

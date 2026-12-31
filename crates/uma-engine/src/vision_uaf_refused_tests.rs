@@ -95,9 +95,42 @@ fn staff_nobody_has_seen_yet_count_from_nothing() {
     assert_eq!(bonds(&tr), [Some(0), Some(35)]);
 }
 
+#[test]
+fn an_unread_hud_value_does_not_make_five_settled_trainings_unread() {
+    let mut tr = with_verified_deck();
+    tr.uaf.history.tile_level_gains = [Some(3); 5];
+    let b = tr.bundle.as_mut().unwrap();
+    b.tiles = std::array::from_fn(|i| page(i, vec![]));
+    b.swept_mask = 31;
+    let missing = |tr: &VisionCareerTracker| {
+        tr.assemble_uaf_input(&Default::default(), None, Some(crate::runtime_tests::packaged_cards()), Default::default()).unwrap().1
+    };
+    for (mood, maximum, field) in [(None, Some(100), "mood"), (Some(5), None, "max_vitality")] {
+        let b = tr.bundle.as_mut().unwrap();
+        (b.mood, b.max_vital) = (mood, maximum);
+        let needs = missing(&tr);
+        assert!(needs.items.iter().any(|m| m.code == field && m.blocking));
+        assert!(!needs.raw.iter().any(|s| s.starts_with("tile_") || s == "training_preview"), "{:?}", needs.raw);
+        assert!(!needs.items.iter().any(|m| m.code == "training_partner_multiplier"));
+    }
+    // A missing page or a missing gain really does have to be looked up, even with an incomplete HUD.
+    tr.uaf.history.tile_level_gains[1] = None;
+    let b = tr.bundle.as_mut().unwrap();
+    b.tiles[2] = None;
+    b.tiles[3].as_mut().unwrap().vital_delta_pct = None;
+    for (mood, maximum) in [(None, Some(100)), (Some(5), None)] {
+        let b = tr.bundle.as_mut().unwrap();
+        (b.mood, b.max_vital) = (mood, maximum);
+        let needs = missing(&tr);
+        let slots = (0..5).filter(|i| needs.items.iter().any(|m| m.blocking && m.slot == Some(*i)
+            && matches!(m.code.as_str(), "training_preview" | "training_slot"))).collect::<Vec<_>>();
+        assert_eq!(slots, [1, 2, 3]);
+    }
+}
+
 /// 24 December, 15:31: two of five trainings were left out, and the next start read all five.
 #[test]
-fn the_second_look_keeps_what_was_read_and_passes_the_lobby_and_a_training_again() {
+fn the_second_look_only_reopens_trainings_that_can_supply_the_missing_value() {
     let looked = |missing: &[&str], unread: u8| {
         let mut tr = with_verified_deck();
         let b = tr.bundle.as_mut().unwrap();
@@ -110,5 +143,7 @@ fn the_second_look_keeps_what_was_read_and_passes_the_lobby_and_a_training_again
         (b.target_mask & !b.swept_mask, b.tiles.iter().filter(|tile| tile.is_none()).count())
     };
     assert_eq!(looked(&["tile_2", "tile_5", "mood"], 0b1_0010), (0b1_0010, 2));
-    assert_eq!(looked(&["mood"], 0), (0b0_0001, 1));
+    assert_eq!(looked(&["mood"], 0), (0, 0));
+    assert_eq!(looked(&["max_vital", "tournament_wins"], 0), (0, 0));
+    assert_eq!(looked(&["uaf_training_colors"], 0), (0b0_0001, 1));
 }

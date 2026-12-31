@@ -12,7 +12,6 @@ const cards = (slots: number[]) => `第 ${list(slots, (slot) => String(slot + 1)
 const colors = (slots: number[]) => list(slots, (slot) => UAF_COLORS[UAF_COLOR_ORDER[slot]]?.label ?? "");
 
 const REREAD_DECK = "打开“编成信息”看一下";
-const OLD_RESULTS = "从开局开始跟随，这项就不会缺";
 
 /** What is missing and what the user can open to supply it. Codes are listed in docs/API_CONTRACT.md. */
 const HINTS: Record<string, Hint> = {
@@ -40,9 +39,9 @@ const HINTS: Record<string, Hint> = {
   stat_cap: (s) => `${stats(s)}的上限，在养成主界面`,
   sport_level: (s) => (s.length ? `${s.length} 个项目的等级，打开项目总览` : "项目等级和三色总等级对不上，打开项目总览"),
   heat_charges: (s) => `${colors(s)}的热血次数，在训练页`,
-  previous_turn_action: `上回合有没有训练。${OLD_RESULTS}`,
+  previous_turn_action: "上回合是否训练过还不确定，看完可选训练后会比较两种情况",
   tournament_wins: "之前大会的胜负，打开一次项目总览",
-  tournament_wins_lost: "之前大会的胜负已经看不到了，这一局给不了训练建议。比赛和事件照常",
+  tournament_wins_lost: "之前大会的胜负记录不全，读完本回合后会比较不同胜场下的选择",
   training_vital_change: (s) => `${stats(s)}训练会用多少体力，点开它看一下`,
   training_level_gain: (s) => `${stats(s)}训练能升几级，点开它看一下`,
   training_partner_multiplier: (s) => `${stats(s)}训练的伙伴加成，点开它看一下`,
@@ -50,9 +49,9 @@ const HINTS: Record<string, Hint> = {
   npc_bonds: (s) => `点开${stats(s)}训练，查看理事长或记者的羁绊。没带都留岐凉花的协助卡时，也要看她的羁绊`,
   aptitudes: "角色适性，打开能力详情看一下，用来算目标还剩几天能跑",
   conditions: "身上的状态，打开“能力详情”翻到底",
-  blue_factors: "继承的蓝色因子。第二年 4 月起才打开跟随就看不到了，这一局给不了训练建议",
+  blue_factors: "还没确认蓝色因子，回到养成主界面查看五项属性上限",
   friend_stage: "还没确认都留岐凉花的外出进度",
-  friend_encounter: "还没确认是否和都留岐凉花一起训练过。她出现时，停在她所在的训练格看羁绊。这回合没看到她，就先手动选。",
+  friend_encounter: "还没确认是否和都留岐凉花一起训练过。她出现时，停在她所在的训练格看羁绊。",
   color_totals: "三种颜色的总等级，在养成主界面",
   race_list_unread: "没看清比赛列表，先停一下",
   retry_count: "不知道已经重赛几次，打开重赛页看一下",

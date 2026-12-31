@@ -10,8 +10,9 @@ pub(super) const TITLE_CONFIDENCE: f32 = 0.70;
 /// before the rail, and their edge is blurred on larger screens.
 pub(super) const LIST: AnchoredRegion = panel([0.0, 0.082, 1.0, 0.812]);
 pub(super) const RAIL: AnchoredRegion = panel([0.960, 0.088, 0.972, 0.806]);
-/// Places across a card of the choice and of the summary, in thousandths, to the right of all text.
-const CARD: [u32; 3] = [780, 810, 840];
+/// Measured across the picker: the gap between long titles and the detail icon, in thousandths.
+/// A stroke of the last character through a probe would cut a single card into two short rows.
+const CARD: [u32; 3] = [830, 840, 850];
 
 /// 不进化 closes the choices of one gold skill and is one of its radio buttons.
 #[derive(Clone, Debug, PartialEq, Eq)]

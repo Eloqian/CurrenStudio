@@ -14,7 +14,8 @@ fn unread(rt: &mut RuntimeController, views: &std::sync::RwLock<RuntimeViews>, n
 /// Look again once before handing the remaining gaps to the recovery policy.
 fn incomplete(rt: &mut RuntimeController, needs: ReadingNeeds) -> ActionIntent {
     let tracker = &mut rt.vision_tracker;
-    if !tracker.uaf.reading.reread && !needs.only_the_model() {
+    let turn = tracker.bundle.as_ref().map(|b| b.turn);
+    if !tracker.uaf.reading.reread && needs.items.iter().any(|m| m.blocking && m.readable_this_turn(turn)) {
         tracker.look_again(&needs.raw);
         rt.vision_sweeper.reset();
         return crate::scenarios::wait("read what is missing once more");
@@ -234,6 +235,46 @@ fn after_solve(
 mod tests {
     use super::*;
     use crate::watchdog::StallLevel;
+
+    #[test]
+    fn a_missing_mood_returns_to_the_lobby_once_and_keeps_the_five_previews() {
+        let (svc, taps, _ledger) = crate::runtime_loop::burst::tests::session(26);
+        let game = svc.committer.read().unwrap().latest().unwrap().clone();
+        let mut owner = svc.runtime.lock().unwrap();
+        let rt = &mut *owner;
+        let board = rt.vision_tracker.bundle.as_mut().unwrap();
+        board.tiles = std::array::from_fn(|slot| Some(uma_vision::ObservedTileDetail { slot, ..Default::default() }));
+        (board.swept_mask, board.sweep_complete) = (31, true);
+        let missing = |mood| {
+            let mut needs = ReadingNeeds::default();
+            needs.need("tournament_wins", crate::vision_uaf_reading::TOURNAMENT_WINS_LOST, None, true);
+            if mood { needs.need("mood", "mood", None, true); }
+            needs
+        };
+        assert!(matches!(incomplete(rt, missing(false)), ActionIntent::Stop { .. }));
+        assert!(!rt.vision_tracker.uaf.reading.reread);
+        assert!(matches!(incomplete(rt, missing(true)), ActionIntent::Wait { .. }));
+        let training = ObservedControls { selected_training: Some(3), dismiss_notice: Some((12, 35)), ..Default::default() };
+        let (action, _) = rt.vision_sweeper.step(&game, SceneId::Training, 2, 2, &training, &mut rt.vision_tracker, Default::default());
+        assert!(matches!(action, SweepAction::Tap(ActionIntent::Tap { x: 12, y: 35, .. })));
+        let lobby = ObservedControls {
+            training_entry: Some((20, 40)),
+            hud_turn: Some(uma_vision::VisionTurnObservation {
+                turn: Some(26), mood: Some(5), vital_pct: Some(80.), ..Default::default()
+            }), ..Default::default()
+        };
+        rt.vision_tracker.observe_frame(
+            &game.identity.instance_id, game.identity.source_epoch, &game.identity.run_id, game.scenario,
+            SceneId::CultivationLobby, &lobby,
+        );
+        let (action, _) = rt.vision_sweeper.step(&game, SceneId::CultivationLobby, 3, 3, &lobby, &mut rt.vision_tracker, Default::default());
+        assert!(matches!(action, SweepAction::Done));
+        let board = rt.vision_tracker.bundle.as_ref().unwrap();
+        assert_eq!((board.mood, board.swept_mask, board.sweep_complete), (Some(5), 31, true));
+        assert!(board.tiles.iter().all(Option::is_some));
+        assert!(matches!(incomplete(rt, missing(true)), ActionIntent::Stop { .. }));
+        assert_eq!(taps.inputs(), 0);
+    }
 
     #[test]
     fn a_hidden_bond_survives_one_reread_then_stops_without_a_training_tap() {

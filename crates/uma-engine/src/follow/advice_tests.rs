@@ -73,7 +73,7 @@ fn the_next_step_is_one_page_and_never_a_second_tap_on_the_selected_training() {
 }
 
 #[test]
-fn a_start_after_the_first_tournament_asks_for_the_levels_once_and_then_for_nothing() {
+fn missing_history_does_not_hide_pages_that_still_have_something_to_read() {
     let at = |turn, scene, codes: &[&str]| {
         let missing = codes.iter().map(|code| FollowMissing::new(code, None, true)).collect();
         let status = FollowStatus { turn: Some(turn), missing, ..Default::default() };
@@ -85,15 +85,23 @@ fn a_start_after_the_first_tournament_asks_for_the_levels_once_and_then_for_noth
     assert_eq!(at(27, lobby, &open).as_deref(), Some("open_overview"));
     assert_eq!(at(27, overview, &open).as_deref(), Some("hold"));
     let lost = ["deck_overview", "training_slot", "sport_level", "tournament_wins_lost"];
-    assert_eq!((at(27, lobby, &lost), at(27, trainings, &lost)), (None, None));
-    assert_eq!(at(27, overview, &lost).as_deref(), Some("close_page"));
+    assert_eq!(at(27, lobby, &lost).as_deref(), Some("open_formation"));
+    assert_eq!(at(27, trainings, &lost).as_deref(), Some("back_to_lobby"));
+    assert_eq!(at(27, overview, &lost).as_deref(), Some("hold"));
+    let history = ["tournament_wins_lost"];
+    assert_eq!((at(27, trainings, &history), at(27, lobby, &history)), (None, None));
+    assert_eq!(at(27, overview, &history).as_deref(), Some("close_page"));
+    let mood = ["tournament_wins_lost", "mood"];
+    assert_eq!(at(27, trainings, &mood).as_deref(), Some("back_to_lobby"));
+    assert_eq!(at(27, lobby, &mood), None);
     let changed = ["career_changed"];
     assert_eq!(at(27, lobby, &changed).as_deref(), Some("open_formation"));
     assert_eq!(at(27, trainings, &changed).as_deref(), Some("back_to_lobby"));
     // The stat caps show the blue factors until the first inheritance.
     let blue = ["deck_overview", "blue_factors"];
     assert_eq!(at(30, lobby, &blue).as_deref(), Some("open_formation"));
-    assert_eq!(at(31, lobby, &blue), None);
+    assert_eq!(at(31, lobby, &blue).as_deref(), Some("open_formation"));
+    assert_eq!(at(31, trainings, &["blue_factors"]), None);
 }
 
 /// 28 December, a player's video: the advice asked for the same training without end.

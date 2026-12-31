@@ -31,6 +31,9 @@ test("follow shows an agreed action or both labelled choices including swaps", a
   const common = render({ advice: { ...pick, reasons: [{ code: "encounter_agrees" }] } });
   assert.match(common, /练力量/);
   assert.match(common, /两种情况/);
+  const late = render({ turn: 56, advice: { ...pick, reasons: [{ code: "history_comparison" }] } });
+  assert.match(late, /练力量.*本局记录不全/);
+  assert.doesNotMatch(late, /给不了训练建议|重开|重新开始/);
   const both = render({ encounter_choices: [pick, swap] });
   assert.match(both, /没练过.*练力量.*练过.*商量.*练速度/);
   assert.doesNotMatch(both, /打开外出|正在计算|手动选/);

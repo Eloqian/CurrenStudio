@@ -30,7 +30,7 @@ use uma_vision::{ObservedDeckSlot, UafTournamentResultObservation};
 const WIN_BONUS_STEPS: &[(u8, i16)] = &[(20, 17), (15, 12), (10, 7), (5, 3), (1, 1)];
 
 /// What the tournaments that are over add to every training.
-fn training_bonus(finished: &[Option<[u8; 3]>]) -> Option<i16> {
+pub(crate) fn training_bonus(finished: &[Option<[u8; 3]>]) -> Option<i16> {
     let step = |wins: u8| WIN_BONUS_STEPS.iter().find_map(|&(thr, bonus)| (wins >= thr).then_some(bonus)).unwrap_or(0);
     let won: Vec<[u8; 3]> = finished.iter().copied().collect::<Option<_>>()?;
     Some((0..3).map(|color| step(won.iter().map(|wins| wins[color]).sum())).sum())

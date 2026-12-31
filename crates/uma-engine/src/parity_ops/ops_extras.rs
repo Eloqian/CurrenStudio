@@ -57,6 +57,7 @@ pub struct RunSummaryInput {
     pub stats: [Option<u16>; 5],
     pub eval_rank: Option<String>,
     pub skills_learned: Option<usize>,
+    pub race_jewels: Option<u32>,
     pub factors_text: Option<String>,
     pub alarms_used: Option<u8>,
     pub succeeded: bool,
@@ -74,6 +75,7 @@ pub fn format_run_summary(input: &RunSummaryInput) -> String {
         lines.push(format!("五维：{}", stats.join("、")));
     }
     lines.extend(input.skills_learned.map(|n| format!("技能：{n} 个")));
+    lines.extend(input.race_jewels.map(|n| format!("本局比赛获得宝石（已确认）：{n} 个")));
     lines.extend(input.alarms_used.map(|n| format!("闹钟：用了 {n} 个")));
     lines.push(input.factors_text.clone().unwrap_or_else(|| "因子：没有读到，请在游戏里查看".into()));
     lines.join("\n")

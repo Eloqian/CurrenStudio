@@ -61,6 +61,8 @@ pub struct ParityFrameControls {
     pub run_summary_eval_rank: Option<String>,
     pub run_summary_factors: Option<String>,
     pub run_summary_skills_learned: Option<usize>,
+    /// Visible in the item grid after a career race, not the account balance.
+    pub race_jewels: Option<u16>,
 }
 
 #[path = "return_home.rs"]
@@ -109,6 +111,7 @@ impl RuntimeParityState {
             stats,
             eval_rank: extra.run_summary_eval_rank.clone(),
             skills_learned: extra.run_summary_skills_learned,
+            race_jewels: self.run_evidence.confirmed_jewels(),
             factors_text: extra.run_summary_factors.clone(),
             alarms_used,
             succeeded,

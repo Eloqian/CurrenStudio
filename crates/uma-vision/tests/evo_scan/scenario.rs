@@ -105,3 +105,34 @@ fn a_summary_can_begin_with_the_scenario() {
     let gold = page(([0.045, 0.3220, 0.958, 0.3767], [255; 4]), ("不进化", [0.0611, 0.3380, 0.1722, 0.3622]));
     assert!(gold.keeps_all && gold.modal_skill_labels.is_empty(), "{gold:?}");
 }
+
+/// On the 1146x2039 picker a long title reaches x=0.78. The detail icon starts near x=0.88.
+#[test]
+fn long_evolution_titles_leave_the_choice_and_its_opt_out_intact() {
+    for (w, h) in [(720, 1280), (1146, 2039), (1440, 2560)] {
+        let page = |right| {
+            let (frame, mapper) = mk(w, h, &[
+                ([0.0, 0.0, 1.0, 1.0], [241, 241, 241, 255]),
+                ([0.145, 0.301, 0.955, 0.431], [255, 175, 222, 255]),
+                ([0.322, 0.317, right, 0.320], [103, 63, 55, 255]),
+                ([0.874, 0.339, 0.941, 0.390], [250, 250, 250, 255]),
+                ([0.145, 0.441, 0.955, 0.503], [255; 4]),
+                ([0.065, 0.350, 0.115, 0.380], [250; 4]),
+                ([0.065, 0.457, 0.115, 0.487], [250; 4]),
+            ]);
+            let boxes = [
+                ocr("觉醒技能进化选择", [0.325, 0.039, 0.678, 0.065], w, h),
+                ocr("前进！世界marvelous计划☆", [0.322, 0.310, 0.786, 0.333], w, h),
+                ocr("不进化", [0.158, 0.459, 0.265, 0.484], w, h),
+            ];
+            observe_skill_evolution(&frame, &mapper, &boxes).unwrap()
+        };
+        let seen = page(0.810);
+        assert!(!seen.has_unreadable_row && seen.evolution_ticked == Some(false), "{seen:?}");
+        assert_eq!((seen.options.len(), seen.opt_outs.len()), (1, 1));
+        assert_eq!(seen.options[0].label, seen.opt_outs[0].after);
+        // A break across the entire card still disqualifies the row.
+        let broken = page(0.955);
+        assert!(broken.has_unreadable_row && broken.options.is_empty() && broken.opt_outs.is_empty());
+    }
+}
