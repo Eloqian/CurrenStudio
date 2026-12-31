@@ -93,6 +93,8 @@ python tools/export_skill_types.py --mdb master.mdb
 
 `id`、`name`、`trigger`（谁触发的）、`choices`。`choices` 按画面上选项的顺序排列，每个选项是一个列表，放它可能出现的几种结果。
 
+事件 809044007「也在你的心中点亮明灯」的两个选项按 2026 年 12 月的国服录屏核对。上排是「有个超级可爱的魅力人物……」，下排是「有一个品味爆棚的人……」。选项顺序和效果保持不变。
+
 每种结果有 `option`（选项文字），以及下面这些有才写的字段：
 
 `energy_delta` 体力，`mood_delta` 干劲，`stats` 五维，`stats_sum` 五维合计（含随机项），`skill_pt` 技能点，`bond_delta` 羁绊，`hint_lv` 和 `skill_names` 技能提示，`has_skill_hint`，`learned_skills` 直接学会的技能（写国服技能名，不用花技能点），`conditions` 获得的状态（国服客户端的状态编号，见下），`conditions_by_chance` 状态只是有可能获得，`has_good_buff`、`has_bad_buff`，`buff_tier` 选答案时按哪一档算（`Good` `PracticeGood` `Charm` `Cutler` `Bad`；`Charm` 也包括引人瞩目，不能拿来当状态名），`ends_chain` 连续事件中断，`cures_illness` 治好负面状态，`unique_lv_up` 固有技能升级，`max_energy_delta` 体力最大值（不会回复体力，和 `energy_delta` 分开写），`sport_level_delta` U.A.F. 全部竞技等级，`opens_outings` 以后可以一起外出，`failure` 失败时的结果，`has_unparsed_effects` 还有没整理的效果，`notes` 给玩家看的文字，写数值表达不了的效果（例如“随机一种属性 +10”），不参与自动选答案。`stats_sum` 有一部分不知道落在哪一维时，也写在 `notes` 里。

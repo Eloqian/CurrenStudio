@@ -149,6 +149,16 @@ impl DiagnosticRecorder {
         if let Some(event) = bundle.pointer_mut("/engine_snapshot/follow/event") {
             *event = Value::Null;
         }
+        // Training portraits are local frame crops. Only the readings belong in a diagnostic.
+        if let Some(board) = bundle.pointer_mut("/engine_snapshot/follow/board").and_then(Value::as_array_mut) {
+            for tile in board {
+                if let Some(partners) = tile["partners"].as_array_mut() {
+                    for partner in partners {
+                        if let Some(row) = partner.as_object_mut() { row.remove("portrait"); }
+                    }
+                }
+            }
+        }
         if !career.is_null() {
             bundle["career"] = career;
         }
@@ -241,7 +251,17 @@ mod tests {
             }),
             ..Default::default()
         });
+        let mut board: [crate::follow::FollowTile; 5] = Default::default();
+        board[0].partners.push(crate::follow::FollowPartner {
+            card_type: Some(0), hint: true, friendship: false, bond: Some(18),
+            name: Some("角色".into()), portrait: Some("private_thumbnail".into()),
+        });
+        snap.follow.as_mut().unwrap().board = Some(board);
         let bundle = DiagnosticRecorder::new().export_bundle_json(&snap);
+        let partner = &bundle["engine_snapshot"]["follow"]["board"][0]["partners"][0];
+        assert_eq!(partner["bond"], 18);
+        assert!(partner.get("portrait").is_none());
+        assert!(snap.follow.as_ref().unwrap().board.as_ref().unwrap()[0].partners[0].portrait.is_some());
         assert!(bundle["engine_snapshot"]["follow"]["event"].is_null());
         assert!(!bundle.to_string().contains("private_"));
         assert_eq!(snap.follow.unwrap().event.unwrap().name, "private_title");

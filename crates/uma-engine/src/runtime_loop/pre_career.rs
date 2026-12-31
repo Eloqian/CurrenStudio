@@ -69,6 +69,7 @@ pub(crate) fn observed_event_decision(
     let query = uma_brain::EventQuery {
         event_id: None,
         title_ocr: controls.event_title_ocr.clone(),
+        choice_texts: controls.choice_texts.clone(),
         available_choices: controls.choice_buttons.iter().map(|(id, _)| *id).collect(),
         scenario: Some(game.scenario),
         // What the settings name says nothing about the career on screen.

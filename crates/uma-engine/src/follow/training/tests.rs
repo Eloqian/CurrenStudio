@@ -471,7 +471,7 @@ fn the_board_shows_every_training_as_it_is_seen() {
     let mut rt = RuntimeController::from_config(&AppConfig::default());
     let epoch = SourceEpoch(1);
     let game = capture(&mut follow, &mut rt, "one", epoch, SceneId::CultivationLobby, &hud(30));
-    let board = |rt: &RuntimeController, game: &CommittedSnapshot, scene| crate::follow::board::of(&rt.vision_tracker, game, scene);
+    let board = |rt: &RuntimeController, game: &CommittedSnapshot, scene| crate::follow::board::Portraits::default().board(rt, game, scene, None);
     assert_eq!(board(&rt, &game, SceneId::CultivationLobby), None);
     let mut page = tile(30, 2);
     let detail = page.selected_tile_detail.as_mut().unwrap();
@@ -484,7 +484,7 @@ fn the_board_shows_every_training_as_it_is_seen() {
     let tiles = board(&rt, &game, SceneId::Training).unwrap();
     assert!(tiles.iter().all(|t| t.color == Some(UafSportColor::Red) && t.level_gain == Some(2) && t.open));
     assert_eq!((tiles[2].gains, tiles[2].skill_points, tiles[2].vitality), ([Some(4); 5], Some(3), Some(-21)));
-    assert_eq!(tiles[2].partners, [crate::follow::FollowPartner { card_type: Some(2), bond: Some(80), hint: false, friendship: true }]);
+    assert_eq!(tiles[2].partners, [crate::follow::FollowPartner { card_type: Some(2), bond: Some(80), hint: false, friendship: true, name: None, portrait: None }]);
     assert_eq!((tiles[1].gains, tiles[1].failure_rate), ([None; 5], None));
     assert_eq!(board(&rt, &game, SceneId::RaceEntry), None);
 }

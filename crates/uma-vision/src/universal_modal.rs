@@ -179,11 +179,14 @@ pub fn has_modal_choice(
     if if standings_retry { text.modal_choice } else { text.choice } {
         return true;
     }
+    let at_target = |r: StageRect| (r.x as i32..=(r.x + r.width) as i32).contains(&calibrated.0)
+        && (r.y as i32..=(r.y + r.height) as i32).contains(&calibrated.1);
+    if !standings_retry && crate::scene::concert_next(frame, mapper, boxes).is_some_and(at_target) {
+        return false;
+    }
     if let Some(button) = generic_advance(frame, boxes) {
         let r = button.rect_px;
-        let same_standings_next = standings_retry
-            && (r.x as i32..=(r.x + r.width) as i32).contains(&calibrated.0)
-            && (r.y as i32..=(r.y + r.height) as i32).contains(&calibrated.1);
+        let same_standings_next = standings_retry && at_target(r);
         return !same_standings_next && has_left_white_pill(frame, mapper, r);
     }
     if standings_retry {

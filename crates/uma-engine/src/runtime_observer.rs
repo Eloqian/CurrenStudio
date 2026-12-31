@@ -327,6 +327,9 @@ impl DefaultFrameObserver {
                     });
                     let tile_layout = no_facility.as_ref().unwrap_or(tile_layout);
                     let rt = runtime.lock().expect("runtime mutex poisoned");
+                    if rt.follow.is_some() {
+                        controls.partner_portraits = tile_layout.partners.iter().map(|slot| slot.portrait).collect();
+                    }
                     controls.selected_tile_detail = Some(uma_vision::observe_selected_tile(
                         sel_slot,
                         frame,

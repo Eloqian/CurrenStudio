@@ -1,10 +1,11 @@
 import { ArrowRight, Eye, Flame, Lock } from "lucide-react";
 import { behindText } from "../../lib/followAdvice";
 import { boardView, levelsView, type TileView } from "../../lib/followBoard";
-import { CARD_TYPES, MOOD_LABELS, STATS, UAF_COLORS, UAF_COLOR_ORDER } from "../../lib/labels";
+import { MOOD_LABELS, STATS, UAF_COLORS, UAF_COLOR_ORDER } from "../../lib/labels";
 import { useStudioStore } from "../../store/useStudioStore";
 import type { FollowAdvice, FollowTile, UafColor } from "../../types/studio";
 import { UafGem } from "../icons/StudioIcons";
+import { PartnerHints, TrainingPartners } from "./TrainingPartners";
 
 const RISKY = 20;
 const DANGEROUS = 40;
@@ -44,35 +45,6 @@ export function FollowVitals({ after }: { after: number | null }) {
         </span>
       )}
     </div>
-  );
-}
-
-function Partners({ partners }: Pick<FollowTile, "partners">) {
-  return (
-    <span className="flex min-h-[18px] flex-wrap justify-center gap-[3px]">
-      {partners.map((partner, i) => {
-        const type = partner.card_type === null ? null : CARD_TYPES[partner.card_type];
-        const color = type?.color ?? "var(--cs-ink-soft)";
-        const facts = [type?.label ?? "其他人", partner.bond !== null && `羁绊 ${partner.bond}`, partner.friendship && "友情训练", partner.hint && "有技能提示"];
-        return (
-          <span
-            key={i}
-            title={facts.filter(Boolean).join("，")}
-            className="relative inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] font-extrabold"
-            style={
-              partner.friendship
-                ? { backgroundColor: color, color: "#fff", boxShadow: "0 0 0 1.5px var(--cs-gold)" }
-                : { border: `1.5px solid ${color}`, color }
-            }
-          >
-            {type?.label.slice(0, 1) ?? "·"}
-            {partner.hint && (
-              <span className="absolute -right-0.5 -top-0.5 h-[7px] w-[7px] rounded-full" style={{ backgroundColor: "var(--cs-danger)" }} />
-            )}
-          </span>
-        );
-      })}
-    </span>
   );
 }
 
@@ -134,15 +106,15 @@ function Column({ tile, slot, level, vital, best }: { tile: TileView; slot: numb
           </span>
         ) : (
           <>
-            <span className="cs-bib-num text-[22px] @lg:text-[26px]" style={{ color: "var(--cs-ink)" }}>
+            <span className="cs-bib-num whitespace-nowrap text-[clamp(14px,5.3cqw,22px)] @lg:text-[26px]" style={{ color: "var(--cs-ink)" }}>
               +{tile.total}
               {best && (
-                <span className="text-[12px]" style={{ color: "var(--cs-gold)" }} title="五维加得最多">
+                <span className="text-[9px] @[390px]:text-[12px]" style={{ color: "var(--cs-gold)" }} title="五维加得最多">
                   ★
                 </span>
               )}
             </span>
-            <span className="flex flex-wrap justify-center gap-x-1.5 text-[11px] font-bold tabular-nums leading-snug">
+            <span className="cs-training-gains flex flex-wrap content-start justify-center gap-x-1.5 text-[11px] font-bold tabular-nums leading-snug">
               {tile.gains.map((gain, i) =>
                 gain ? (
                   <span key={STATS[i]!.key} style={{ color: STATS[i]!.color }}>
@@ -153,9 +125,9 @@ function Column({ tile, slot, level, vital, best }: { tile: TileView; slot: numb
               )}
               {tile.skill_points !== null && <span style={muted}>技{tile.skill_points}</span>}
             </span>
-            <Partners partners={tile.partners} />
+            <TrainingPartners partners={tile.partners} />
             {friendship && (
-              <span className="rounded-full px-1.5 text-[10.5px] font-extrabold" style={{ backgroundColor: "var(--cs-gold-soft)", color: "var(--cs-gold-text)" }}>
+              <span className="whitespace-nowrap rounded-full px-1 text-[9.5px] font-extrabold @[320px]:px-1.5 @[320px]:text-[10.5px]" style={{ backgroundColor: "var(--cs-gold-soft)", color: "var(--cs-gold-text)" }}>
                 友情训练
               </span>
             )}
@@ -163,11 +135,12 @@ function Column({ tile, slot, level, vital, best }: { tile: TileView; slot: numb
               <span style={{ color: fail === null ? undefined : riskColor(fail), fontWeight: fail !== null && fail >= RISKY ? 800 : 500 }}>
                 失败 {fail ?? "—"}%
               </span>
-              {vital !== null && tile.vitality !== null && <span>练后体力 {Math.max(0, Math.min(100, vital + tile.vitality))}</span>}
+              {vital !== null && tile.vitality !== null && <span title="练后体力">练后<span className="hidden @[430px]:inline">体力</span> {Math.max(0, Math.min(100, vital + tile.vitality))}</span>}
               {tile.linkedLevels !== null && !tile.after && (
-                <span className="flex items-center justify-center gap-0.5" title={`${tile.linked} 项同色一起升级`}>
-                  共升 {tile.linkedLevels} 级
-                  {tile.startsHeat && <Flame className="h-3.5 w-3.5" style={{ color: "var(--cs-danger)" }} aria-label="会进入热血" />}
+                <span className="cs-training-levels flex items-center justify-center gap-0.5 whitespace-nowrap text-[10px] @[380px]:text-[11.5px]" title={`${tile.linked} 项同色一起升级`}>
+                  <span className="hidden @[380px]:inline">共升 {tile.linkedLevels} 级</span>
+                  <span className="@[380px]:hidden">+{tile.linkedLevels}级</span>
+                  {tile.startsHeat && <Flame className="size-3 @[380px]:size-3.5" style={{ color: "var(--cs-danger)" }} aria-label="会进入热血" />}
                 </span>
               )}
             </span>
@@ -199,18 +172,20 @@ export function FollowBoard({ board, advice }: { board: readonly FollowTile[]; a
   const levelOf = (color: UafColor | null, slot: number) =>
     color === null ? null : (uaf?.sport_levels[UAF_COLOR_ORDER.indexOf(color) * 5 + slot] ?? null);
   return (
-    <ol className="grid grid-cols-5 gap-1.5 @lg:gap-2.5" aria-label="五项训练">
-      {tiles.map((tile, slot) => (
-        <Column
-          key={STATS[slot]!.key}
-          tile={tile}
-          slot={slot}
-          level={levelOf(tile.color, slot)}
-          vital={vital}
-          best={most > 0 && tile.open && tile.total === most}
-        />
-      ))}
-    </ol>
+    <PartnerHints key={game?.turn}>
+      <ol className="grid grid-cols-5 gap-1.5 @lg:gap-2.5" aria-label="五项训练">
+        {tiles.map((tile, slot) => (
+          <Column
+            key={STATS[slot]!.key}
+            tile={tile}
+            slot={slot}
+            level={levelOf(tile.color, slot)}
+            vital={vital}
+            best={most > 0 && tile.open && tile.total === most}
+          />
+        ))}
+      </ol>
+    </PartnerHints>
   );
 }
 

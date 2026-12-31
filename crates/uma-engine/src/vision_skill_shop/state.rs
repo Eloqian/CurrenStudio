@@ -205,6 +205,15 @@ impl VisionSkillShopController {
         self.drop_cart();
     }
 
+    /// The list is gone. Starting the game and crossing Home are not new visits:
+    /// keep the spent points until the next list on this turn, or a new session.
+    pub(crate) fn restart_scan(&mut self) {
+        if self.visit_active && !matches!(self.phase, ShopPhase::AwaitingDebit) {
+            self.clear_uncommitted();
+            self.visit_active = false;
+        }
+    }
+
     /// The same within a visit, which keeps its phase.
     pub(super) fn drop_cart(&mut self) {
         self.cached_vision_plan = None;

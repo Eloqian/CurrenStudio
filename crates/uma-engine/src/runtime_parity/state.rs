@@ -220,7 +220,15 @@ impl RuntimeController {
         self.vision_tracker.record_receipt(
             receipt.kind, &receipt.action_key, receipt.sighted != Some(super::receipts::Sighted::NotApplied),
         );
-        let Some(seen) = receipt.sighted else { return };
+        let Some(seen) = receipt.sighted else {
+            // A verified skill purchase, reroll or swap advances the same turn.
+            // A clock can be accounted for on return without proof of a replay.
+            use uma_core::ConsumableKind::{PurchaseSkill, RerollFactor};
+            if matches!(receipt.kind, PurchaseSkill | RerollFactor) || receipt.uaf_consult_key.is_some() {
+                self.recovery.note_progress();
+            }
+            return;
+        };
         if receipt.kind == uma_core::ConsumableKind::UseScenarioItem {
             // The live board and count decide whether another swap is wanted.
             self.router.uaf.active = None;

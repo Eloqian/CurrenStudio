@@ -115,12 +115,12 @@ races
   allow_consecutive         bool?             = true   # 连续参赛提示：true 参加，false 不参加，null 停下来问。目标赛事和养成目标当天需要的比赛总是参加
 events
   prefer_energy             bool              = true
-  overrides                 map<u32,i64>      = {}     # 事件 ID → 选项 ID
+  overrides                 map<u32,i64>      = {}     # 事件 ID → 选项下标，从 0 开始
   pause_on_unknown          bool              = false
   vitality_rules            bool              = false
 ```
 
-事件的选项比标题先画出来。有多个选项而标题还没读到时，最多等 4 张新画面，这时固定选第一项或第二项的设置也先不作答，因为玩家可能给这个事件单独选过。之后标题仍读不到，就按未知事件处理：`pause_on_unknown` 为 true 时停下，否则选第一项。固定选项的设置照常生效。只有一个选项，或标题读到了但不认识时不等。
+当多个选项先于标题出现时，最多等 4 张新画面再作答。单项指定优先于通用设置。标题缺失、没匹配到或有多个候选时，卡莲还会按顺序核对所有选项的完整文字，忽略标点。只有事件唯一、选项行数一致且与已知角色和标题没有冲突，才可据此采用该事件的指定。另一事件的每一行都包含这些文字时，可能漏读了前后缀，不凭这些短句作答。这条核对不改变动态选项的行号映射。仍然无法判断时按既有策略处理，包括固定选项和 `pause_on_unknown`。
 
 训练目标按速、耐、力、根、智顺序填写，默认五项都是 600、优先级都是 1，`overflow_discount_pct` 和 `skill_pt_scale_pct` 都是 100，`deficit_penalty_x10` 是 60。
 
@@ -298,6 +298,8 @@ daily
   club_request_shoe_type   u8?                    = null
 ```
 
+社团请求列表停在优胜锦旗时，卡莲根据标题、底部说明和两个标签的文字与选中状态切回跑鞋。只有列表里出现指定鞋种才选择，请求确认页还要再次核对鞋种。已有请求时查看当前请求状态。
+
 到时间休息、等更新和等网络恢复期间，日常和养成的计时都停住，结束后从原来的画面接着做，和 `auto_relaunch_game` 开没开无关。推迟的任务（`deferred`）在主页等到 `due_ms`，等待不算卡住，也不算空闲。
 
 ### 执行设置与殿堂候选
@@ -318,7 +320,7 @@ ops
     stop_at_unix_ms           u64?           = null
     max_consecutive_errors    u32?           = null    # 非 null 时大于 0
     action                    keep_open | idle | pause | close_app = "keep_open"  # 养成的局数做完后执行；只做日常时，日常全部结束后也执行
-  auto_relaunch_game          bool           = true    # 游戏退出或页面卡住时重启续跑，同一回合同一原因最多两次；重启后一直没有出现认识的页面又卡住，或截图连续 90 秒失败（模拟器自己关了）时，重启所连接的模拟器实例；断网时先一直点重试，30 分钟没恢复再重启一次；被顶号始终停手。日常的画面 30 秒没有进展时（游戏启动的每一页 2 分钟），每一项任务最多重启一次，重启后接着做同一项，再卡住才暂停；关闭时直接暂停
+  auto_relaunch_game          bool           = true    # 游戏退出或页面卡住时重启续跑。养成在取得进展前，同一原因最多重启游戏一次。重启后一直没有出现认识的页面又卡住，或截图连续 90 秒失败时，重启所连接的模拟器实例。断网时先点重试，30 分钟没恢复再重启一次。被顶号始终停手。日常的画面 30 秒没有进展时（游戏启动的每一页 2 分钟），每一项任务最多重启一次，重启后接着做同一项，再卡住才暂停。关闭时直接暂停
   device_backend              mu_mu_ipc | adb_fallback = "mu_mu_ipc"
   notifications
     pushplus_token            string?        = null    # 可选；PushPlus 推送加微信通知 token（旧配置文件缺少时按 null 处理）
@@ -339,6 +341,8 @@ veteran_retain
 ```
 
 定时休息启用时，时间用 24 小时制 `HH:MM`，起止须不同，可跨午夜。周期休息启用时，运行、休息分钟数均大于零。通知回调支持任意远程 `https://` 地址，以及本机 `http://`（主机限 `localhost`、`127.0.0.1`、`[::1]`），不接受带用户名密码或重定向；PushPlus 固定发往 `https://www.pushplus.plus/send` 并校验响应 JSON 的 `code == 200`。方案名由非空 ASCII 字母、数字、下划线、连字符组成，排除 Windows 设备名 `AUX/CON/PRN/NUL/COM1–9/LPT1–9` 与路由名 `import/export`，比较忽略大小写。殿堂筛选只展示候选，评分识别顺序从 G 至 SS+（含各档 +）、UG、UF、UE、UD，无法确认时保留。非空等级字符串去掉首尾空白，空字符串保存为 `null`。
+
+养成换局、进入新回合、确认完成商量、学技能、进化或重抽因子会清除之前的卡点记录。只有模拟器接受重启命令才记为已重启。重启后回到标题或主页、操作没生效、仅据恢复页面推断的回执，都不会清除卡点记录。训练页的缺项变化算同一原因。技能列表重扫后仍无法读取且无法继续时，重启原因记为 `skill_list_unread`，重进技能页保留本回合这次进店已花的点数。消费待核对时不重复支付。
 
 截图连续 90 秒返回错误时同样重启模拟器，不要求先重启过游戏；`auto_relaunch_game` 关闭、次数用完或有真实消费待核对时暂停并报 `capture_disconnected`。运行中自己关掉模拟器，也会重新打开并登录（每次开始最多三次），别的设备上的登录会被顶下线，想换设备玩要先停止。截到的是别的画面时不属于这种情况，按“游戏已退出”处理。
 
@@ -456,7 +460,7 @@ Tauri 调用 `get_bootstrap_info()`。`open_in_browser()` 用默认浏览器打�
 - `last_write` 记录最新保存结果，`last_write_problem` 保留最近一次异常。结果为 `saved | skipped | invalid | write_error | retraction_error`。换回合时如果五维全部未知，结果是 `skipped`，`reason_code` 为 `missing_stats`，保留上一份可核对的存档。只有校验失败并丢弃旧档时才有 `discarded_turn`。
 - `first_check`、`last_check` 分别保留首次和最近一次读档核对。来源 `startup | start | preparation | suspended` 对应软件启动、开始时复核、进过准备页或挂起后恢复。结果 `restored` 表示采用存档，拒绝原因包括 `scenario_mismatch | instance_mismatch | deck_mismatch | trainee_mismatch | new_preparation | turn_earlier | invalid_turn | stats_mismatch`。保留当时存档和画面里的回合、属性、角色和协助卡编号。实例不同时只给实例序号及回合，不带出另一实例的编成。
 - `timeline` 保留最近 64 次状态变化，包括开始、暂停、继续、跟随开关、读档、回合跳跃、跟踪重置和重启。`recent_inputs` 单独保留最近 64 次发送给模拟器的操作尝试。`frame_id`、`width`、`height` 记录当时的画面编号和像素尺寸，`x`、`y` 是这张画面内的目标坐标（滑动记起点）。结果 `sent | possible_contact | error` 只表示设备调用结果，不能证明游戏已经结算。
-- 事件选项的操作尝试还包含 `event_choice`。`event_id` 是匹配的事件编号，`configured_index` 是该事件单独指定的选项，`title_read` 为 true 但 `event_id` 为 null，可能是没有匹配，也可能是仍有多个同名事件。此时 `configured_index` 为 null 不能说明玩家没指定过。唯一匹配且未指定时，只有 `configured_index` 为 null。`selected_index` 是本次点击在画面上的行号，两个下标都从 0 开始。`source` 记录选择依据，例如 `override`、`catalog`、`fixed_second` 或 `fallback_first`。`title_read` 表示是否读到标题。导出不含事件标题和选项原文。
+- `recent_event_choices` 单独保留最近 64 次事件选项的操作尝试，记录与 `recent_inputs` 中的对应条目相同。其他训练和翻页操作不会挤掉这些记录。每条事件操作包含 `event_choice`。`event_id` 是匹配的事件编号，`configured_index` 是该事件单独指定的选项，`title_read` 为 true 但 `event_id` 为 null，可能是没有匹配，也可能是仍有多个同名事件。此时 `configured_index` 为 null 不能说明玩家没指定过。唯一匹配且未指定时，只有 `configured_index` 为 null。`selected_index` 是本次点击在画面上的行号，两个下标都从 0 开始。`source` 记录选择依据，例如 `override`、`catalog`、`fixed_second` 或 `fallback_first`。`title_read` 表示是否读到标题。导出不含事件标题和选项原文。
 - `current` 为导出时的跟踪状态，`last_pause.reading` 和 `last_restart.reading` 为自动暂停和尝试重启前保留的读数。每份读数含编成、羁绊、蓝因子、已结束大会的各项胜负、项目等级、友人进度、待核对行动、五项训练、缺项代码和最近的页面信息。未知读数为 null。训练及卡槽从 0 开始，NPC 依次为理事长、记者、未带协助卡的都留岐凉花。训练掩码从低位起按速、耐、力、根、智排列。
 - `page.previews` 是本回合各训练最近看到的原始读数，可能不完整。`board.tiles` 是已采用的训练及判定后的伙伴身份。两处的 `card_type` 分别来自原始识别和身份判定。`page.last_assembly` 是自动养成最近一次组装的候选输入，`tier` 表示当时是缺项、搜索中还是已有决定。`page.last_evolution` 保留进化页的滚动条、勾选、标题读取和按钮状态，不保留识别文字。
 
@@ -489,7 +493,9 @@ type FollowEvent = {id:number|null, name:string, options:{label:string, answer:n
 // board 固定五项，按速、耐、力、毅、智排；只在主界面、训练页和商量页给出。没看到的数字是 null，open=false 是这回合不能选
 type FollowTile = {color:SportColor|null, level_gain:number|null, gains:(number|null)[], skill_points:number|null,
   failure_rate:number|null, vitality:number|null, partners:FollowPartner[], open:boolean}
-type FollowPartner = {card_type:number|null, bond:number|null, hint:boolean, friendship:boolean}
+// name 是已核实的角色名或工作人员身份。portrait 可缺省，为当次训练画面裁出的 48×48 JPEG 的 Base64 字符串。
+// 头像只供本机跟随面板使用，不写入养成存档，不包含在诊断导出里。
+type FollowPartner = {card_type:number|null, bond:number|null, hint:boolean, friendship:boolean, name?:string, portrait?:string}
 type SessionRunStatus = {state:"idle"|"running"|"complete"} | {state:"paused", reason_code:string, detail:string, missing:MissingItem[]}
 type CaptureSessionState = {
   connected:boolean, instance_index:number, instance_id:string|null, backend:string|null,
@@ -637,7 +643,7 @@ CareerReport {
 - `today` 是当前模拟器北京时间当日从首回合记录的完赛胡度最低、最高值。没有可用值时为空。`previous` 只在同局结算确认后替换。跟随不增加自动批次计数，`number` 为空。用时从开始记录到回到主页，含暂停。完赛五维必须来自同一结算画面。
 - `scoring` 表明当前正在查看本局的因子评分。`previous.factors.chosen` 为最终确认的编号，可能与得分最高的一组不同。跟随模式只收录完整观察到的保留组，跨屏需有重叠行。无法确认保留组时 `previous.factors` 为空。技能只记已核实的扣点，手动购买无法拆分的价格为空。技能购买发出后，养成存档只用订单摘要关联后续回执。重启后核实的购买只有在摘要一致时才能计入该局，不能据此重发操作。只保存最近一局和每日最高、最低值到本机 `latest_career.json`，切换实例不混用。
 
-自动养成缺项时回到养成主页，把缺的内容再看一遍，看过的保留。这一遍之后仍然缺，才停在当前页面，run_status.reason_code 为 `uaf_input_incomplete`，missing 给出逐项原因，此时各项 blocking 均为 true。其他原因暂停时 missing 为空数组。界面可直接使用列表。
+自动养成缺项时回到养成主页，把缺的内容再看一遍，看过的保留。仍缺能从画面读取的信息时，开启 `auto_relaunch_game` 且没有消费待核对，卡莲会尝试重启游戏并重新扫描。推演程序自身报错或已经无法补读的历史记录不会靠重启游戏重试。最后仍缺项时，`run_status.reason_code` 为 `uaf_input_incomplete`，`missing` 给出逐项原因，各项 `blocking` 均为 true。其他原因暂停时 `missing` 为空数组。
 
 DecisionAdvice.source 由本次求解决策直接给出，总是 model。UAF 养成留档同时记录本次决策的来源。
 

@@ -28,6 +28,8 @@ pub enum ClubEvidence {
     Gave,
     /// Opens the dialog that asks the club for an item, or the open request if there is one.
     RequestMenu,
+    /// Switch the request list from pennants to shoes. No request is posted.
+    RequestShoesTab,
     /// A shoe in that dialog.
     RequestItem(u8),
     /// The dialog that posts the request for that shoe.
@@ -90,7 +92,7 @@ impl ClubState {
         self.posted.is_some()
             || self
                 .awaiting
-                .is_some_and(|e| !matches!(e, Offer { .. } | CancelOffer | Gave | RequestMenu | RequestItem(_) | Requested(_) | Ended | Refused))
+                .is_some_and(|e| !matches!(e, Offer { .. } | CancelOffer | Gave | RequestMenu | RequestShoesTab | RequestItem(_) | Requested(_) | Ended | Refused))
     }
 
     pub fn receipts(&self) -> usize {
@@ -167,13 +169,21 @@ impl ClubState {
             return Step::Act(tap(p, "close request notice"));
         }
         // The game offers the list again only if the posted request did not arrive. That is not retried.
-        if matches!(self.awaiting, None | Some(RequestMenu))
+        if matches!(self.awaiting, None | Some(RequestMenu | RequestShoesTab))
             && self.posted.is_none()
             && ctx.config.club_request_shoes
-            && let Some((item, p)) = evidence().find(|(e, _)| matches!(e, RequestItem(s) if ctx.config.club_request_shoe_type == Some(*s)))
+            && let Some(shoe) = ctx.config.club_request_shoe_type
         {
-            self.proposed = Some(item);
-            return Step::Act(tap(p, "choose requested shoe"));
+            if self.awaiting != Some(RequestShoesTab)
+                && let Some((_, p)) = evidence().find(|(e, _)| *e == RequestShoesTab)
+            {
+                self.proposed = Some(RequestShoesTab);
+                return Step::Act(tap(p, "show requestable shoes"));
+            }
+            if let Some((item, p)) = evidence().find(|(e, _)| *e == RequestItem(shoe)) {
+                self.proposed = Some(item);
+                return Step::Act(tap(p, "choose requested shoe"));
+            }
         }
         if let Some((ConfirmRequest(shoe), p)) = evidence().find(|(e, _)| matches!(e, ConfirmRequest(_)))
             && matches!(self.awaiting, None | Some(RequestItem(_)))

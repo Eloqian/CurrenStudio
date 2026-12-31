@@ -135,16 +135,17 @@ impl RecoveryMonitor {
     }
 
     pub(crate) fn note_turn(&mut self, run_id: &str, turn: u16) {
-        // The first run read after a start is not a new career.
-        if self.last_run.as_deref() != Some(run_id) && self.last_run.replace(run_id.into()).is_some() {
-            self.last_turn = None;
-            self.stops.forget_restarts();
+        let changed = self.last_run.as_deref() != Some(run_id) && self.last_run.replace(run_id.into()).is_some();
+        if changed || turn > 0 && self.last_turn != Some(turn) {
+            self.last_turn = (turn > 0).then_some(turn);
+            self.note_progress();
         }
-        if turn > 0 && self.last_turn != Some(turn) {
-            self.last_turn = Some(turn);
-            self.consecutive_relaunches = 0;
-            self.emulator.note_recovered();
-        }
+    }
+
+    pub(crate) fn note_progress(&mut self) {
+        self.stops = Default::default();
+        self.consecutive_relaunches = 0;
+        self.emulator.note_recovered();
     }
 
     pub(crate) fn reset_freeze(&mut self) {
@@ -335,7 +336,7 @@ impl RecoveryMonitor {
 
     /// The device answered the restart command. A failed one restarted nothing.
     pub(super) fn note_relaunched(&mut self, sent: bool) {
-        self.stops.note_restart(self.last_turn, sent);
+        self.stops.note_restart(sent);
         self.emulator.note_relaunched(sent);
     }
 

@@ -414,6 +414,54 @@ fn a_lost_close_of_the_trainee_status_is_sent_again() {
     assert_eq!(game.see(3_900, SceneId::SkillPurchase, &shop), [(80, 90)], "{}", game.intent());
 }
 
+#[test]
+fn a_training_page_that_stays_unread_is_rescanned_after_the_game_restarts() {
+    use SceneId::{CultivationLobby as Lobby, Training};
+    let mut game = Game::new(57, AppConfig::default());
+    let lobby = ObservedControls {
+        training_entry: Some(NEXT), illness: Some(false),
+        hud_turn: Some(uma_vision::VisionTurnObservation { vital_pct: Some(80.), ..Default::default() }),
+        ..Default::default()
+    };
+    let unread = ObservedControls {
+        restriction: Some(uma_brain::TrainingRestriction::Unrestricted),
+        dismiss_notice: Some(PREV), ..Default::default()
+    };
+    assert_eq!(game.see(0, Lobby, &lobby), [NEXT], "{}", game.intent());
+    {
+        let mut rt = game.svc.runtime.lock().unwrap();
+        let tracker = &mut rt.vision_tracker;
+        let board = tracker.bundle.as_mut().unwrap();
+        board.conditions = Some(crate::vision_uaf_conditions::UafConditions {
+            failure_bias: 0, charming: false, positive: false,
+        });
+        // Four of the five pages were already counted. The last one never lands.
+        board.swept_mask = 0b1_1110;
+        tracker.uaf.history.last_turn_not_train = Some(true);
+    }
+    assert!(game.see(500, Training, &unread).is_empty());
+    assert!(game.see(5_600, Training, &unread).is_empty());
+    assert!(game.intent().contains("read what is missing"), "{}", game.intent());
+    assert_eq!(game.see(6_000, Training, &unread), [PREV]);
+    assert_eq!(game.see(6_500, Lobby, &lobby), [NEXT]);
+    for ms in [7_000, 12_100, 13_100, 14_100, 15_100, 16_100] {
+        assert!(game.see(ms, Training, &unread).is_empty());
+    }
+    assert_eq!(game.launches(), 1, "{}", game.intent());
+    assert_eq!(game.svc.snapshot().run_status, SessionRunStatus::Running);
+    assert_eq!(game.svc.export_diagnostics()["career"]["last_restart"]["reason_code"], "uaf_input_incomplete");
+    {
+        let rt = game.svc.runtime.lock().unwrap();
+        let tracker = &rt.vision_tracker;
+        let board = tracker.bundle.as_ref().unwrap();
+        assert_eq!((board.turn, board.swept_mask, board.lobby_vital_pct), (57, 0, None));
+        assert_eq!(tracker.uaf.history.last_turn_not_train, Some(true));
+        assert!(!tracker.uaf.reading.reread);
+    }
+    assert_eq!(game.see(26_000, Lobby, &lobby), [NEXT]);
+    assert!(game.receipts().is_empty());
+}
+
 mod event;
 mod reroll;
 mod rest;

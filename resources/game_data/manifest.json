@@ -42,7 +42,7 @@
       "kind": "catalog",
       "scenario": null,
       "relative_path": "events.json",
-      "sha256": "0cc0f2bfb3a1bd5bd76a0f3ede26a7c34e4e29e68232a6bb98b545337bbd8bad",
+      "sha256": "719b0dfc6ee4af19f5a1f6f24ea4540db93091936cd7ca111cbbe52d42f432d5",
       "source": "UmamusumeResponseAnalyzer 的事件整理，名称按国服客户端核对；docs/GAME_DATA.md 列出的几项来自 GameTora，另一些数值按 BWiki 补上",
       "license": "see THIRD_PARTY_NOTICES.md"
     }

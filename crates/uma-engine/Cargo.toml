@@ -18,6 +18,7 @@ tokio.workspace = true
 bytes.workspace = true
 reqwest.workspace = true
 jpeg-encoder.workspace = true
+base64.workspace = true
 sha2.workspace = true
 ed25519-dalek.workspace = true
 hex.workspace = true

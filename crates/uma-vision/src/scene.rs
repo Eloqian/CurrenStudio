@@ -281,7 +281,7 @@ impl SceneRecognizer {
 }
 
 mod rank;
-pub use rank::{PLACE_BADGE, is_goal_report, is_race_rank_overlay, is_race_standings, observe_race_rank, observe_settled_rank, parse_race_rank};
+pub use rank::{PLACE_BADGE, concert_next, is_goal_report, is_race_rank_overlay, is_race_standings, observe_race_rank, observe_settled_rank, parse_race_rank};
 
 #[cfg(test)]
 mod tests {

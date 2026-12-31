@@ -247,3 +247,29 @@ fn a_dialog_mistaken_for_an_event_keeps_the_cart() {
         assert_eq!(!ctrl.staged.is_empty(), kept, "{scene:?}");
     }
 }
+
+#[test]
+fn a_restarted_shop_discards_the_scan_without_refilling_this_turn() {
+    for other_run in [false, true] {
+        let mut v = upgrade_visit();
+        v.shop.observe_visit_phase(&v.game, SHOP, true, false);
+        v.shop.spent_this_visit = 100;
+        v.shop.rescan_rounds = 2;
+        v.shop.staged.insert(201901, 120);
+        v.shop.phase = ShopPhase::Exit(ShopExitOutcome::InsufficientEvidence);
+        v.shop.restart_scan();
+        assert!(v.shop.staged.is_empty());
+        assert!(matches!(v.shop.phase, ShopPhase::RewindingToTop { swipes: 0 }));
+        for scene in [SceneId::TitleStart, SceneId::Home, SceneId::RaceResult, SHOP] {
+            v.shop.observe_visit_phase(&v.game, scene, scene == SHOP, false);
+        }
+        assert_eq!((v.shop.spent_this_visit, v.shop.rescan_rounds), (100, 2));
+        if other_run {
+            v.game.identity.run_id.push_str("-new");
+        } else {
+            v.game.turn += 1;
+        }
+        v.shop.observe_visit_phase(&v.game, SHOP, true, false);
+        assert_eq!((v.shop.spent_this_visit, v.shop.rescan_rounds), (0, 0));
+    }
+}

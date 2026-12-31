@@ -452,3 +452,39 @@ fn the_list_stays_open_until_it_has_told_the_count_but_not_for_ever() {
     assert!(!closes(&mut rt, &page(None, Some(true)), 9_000));
     assert!(closes(&mut rt, &page(None, Some(true)), 11_000), "what cannot be read stays unknown");
 }
+
+#[test]
+fn a_follow_portrait_belongs_to_the_confirmed_person_and_current_board() {
+    let mut rt = runtime();
+    rt.catalog = Some(Arc::new(crate::runtime_tests::data_with_effectless_card().catalog));
+    show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    show(&mut rt, SceneId::CultivationLobby, &lobby(20));
+    let mut page = training(20, 0, &[(2, Some(0), 90), (6, None, 20), (8, Some(0), 30)]);
+    let region = |x| uma_vision::AnchoredRegion { corners: [x, 0.1, x + 0.25, 0.25], zone: uma_core::AnchorZone::Scale };
+    page.partner_portraits = vec![region(0.05), region(0.35), region(0.65)];
+    let frame = Frame {
+        frame_id: 5, width: 180, height: 320, format: uma_core::PixelFormat::Rgba8,
+        captured_at_ms: 100, bytes: [150u8, 70, 40, 255].repeat(180 * 320).into(),
+    };
+    rt.follow.as_mut().unwrap().picture = Some(FollowPicture {
+        frame, mapper: ViewportMapper::from_size(180, 320).unwrap(), hint: None, generation: 1,
+        scene: SceneId::Training, tag: None, controls: Arc::new(page.clone()),
+    });
+    let board = status(&mut rt, SceneId::Training, &page).board.unwrap();
+    let people = &board[0].partners;
+    assert!(people[0].friendship && people[0].name.is_some());
+    assert!(people[0].portrait.as_deref().unwrap().starts_with("/9j/"));
+    assert_eq!(people[1].name.as_deref(), Some("秋川理事长"));
+    assert!(people[1].portrait.is_some());
+    assert!(people[2].name.is_none() && people[2].portrait.is_none());
+    rt.follow.as_mut().unwrap().picture = None;
+    let retained = status(&mut rt, SceneId::CultivationLobby, &lobby(20)).board.unwrap();
+    assert_eq!(&retained[0].partners, people);
+    let mut changed = DECK;
+    changed.swap(2, 3);
+    show(&mut rt, SceneId::SystemModal, &formation(changed));
+    let revised = status(&mut rt, SceneId::Training, &page).board.unwrap();
+    assert!(revised[0].partners.iter().all(|p| p.portrait.is_none()));
+    let next = status(&mut rt, SceneId::Training, &training(21, 0, &[(2, Some(0), 90)])).board.unwrap();
+    assert!(next[0].partners[0].portrait.is_none());
+}

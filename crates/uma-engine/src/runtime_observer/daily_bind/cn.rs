@@ -113,8 +113,11 @@ pub(super) fn bind(
                 Some(vec![(DailyChoice::Club(confirm), d.confirm), (DailyChoice::Club(ClubEvidence::CancelOffer), d.cancel)]);
         }
         (K::ClubShoes, SceneId::ClubHall) if let Some(items) = page.requestable_shoes() => {
-            let items = items.into_iter().map(|(shoe, p)| (DailyChoice::Club(ClubEvidence::RequestItem(shoe)), p));
-            controls.daily_choices = Some(items.collect());
+            controls.daily_choices = Some(if let Some(p) = page.inactive_shoes_tab() {
+                vec![(DailyChoice::Club(ClubEvidence::RequestShoesTab), p)]
+            } else {
+                items.into_iter().map(|(shoe, p)| (DailyChoice::Club(ClubEvidence::RequestItem(shoe)), p)).collect()
+            });
         }
         (K::ClubShoes, SceneId::ClubHall) if let Some((shoe, p)) = page.shoe_request_confirm() => {
             controls.daily_choices = Some(vec![(DailyChoice::Club(ClubEvidence::ConfirmRequest(shoe)), p)]);

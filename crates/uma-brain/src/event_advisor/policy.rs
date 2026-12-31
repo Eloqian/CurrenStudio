@@ -73,6 +73,57 @@ pub(super) fn resolve_rows<'a>(
     Some(candidates)
 }
 
+/// When the title is missing or shared, the complete set of printed answers can
+/// identify a configured event. A single familiar answer cannot. Compare against
+/// unconfigured events too, so adding an override never breaks a tie by itself.
+pub(super) fn configured_by_answers<'a>(
+    catalog: &'a GameCatalog,
+    query: &EventQuery,
+    candidates: &[&'a CatalogEvent],
+    config: &uma_core::EventChoiceConfig,
+) -> Option<&'a CatalogEvent> {
+    use crate::game_catalog::normalize_title;
+    let n = query.available_choices.len();
+    if n < 2 || query.choice_texts.len() != n || config.overrides.is_empty()
+        || !query.available_choices.iter().copied().eq(0..n as i64)
+    {
+        return None;
+    }
+    let answers: Vec<_> = query.choice_texts.iter().map(|s| normalize_title(s)).collect();
+    if answers.iter().any(String::is_empty) {
+        return None;
+    }
+    let matches = |event: &&CatalogEvent| {
+        event.choices.len() == n && event.choices.iter().zip(&answers)
+            .all(|(row, answer)| row.first().is_some_and(|c| normalize_title(&c.option) == *answer))
+    };
+    // Most pages have no override. Only check for collisions if one actually fits.
+    let event = config.overrides.keys().filter_map(|&id| catalog.event_by_id(id)).find(matches)?;
+    // A missed prefix can leave every row looking exactly like another event's
+    // shorter answer. Containment can only veto a match, never establish one.
+    if catalog.events.values().any(|other| {
+        other.id != event.id && other.choices.len() == n && other.choices.iter().zip(&answers)
+            .all(|(row, answer)| row.first().is_some_and(|c| normalize_title(&c.option).contains(answer)))
+    }) {
+        return None;
+    }
+    if event.id / 10_000_000 == 50 && query.trainee_id.is_some_and(|id| id / 100 != (event.id / 1_000) % 10_000) {
+        return None;
+    }
+    if candidates.is_empty() {
+        // A readable different title, a conflicting owner or a missing row cannot
+        // be repaired by matching the answers of some other event.
+        if query.title_ocr.as_deref().is_some_and(|t| !catalog.find_event_candidates(t).is_empty())
+            || !catalog.find_events_of(query.owner, &event.name).iter().any(|e| e.id == event.id)
+        {
+            return None;
+        }
+    } else if !candidates.iter().any(|e| e.id == event.id) {
+        return None;
+    }
+    Some(event)
+}
+
 pub(super) fn is_acupuncturist(normalized: &str) -> bool {
     matches!(normalized, "安心泽刺刺美" | "安心针灸师登场")
 }

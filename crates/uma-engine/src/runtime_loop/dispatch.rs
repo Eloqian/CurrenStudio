@@ -291,6 +291,7 @@ impl RuntimeFrameBridge {
                 let input = rt.vision_tracker.trace_input(now_ms, game, exec_screen.scene, raw_frame, &dec.intent, contact);
                 if let (Some(row), Some(event)) = (input, event_decision) {
                     frame.record_event_choice(row, &event, &dec.intent);
+                    rt.vision_tracker.keep_event_choice();
                 }
                 if let Some(tx) = &sent {
                     rt.router.note_spend_dispatched(tx.kind, &tx.action_key);
@@ -456,9 +457,7 @@ impl RuntimeFrameBridge {
             }
         }
 
-        if running
-            && let Some(pkg) = relaunch_package
-        {
+        if running && let Some(pkg) = relaunch_package {
             let res = {
                 let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
                 let mut exec = self.executor.lock().expect("executor mutex poisoned");
@@ -471,6 +470,7 @@ impl RuntimeFrameBridge {
                     rt.vision_tracker.trace_restart_result(res.is_ok());
                     rt.recovery.note_relaunched(res.is_ok());
                     if res.is_ok() {
+                        stop_proof::after_restart(&mut rt, cause);
                         ex.note_start();
                         rt.ops.note_relaunched();
                         if let Some(daily) = &mut rt.daily { daily.note_relaunched(); }

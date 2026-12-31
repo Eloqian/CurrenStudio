@@ -474,6 +474,16 @@ export interface FollowStep {
   slot?: number;
 }
 
+export interface FollowPartner {
+  card_type: number | null;
+  bond: number | null;
+  hint: boolean;
+  friendship: boolean;
+  name?: string;
+  /** A local JPEG from the training preview, encoded as base64. */
+  portrait?: string;
+}
+
 /** One training of this turn. What has not been read is null. */
 export interface FollowTile {
   color: UafColor | null;
@@ -484,7 +494,7 @@ export interface FollowTile {
   failure_rate: number | null;
   /** Percent of the vitality bar. */
   vitality: number | null;
-  partners: { card_type: number | null; bond: number | null; hint: boolean; friendship: boolean }[];
+  partners: FollowPartner[];
   open: boolean;
 }
 export interface FollowStatus {

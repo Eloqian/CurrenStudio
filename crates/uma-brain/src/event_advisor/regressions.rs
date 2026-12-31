@@ -299,3 +299,34 @@ fn dynamic_subset_events_remap_labels_drop_blank_duplicates_and_fail_closed_unma
     cafe[3].1 = "目標是曼哈頓咖啡".into();
     assert!(!choose(&cafe).known);
 }
+
+#[test]
+fn an_unseen_title_does_not_turn_short_fragments_into_an_override() {
+    let entry = |id, name: &str, prefix: &str| CatalogEvent {
+        id, name: name.to_owned(), trigger_name: String::new(),
+        choices: ["三冠路线", "一哩路线"].iter().map(|answer| {
+            vec![CatalogEventChoice { option: format!("{prefix}{answer}"), ..Default::default() }]
+        }).collect(),
+    };
+    let mut cfg = EventChoiceConfig::default();
+    cfg.overrides.insert(501005401, 1);
+    let mut q = EventQuery {
+        available_choices: vec![0, 1], choice_texts: vec!["三冠路线".into(), "一哩路线".into()],
+        trainee_id: Some(100501), ..Default::default()
+    };
+    let advise = |cat: &GameCatalog, q: &EventQuery| EventAdvisor::advise_observed(cat, q, &[], &cfg,
+        EventRewardMode::AlwaysFirst, ObservedEvent { row_count: Some(2), ..Default::default() });
+    let short = entry(501005401, "甲", "");
+    for prefix in ["走", ""] {
+        let both = GameCatalog::from_parts(vec![short.clone(), entry(501005113, "乙", prefix)], vec![]);
+        assert_eq!(advise(&both, &q).source, "fixed_first");
+    }
+    let unique = GameCatalog::from_parts(vec![short, entry(501005113, "乙", "其他")], vec![]);
+    q.title_ocr = Some("乙".into());
+    assert_eq!(advise(&unique, &q).source, "fixed_first");
+    let only = GameCatalog::from_parts(vec![entry(501005401, "甲", "")], vec![]);
+    q.title_ocr = None;
+    assert_eq!(advise(&only, &q).source, "override");
+    q.trainee_id = Some(110401);
+    assert_eq!(advise(&only, &q).source, "fixed_first");
+}

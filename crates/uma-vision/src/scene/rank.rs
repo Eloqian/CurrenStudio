@@ -19,6 +19,27 @@ pub fn is_race_rank_overlay(
     rank_band(mapper, boxes, min_confidence).is_some()
 }
 
+/// The reward page after a race can outlast the artwork that identifies it.
+/// On the 31 December 皋月奖 frames the white letters of 前往演出 stand
+/// on a pink strip opposite Next. The little runner can hide the Next label.
+pub fn concert_next(frame: &uma_core::Frame, mapper: &ViewportMapper, boxes: &[OcrTextBox]) -> Option<StageRect> {
+    use crate::color_probe::{HsvRange, dominant};
+    if !boxes.iter().any(|b| b.confident_text(0.90) == Some("获得道具")) {
+        return None;
+    }
+    let band = |corners| AnchoredRegion { corners, zone: AnchorZone::Bottom };
+    let left = band([0.12, 0.95, 0.45, 0.98]).crop(frame, mapper)?;
+    let pink = HsvRange { hue_deg: [315., 355.], saturation: [0.35, 1.], value: [0.70, 1.] };
+    if !boxes.iter().any(|b| b.centered_in(left.rect()) && b.confident_text(0.90) == Some("前往演出"))
+        || dominant(&left, &[pink]).is_none()
+    {
+        return None;
+    }
+    let right = band([0.52, 0.94, 0.90, 0.985]).pixels(mapper)?;
+    let center = StageRect { x: right.x + right.width / 2, y: right.y + right.height / 2, width: 1, height: 1 };
+    crate::is_green_button(frame, center).then_some(right)
+}
+
 /// The full standings: margins and popularity row by row over a green Next.
 /// The coach's advice above them names skills and races, which means nothing here.
 pub fn is_race_standings(frame: &uma_core::Frame, boxes: &[OcrTextBox]) -> bool {

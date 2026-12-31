@@ -20,6 +20,9 @@ use crate::game_catalog::{
 pub struct EventQuery {
     pub event_id: Option<u32>,
     pub title_ocr: Option<String>,
+    /// Printed text in screen order, including rows whose punctuation was uncertain.
+    /// Only used to identify a complete set of answers, never to pick a single row.
+    pub choice_texts: Vec<String>,
     /// Zero-based positions in the catalog's outer Choices array, in any order.
     pub available_choices: Vec<i64>,
     pub scenario: Option<uma_core::ScenarioKind>,
@@ -136,9 +139,14 @@ impl EventAdvisor {
             .or_else(|| by_id.map(|e| e.name.as_str()));
         let norm_title = title.map(normalize_title).unwrap_or_default();
         let mut treatment = policy::is_acupuncturist(&norm_title);
-        let Some(cands) = policy::resolve_rows(catalog, query, rows, by_id, treatment) else {
+        let Some(mut cands) = policy::resolve_rows(catalog, query, rows, by_id, treatment) else {
             return EventDecision::defer("Await complete event rows");
         };
+        if matches!(rows, Rows::Observed(_)) && !treatment && query.event_id.is_none() && cands.len() != 1
+            && let Some(event) = policy::configured_by_answers(catalog, query, &cands, cfg)
+        {
+            cands = vec![event];
+        }
         let matched_id = match cands.as_slice() {
             [event] => Some(event.id),
             _ => query.event_id,

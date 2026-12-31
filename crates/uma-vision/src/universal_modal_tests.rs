@@ -464,3 +464,31 @@ fn leaving_a_concert_is_confirmed_in_landscape() {
     boxes[0] = b("确认", 0.999, [0.446, 0.158, 0.550, 0.215], w, h);
     assert_eq!(read(&dialog, &boxes), None);
 }
+
+#[test]
+fn a_pink_concert_button_does_not_cancel_the_green_reward_advance() {
+    for (w, h) in [(540, 960), (720, 1280), (1080, 1920)] {
+        let test = |color, warning: &str| {
+            let (f, m) = mk_frame(w, h, &[
+                ([0.102, 0.945, 0.478, 0.982], color),
+                // White lettering and a bright picture on the pink button.
+                ([0.218, 0.951, 0.356, 0.971], [255; 4]),
+                ([0.117, 0.916, 0.335, 0.950], [60; 4]),
+                ([0.525, 0.948, 0.88, 0.981], [108, 210, 35, 255]),
+            ]);
+            let boxes = [
+                b("获得道具", 0.99, [0.04, 0.49, 0.15, 0.51], w, h),
+                b("前往演出", 0.99, [0.218, 0.948, 0.356, 0.971], w, h),
+                b(warning, 0.99, [0.20, 0.6, 0.40, 0.65], w, h),
+            ];
+            let (x, y) = (w * 713 / 1000, h * 966 / 1000);
+            assert!(has_left_white_pill(&f, &m, StageRect { x, y, width: 1, height: 1 }));
+            has_modal_choice(&f, &m, &boxes, (x as i32, y as i32), false)
+        };
+        let pink = [255, 80, 137, 255];
+        assert!(!test(pink, "加成"));
+        assert!(test(pink, "取消"));
+        assert!(test(pink, "重新挑战"));
+        assert!(test([245; 4], "加成"));
+    }
+}

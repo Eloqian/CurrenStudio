@@ -158,3 +158,16 @@ fn an_unread_request_is_waited_for_and_then_given_up() {
     taps(&mut r, 6000, &[fading]);
     assert!(matches!(r.progress()[0].status, Status::Deferred { .. }));
 }
+
+#[test]
+fn switches_to_shoes_once_and_only_posts_the_configured_request() {
+    let tab = &[C::Club(RequestShoesTab)];
+    let mut r = runner(true, false);
+    let made = taps(&mut r, 0, &[ROOM, tab, tab, LIST, CONFIRM, ROOM, tab, LIST]);
+    assert_eq!(made, [
+        "open shoe request", "show requestable shoes", "choose requested shoe",
+        "post shoe request", "check posted request",
+    ]);
+    let mut off = runner(false, true);
+    assert!(taps(&mut off, 0, &[tab, LIST, CONFIRM]).is_empty());
+}

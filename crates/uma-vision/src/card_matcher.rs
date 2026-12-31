@@ -367,6 +367,27 @@ pub struct ObservedPartner {
 
 mod badge;
 
+pub const THUMBNAIL_SIDE: u16 = 48;
+
+/// A display copy of the portrait already identified on this training. Leave
+/// the outer rim, corner badges and bond bar outside the circular thumbnail.
+pub fn partner_thumbnail(frame: &Frame, mapper: &ViewportMapper, region: AnchoredRegion) -> Option<Vec<u8>> {
+    let rect = region.pixels(mapper)?;
+    let side = rect.width.min(rect.height) * 4 / 5;
+    let crop = Crop::new(frame, uma_core::StageRect {
+        x: rect.x + (rect.width - side) / 2, y: rect.y + (rect.height - side) / 2,
+        width: side, height: side,
+    })?;
+    let n = usize::from(THUMBNAIL_SIDE);
+    let mut rgb = Vec::with_capacity(n * n * 3);
+    for y in 0..n {
+        for x in 0..n {
+            rgb.extend(crop.sample(x, y, n, n).map(|v| v.round() as u8));
+        }
+    }
+    Some(rgb)
+}
+
 /// Read the badge alone (0 = Speed through 4 = Wit, 5 = Friend, 6 = Group).
 pub fn classify_partner_type_badge(frame: &Frame, mapper: &ViewportMapper, region: AnchoredRegion) -> Option<u8> {
     badge::read(&region.crop(frame, mapper)?).0

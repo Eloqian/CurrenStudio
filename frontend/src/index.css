@@ -582,6 +582,58 @@ body:has(.cs-window-controls[data-compact="true"]) {
   }
 }
 
+/* The follow card is the query container. Keep room for two people per row
+   even in the small window, and for the hint above the outer ring. */
+.cs-training-partners {
+  --face: clamp(18px, calc(10cqw - 9.5px), 30px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 5px;
+  width: 100%;
+  min-height: var(--face);
+  margin: 3px 0;
+}
+.cs-training-partner {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--face);
+  height: var(--face);
+  background: var(--cs-surface);
+  border: 2px solid;
+  border-radius: 50%;
+  font-size: clamp(10px, 2.7cqw, 13px);
+  font-weight: 800;
+}
+.cs-training-gains {
+  min-height: 2lh;
+}
+@container (width < 380px) {
+  .cs-training-gains { min-height: 3lh; }
+}
+.cs-training-partner:focus-visible {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: 3px;
+}
+.cs-training-hint {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--cs-surface);
+  border-radius: 50%;
+  background: var(--cs-danger);
+  color: #fff;
+  font: 900 10px/1 system-ui, sans-serif;
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

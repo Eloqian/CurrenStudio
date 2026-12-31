@@ -11,7 +11,7 @@ fn unread(rt: &mut RuntimeController, views: &std::sync::RwLock<RuntimeViews>, n
     incomplete(rt, needs)
 }
 
-/// The pages are looked at once more. What is missing after that needs the player.
+/// Look again once before handing the remaining gaps to the recovery policy.
 fn incomplete(rt: &mut RuntimeController, needs: ReadingNeeds) -> ActionIntent {
     let tracker = &mut rt.vision_tracker;
     if !tracker.uaf.reading.reread && !needs.only_the_model() {

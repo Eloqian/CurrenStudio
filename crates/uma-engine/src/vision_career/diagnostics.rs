@@ -24,6 +24,7 @@ pub(super) struct Trace {
     last_check: Option<Value>,
     timeline: VecDeque<Value>,
     recent_inputs: VecDeque<Value>,
+    recent_event_choices: VecDeque<Value>,
     last_pause: Option<Value>,
     last_restart: Option<Value>,
     #[serde(skip)]
@@ -185,6 +186,14 @@ impl VisionCareerTracker {
             }),
         );
         self.trace.recent_inputs.back_mut()
+    }
+
+    /// A training sweep can evict an event from the input log in a few turns.
+    /// Keep the same sanitized record without any OCR text or configuration.
+    pub(crate) fn keep_event_choice(&mut self) {
+        if let Some(row) = self.trace.recent_inputs.back().filter(|r| r["event_choice"].is_object()) {
+            push(&mut self.trace.recent_event_choices, row.clone());
+        }
     }
 
     pub(crate) fn trace_restart_result(&mut self, succeeded: bool) {

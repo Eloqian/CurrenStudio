@@ -66,6 +66,7 @@ fn unknown_and_fixed_answers_disclose_the_rule_without_guessing_an_id() {
         assert_eq!(game.see(1_800, SceneId::EventChoice, &event(None, 2)), [expected]);
         let bundle = game.svc.export_diagnostics();
         let last = bundle["career"]["recent_inputs"].as_array().unwrap().last().unwrap();
+        assert_eq!(bundle["career"]["recent_event_choices"][0], *last);
         assert_eq!(last["event_choice"], serde_json::json!({
             "event_id": null, "configured_index": null, "selected_index": index,
             "source": source, "title_read": false
@@ -109,4 +110,82 @@ fn a_single_answer_or_an_unknown_title_needs_no_wait() {
         let mut game = game();
         assert_eq!(game.see(1_000, SceneId::EventChoice, &page), [FIRST], "{}", game.intent());
     }
+}
+
+fn ryoka(title: Option<&str>) -> ObservedControls {
+    let mut page = event(title, 2);
+    page.event_owner = Some(uma_brain::EventOwner::Support);
+    page.choice_texts = vec!["有个超级可爱的魅力人物··".into(), "有一个品味爆棚的人…".into()];
+    // The ellipsis on the second line was enough to lose its high-confidence label.
+    page.choice_labels = vec![(0, page.choice_texts[0].clone())];
+    page
+}
+
+#[test]
+fn configured_answers_survive_an_unreadable_event_title() {
+    use uma_core::EventRewardMode::{AlwaysFirst, AlwaysSecond};
+    for (index, mode, expected) in [(0, AlwaysSecond, FIRST), (1, AlwaysFirst, SECOND)] {
+        for title in [None, Some("也在你的心")] {
+            let mut game = game_with(mode);
+            let mut cfg = game.svc.config_snapshot();
+            cfg.events.overrides.insert(809044007, index);
+            cfg.events.pause_on_unknown = true;
+            game.svc.update_config(cfg).unwrap();
+            let page = ryoka(title);
+            if title.is_none() {
+                for i in 0..4 {
+                    assert!(game.see(1_000 + i * 200, SceneId::EventChoice, &page).is_empty());
+                }
+            }
+            assert_eq!(game.see(1_800, SceneId::EventChoice, &page), [expected]);
+            let diag = game.svc.export_diagnostics();
+            let last = diag["career"]["recent_inputs"].as_array().unwrap().last().unwrap();
+            assert_eq!(last["event_choice"], serde_json::json!({
+                "event_id": 809044007, "configured_index": index, "selected_index": index,
+                "source": "override", "title_read": title.is_some()
+            }));
+            assert!(!diag.to_string().contains("超级可爱"));
+            assert!(game.receipts().is_empty());
+        }
+    }
+}
+
+#[test]
+fn one_label_or_a_different_owner_cannot_identify_an_event() {
+    for which in 0..4 {
+        let mut game = game_with(uma_core::EventRewardMode::AlwaysSecond);
+        let mut cfg = game.svc.config_snapshot();
+        cfg.events.overrides.insert(809044007, 0);
+        game.svc.update_config(cfg).unwrap();
+        let mut page = ryoka(Some("标题不清"));
+        match which {
+            0 => { page.choice_texts.pop(); }
+            1 => page.choice_texts[1] = "有一个品味".into(),
+            2 => page.event_owner = Some(uma_brain::EventOwner::Trainee),
+            _ => page.choice_texts.reverse(),
+        }
+        assert_eq!(game.see(1_000, SceneId::EventChoice, &page), [SECOND]);
+    }
+}
+
+#[test]
+fn a_late_title_outranks_temporary_event_text_and_inputs_do_not_evict_its_record() {
+    let mut game = game();
+    let mut cfg = game.svc.config_snapshot();
+    cfg.events.overrides.insert(809044007, 0);
+    game.svc.update_config(cfg).unwrap();
+    assert!(game.see(1_000, SceneId::EventChoice, &ryoka(None)).is_empty());
+    assert_eq!(game.see(1_200, SceneId::EventChoice, &event(Some("粗人"), 2)), [SECOND]);
+    let title = game.svc.export_diagnostics()["career"]["recent_event_choices"][0].clone();
+    assert_eq!(title["event_choice"]["event_id"], 501016514);
+    let frame = Frame { frame_id: 9, width: 90, height: 160, format: uma_core::PixelFormat::Rgba8,
+        captured_at_ms: 8_000, bytes: vec![0; 90 * 160 * 4].into() };
+    let tap = ActionIntent::Tap { x: 10, y: 20, reason: "ordinary navigation".into() };
+    for n in 0..70 {
+        game.svc.runtime.lock().unwrap().vision_tracker.trace_input(9_000 + n, None, SceneId::Training, &frame, &tap, "sent");
+    }
+    let bundle = game.svc.export_diagnostics();
+    let recent = bundle["career"]["recent_inputs"].as_array().unwrap();
+    assert!(recent.iter().all(|v| v.get("event_choice").is_none()));
+    assert_eq!(bundle["career"]["recent_event_choices"], serde_json::json!([title]));
 }

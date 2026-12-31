@@ -272,7 +272,10 @@ impl RuntimeController {
             return (scene, template_id);
         }
         if let Some(boxes) = boxes {
-            if uma_vision::is_race_standings(frame, &boxes) || uma_vision::is_goal_report(frame, &boxes) {
+            if uma_vision::is_race_standings(frame, &boxes) || uma_vision::is_goal_report(frame, &boxes)
+                || uma_vision::scene::concert_next(frame, mapper, &boxes).is_some()
+                    && uma_vision::scene::observe_settled_rank(frame, mapper, &boxes, 0.90).is_some()
+            {
                 self.universal_close_streak = 0;
                 return (SceneId::RaceResult, None);
             }
@@ -383,6 +386,43 @@ mod p1a_recognition;
 mod tests {
     use super::*;
     use uma_vision::ocr::OcrFrameResult;
+
+    #[test]
+    fn rank_and_both_concert_controls_identify_a_reward_page_without_a_template() {
+        use uma_core::{PixelFormat, StageRect};
+        let mut bytes = [42, 42, 42, 255].repeat(450 * 800);
+        for y in 757..785 {
+            for (x, color) in [(47, [255, 80, 137, 255]), (235, [108, 210, 35, 255])] {
+                for col in x..x + 165 {
+                    let start = (y * 450 + col) * 4;
+                    bytes[start..start + 4].copy_from_slice(&color);
+                }
+            }
+        }
+        let frame = Frame {
+            frame_id: 1, captured_at_ms: 0, width: 450, height: 800,
+            format: PixelFormat::Rgba8, bytes: bytes.into(),
+        };
+        let mapper = ViewportMapper::from_size(450, 800).unwrap();
+        let label = |text: &str, x, y| uma_vision::OcrTextBox {
+            text: text.into(), confidence: 0.99, rect_px: StageRect { x, y, width: 22, height: 17 },
+        };
+        let boxes = vec![
+            label("前往演出", 113, 758), label("获得道具", 26, 391),
+            label("第", 60, 184), label("1", 110, 177), label("名", 151, 184),
+        ];
+        let read = |labels: Vec<_>| {
+            let mut rt = RuntimeController::from_config(&AppConfig::default());
+            rt.cached_ocr_frame = Some((frame.clone(), Arc::new(labels)));
+            rt.recognize_settled_scene(&frame, &mapper).0
+        };
+        assert_eq!(read(boxes.clone()), SceneId::RaceResult);
+        for absent in [0, 1, 3] {
+            let mut partial = boxes.clone();
+            partial.remove(absent);
+            assert_ne!(read(partial), SceneId::RaceResult);
+        }
+    }
 
     #[test]
     fn disabled_only_evolution_page_retains_scene_and_scrolls_without_a_tap() {

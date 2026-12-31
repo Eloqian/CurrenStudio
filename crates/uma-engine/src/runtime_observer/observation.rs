@@ -11,6 +11,8 @@ pub struct ObservedControls {
     pub factor_order: Option<uma_vision::FactorOrderPage>,
     pub training_entry: Option<(i32, i32)>,
     pub selected_training: Option<i32>,
+    /// In the same order as the occupied rows of the selected training. Follow display only.
+    pub partner_portraits: Vec<uma_vision::AnchoredRegion>,
     pub turn_options: Vec<TurnOption>,
     pub event_title_ocr: Option<String>,
     pub event_row_count: Option<usize>,

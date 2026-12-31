@@ -188,7 +188,7 @@ pub struct EventChoiceRow {
     pub ordinal: i64,
     pub tap: (i32, i32),
     pub label: Option<String>,
-    /// The label, or what was read with less confidence. Dots and quotes lower that of a whole line.
+    /// The entire line including weak fragments. Dropping a prefix can change which event it belongs to.
     pub text: String,
 }
 
@@ -222,7 +222,7 @@ pub fn event_choice_rows(
             .collect();
         parts.sort_by_key(|b| (b.rect_px.y, b.rect_px.x));
         let label: String = parts.iter().filter_map(|b| b.confident_text(min_confidence)).collect();
-        let text = if label.is_empty() { parts.iter().map(|b| b.text.trim()).collect() } else { label.clone() };
+        let text = parts.iter().map(|b| b.text.trim()).collect();
         rows.push(EventChoiceRow {
             slot,
             ordinal: ordinal as i64,
@@ -235,4 +235,23 @@ pub fn event_choice_rows(
         });
     }
     Some(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_weak_word_cannot_turn_an_answer_into_another_events_shorter_line() {
+        let hits = [Some(ButtonHit {
+            bounds_px: StageRect { x: 10, y: 20, width: 220, height: 40 }, tap_center: (120, 40), label: None,
+        })];
+        let text = |x, value: &str, confidence| OcrTextBox {
+            text: value.into(), confidence, rect_px: StageRect { x, y: 26, width: 22, height: 24 },
+        };
+        let boxes = [text(55, "三冠路线", 0.99), text(15, "走", 0.84)];
+        let rows = event_choice_rows(&hits, Some(0..1), &boxes, 0.90).unwrap();
+        assert_eq!(rows[0].text, "走三冠路线");
+        assert_eq!(rows[0].label.as_deref(), Some("三冠路线"));
+    }
 }

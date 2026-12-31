@@ -12,8 +12,8 @@ const STALLED: &str = "critical_stall_requires_restart_or_pause";
 pub struct StopProof {
     /// Reason, first seen, pictures.
     seen: Option<(String, u64, u8)>,
-    /// The turn and the causes that already restarted the game in it.
-    restarted: (Option<u16>, Vec<String>),
+    /// The causes that already restarted the game since the last confirmed advance.
+    restarted: Vec<String>,
     /// Cause of a restart that has not reached the device yet.
     proposed: Option<String>,
 }
@@ -30,22 +30,52 @@ impl StopProof {
     }
 
     /// A restart brings back the same page, so a cause it did not remove needs a person.
-    fn may_restart(&self, cause: &str, turn: Option<u16>) -> bool {
-        self.restarted.0 != turn || !self.restarted.1.iter().any(|c| c == cause)
+    fn may_restart(&self, cause: &str) -> bool {
+        !self.restarted.iter().any(|c| c == cause)
     }
 
-    pub(super) fn note_restart(&mut self, turn: Option<u16>, sent: bool) {
-        let Some(cause) = self.proposed.take().filter(|_| sent) else { return };
-        if self.restarted.0 != turn {
-            self.restarted = (turn, Vec::new());
+    pub(super) fn note_restart(&mut self, sent: bool) {
+        if let Some(cause) = self.proposed.take().filter(|_| sent) {
+            self.restarted.push(cause);
         }
-        self.restarted.1.push(cause);
     }
+}
 
-    /// Another career repeats the same turns.
-    pub(super) fn forget_restarts(&mut self) {
-        self.restarted = Default::default();
+/// A new picture cannot repair missing installation data, a failed search, or history
+/// the game no longer displays. Before the first inheritance the caps still tell the stars.
+fn can_read_turn(rt: &RuntimeController) -> bool {
+    let before_inheritance = rt.recovery.turn().is_some_and(|t| t < crate::vision_aptitudes::INHERITANCE_TURNS[0]);
+    rt.vision_tracker.uaf.reading.missing.iter().filter(|m| m.blocking).all(|m| match m.code.as_str() {
+        "blue_factors" => before_inheritance,
+        crate::vision_uaf_reading::TOURNAMENT_WINS_LOST | "model_unavailable" | "no_legal_actions"
+        | "model_inference_failed" | "game_data_missing" | "support_card_effects" => false,
+        _ => true,
+    })
+}
+
+/// Only after the device accepted the restart. Keep the turn, action receipts and
+/// player settings. A half read list or an exhausted sweep is no longer on screen.
+pub(super) fn after_restart(rt: &mut RuntimeController, cause: &str) {
+    rt.vision_skill_shop.restart_scan();
+    if cause != "uaf_input_incomplete" {
+        return;
     }
+    rt.vision_sweeper.reset();
+    let tracker = &mut rt.vision_tracker;
+    tracker.invalidate_current_turn_sweep();
+    if let Some(board) = &mut tracker.bundle {
+        (board.lobby_vital, board.lobby_vital_pct) = (None, None);
+    }
+    let uaf = &mut tracker.uaf;
+    uaf.reading.reread = false;
+    uaf.reading.missing.clear();
+    uaf.history.panel_peek_attempted_key = None;
+    uaf.conditions = Default::default();
+    uaf.outing = Default::default();
+    uaf.deck_attempts = 0;
+    uaf.deck_menu_open = false;
+    uaf.overview_peek_active = false;
+    uaf.overview_seen_ms = None;
 }
 
 /// Look again, then restart the game and resume, and only then pause.
@@ -65,29 +95,31 @@ pub(super) fn settle(rt: &mut RuntimeController, outcome: &mut FrameOutcome, res
         outcome.decision = None;
         return;
     }
-    // Missing career readings name what the player can supply, and a question waits for their answer.
-    // A trainee, a parent or a card that is not there is missing after a restart as well.
-    let same_after_restart = reason.starts_with("uaf_input_incomplete:") || reason == crate::vision_skill_shop::LIST_UNREAD
-        || reason == crate::vision_race::CONSECUTIVE_UNDECIDED
-        || matches!(crate::capture_loop::reason_code(&reason), "trainee_missing" | "parent_missing" | "borrow_card_missing");
-    let stuck = unproven && !same_after_restart || reason == STALLED;
-    if !(restart && stuck) {
+    if !restart || (!unproven && reason != STALLED) {
         return;
     }
-    // Every page stalls with the same words, so the page is part of the cause.
-    let restart_reason = Some(crate::capture_loop::reason_code(&reason));
-    let cause = if reason == STALLED {
-        let page = outcome.stall.as_ref().map(|s| s.scene).or(rt.recovery.previous_scene());
-        format!("{reason} on {page:?}")
-    } else {
-        reason
+    let code = match reason.as_str() {
+        crate::vision_skill_shop::LIST_UNREAD => "skill_list_unread",
+        _ => crate::capture_loop::reason_code(&reason),
+    };
+    let cause = match code {
+        // The player's question or a missing trainee, parent or card stays the same.
+        "operator_required" | "trainee_missing" | "parent_missing" | "borrow_card_missing" => return,
+        // Different missing numbers on one board cannot grant endless restarts.
+        "uaf_input_incomplete" if !can_read_turn(rt) => return,
+        "uaf_input_incomplete" => code.into(),
+        "watchdog_stall" => {
+            let page = outcome.stall.as_ref().map(|s| s.scene).or(rt.recovery.previous_scene());
+            format!("{reason} on {page:?}")
+        }
+        _ => reason,
     };
     let next = restart_once(rt, cause, now_ms);
     if matches!(next.intent, ActionIntent::Stop { .. }) {
         return;
     }
     rt.router.retract_stop();
-    *outcome = FrameOutcome { daily_progress: outcome.daily_progress.take(), daily_active: outcome.daily_active, restart_reason, ..next };
+    *outcome = FrameOutcome { daily_progress: outcome.daily_progress.take(), daily_active: outcome.daily_active, restart_reason: Some(code), ..next };
 }
 
 /// The same second look for a dialog that only a person can settle. Any other page in between
@@ -103,7 +135,7 @@ pub(super) fn settle_notice(
     }
 }
 
-/// Restart unless this cause already restarted the game in this turn.
+/// Restart unless this cause already restarted the game without progress.
 fn restart_once(rt: &mut RuntimeController, cause: String, now_ms: u64) -> FrameOutcome {
     let turn = rt.recovery.turn();
     let next = super::recovery::relaunch_outcome(rt, now_ms);
@@ -111,7 +143,7 @@ fn restart_once(rt: &mut RuntimeController, cause: String, now_ms: u64) -> Frame
     if next.relaunch_package.is_none() && matches!(next.intent, ActionIntent::Wait { .. }) {
         return next;
     }
-    let helped = rt.recovery.stops.may_restart(&cause, turn);
+    let helped = rt.recovery.stops.may_restart(&cause);
     if let Some(emulator) = restart_emulator(rt, !helped || next.relaunch_package.is_none()) {
         return emulator;
     }
@@ -193,23 +225,28 @@ mod tests {
 
     #[test]
     fn alternating_causes_get_one_restart_each_per_turn() {
-        let mut stops = StopProof::default();
+        let mut rt = RuntimeController::from_config(&Default::default());
+        rt.recovery.note_turn("run", 7);
+        let stops = &mut rt.recovery.stops;
         for cause in ["page", "other"] {
-            assert!(stops.may_restart(cause, Some(7)));
+            assert!(stops.may_restart(cause));
             stops.proposed = Some(cause.into());
             // Nothing is spent until the restart is sent.
-            assert!(stops.may_restart(cause, Some(7)));
-            stops.note_restart(Some(7), false);
-            assert!(stops.proposed.is_none() && stops.may_restart(cause, Some(7)));
+            assert!(stops.may_restart(cause));
+            stops.note_restart(false);
+            assert!(stops.proposed.is_none() && stops.may_restart(cause));
             stops.proposed = Some(cause.into());
-            stops.note_restart(Some(7), true);
+            stops.note_restart(true);
         }
-        for cause in ["page", "other"] {
-            assert!(!stops.may_restart(cause, Some(7)));
-            assert!(stops.may_restart(cause, Some(8)));
-        }
+        assert!(!stops.may_restart("page") && !stops.may_restart("other"));
+        rt.recovery.note_turn("run", 8);
+        let stops = &mut rt.recovery.stops;
+        assert!(stops.may_restart("page") && stops.may_restart("other"));
         stops.proposed = Some("page".into());
-        stops.note_restart(Some(8), true);
-        assert!(!stops.may_restart("page", Some(8)) && stops.may_restart("other", Some(8)));
+        stops.note_restart(true);
+        assert!(!stops.may_restart("page") && stops.may_restart("other"));
     }
 }
+
+#[cfg(test)]
+mod reading_tests;

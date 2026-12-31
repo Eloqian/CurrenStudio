@@ -200,7 +200,7 @@ impl FollowSession {
                 missing.code = "friend_encounter".into();
             }
         }
-        status.board = board::of(&rt.vision_tracker, game, scene);
+        status.board = self.training.portraits.board(rt, game, scene, self.picture.as_ref());
         status.goal = rt.vision_race.place_goal(game).map(|open| FollowGoal {
             grade: open.goal.grade, rank: open.goal.rank, count: open.goal.count,
             done: open.done(), deadline: open.goal.deadline,

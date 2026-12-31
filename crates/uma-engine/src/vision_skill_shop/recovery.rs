@@ -8,7 +8,7 @@ use uma_brain::{GameCatalog, PurchaseStep};
 use uma_core::SceneId;
 use uma_vision::ScreenSnapshot;
 
-/// The list was already read three times. A restart shows the same one.
+/// The current visit has exhausted its local ways to read the list or verify a quote.
 pub(crate) const LIST_UNREAD: &str = "skill shop scan incomplete or quote unverified";
 
 /// Pictures from this long after a touch still show the old page: it was lost.

@@ -159,3 +159,18 @@ fn posting_needs_the_whole_confirmation() {
     assert_eq!(dialog("发送选中道具的捐赠请求。"), Some((4, (519, 835))));
     assert_eq!(dialog("取消选中道具的捐赠请求。"), None);
 }
+
+#[test]
+fn only_the_pennant_list_offers_a_switch_to_shoes() {
+    for (left, right, expected) in [
+        (false, true, Some((202, 136))), (true, false, None), (false, false, None), (true, true, None),
+    ] {
+        let mut page = Page::blank();
+        if left { page.paint([17, 117, 343, 40], GREEN); }
+        if right { page.paint([360, 117, 343, 40], GREEN); }
+        page.read("跑鞋", [168, 120, 69, 33], 0.99);
+        page.with(|p| assert_eq!(p.inactive_shoes_tab(), None));
+        page.read("优胜锦旗", [480, 119, 103, 35], 0.99);
+        page.with(|p| assert_eq!(p.inactive_shoes_tab(), expected));
+    }
+}

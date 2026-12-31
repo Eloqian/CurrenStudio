@@ -57,6 +57,18 @@ impl DailyPage<'_> {
         Some(self.boxes.iter().filter(|b| b.centered_in(list)).filter_map(named).collect())
     }
 
+    /// On the request list, the selected tab is green. The other tab is white.
+    /// On the 22 December recording the two labels are at (202,136) and (531,136) on 720×1280.
+    pub fn inactive_shoes_tab(&self) -> Option<Point> {
+        let shoes = self.label([0.05, 0.085, 0.48, 0.13], "跑鞋")?;
+        self.label([0.52, 0.085, 0.95, 0.13], "优胜锦旗")?;
+        // Sample the fill beside the words. Padding the full label includes the white panel.
+        let left = self.area([0.12, 0.105, 0.17, 0.108])?;
+        let right = self.area([0.57, 0.105, 0.62, 0.108])?;
+        (is_white_button(self.frame, left) && is_green_button(self.frame, right))
+            .then(|| center(shoes))
+    }
+
     /// The dialog that posts the request for the chosen shoe, with its confirm button.
     pub fn shoe_request_confirm(&self) -> Option<(u8, Point)> {
         self.label([0.35, 0.305, 0.65, 0.345], "请求确认")?;

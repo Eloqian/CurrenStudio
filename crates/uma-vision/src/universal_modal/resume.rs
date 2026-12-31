@@ -6,14 +6,38 @@ use super::{
 use crate::{AnchoredRegion, OcrTextBox};
 use uma_core::{AnchorZone, Frame, ViewportMapper};
 
+// On a CN resume summary the white icon to the left of a stat name can be read
+// as a lone ASCII "?". It is part of the header, not a question in the dialog.
+fn stat_icon(mark: &OcrTextBox, boxes: &[OcrTextBox], mapper: &ViewportMapper) -> bool {
+    if mark.text.trim() != "?" {
+        return false;
+    }
+    let band = AnchoredRegion { corners: [0.16, 0.57, 0.96, 0.62], zone: AnchorZone::Center };
+    let Some(header) = band.pixels(mapper).filter(|r| mark.centered_in(*r)) else { return false };
+    let icon = mark.rect_px;
+    boxes.iter().any(|b| {
+        let r = b.rect_px;
+        b.centered_in(header)
+            && matches!(b.confident_text(0.90), Some("速度" | "耐力" | "力量" | "毅力" | "智力"))
+            && icon.width <= r.height && icon.height <= r.height
+            && (icon.y + icon.height / 2).abs_diff(r.y + r.height / 2) <= r.height / 2
+            && (icon.x + icon.width..=icon.x + icon.width + r.height).contains(&r.x)
+    })
+}
+
 pub(super) fn classify(
     frame: &Frame,
     mapper: &ViewportMapper,
     boxes: &[OcrTextBox],
     text: &ModalText,
 ) -> Option<UniversalScreenHit> {
-    if text.question
-        || text.protected
+    if text.question {
+        let lines: Vec<_> = boxes.iter().filter(|b| !stat_icon(b, boxes, mapper)).cloned().collect();
+        if ModalText::read(&lines).question {
+            return None;
+        }
+    }
+    if text.protected
         || text.manual_lines > 1
         || super::any_contains(boxes, 0.0, &["借用", "租借", "养成模式"])
     {
@@ -167,6 +191,7 @@ mod tests {
             "租借",
             "选择养成模式",
             "消耗",
+            "充值",
         ] {
             let mut boxes = summary();
             let mut extra = label(warning, 90, 170);
@@ -198,6 +223,31 @@ mod tests {
         check(&frame, &boxes, None);
         boxes.remove(1);
         check(&frame, &boxes, None);
+    }
+
+    #[test]
+    fn only_a_mark_on_the_stat_icon_can_be_noise_in_a_resume_prompt() {
+        let frame = panel(WHITE, GREEN);
+        let mut b = summary();
+        for (i, name) in ["速度", "耐力", "力量", "毅力", "智力"].into_iter().enumerate() {
+            let mut heading = label(name, 50 + i as u32 * 28, 192);
+            heading.rect_px.x += 5;
+            heading.rect_px.width = 10;
+            b.push(heading);
+        }
+        let mut mark = label("?", 123, 192);
+        mark.rect_px = StageRect { x: 121, y: 190, width: 4, height: 4 };
+        mark.confidence = 0.84;
+        b.push(mark.clone());
+        let expected = Some(UniversalScreenHit::SafeAdvance { tap: (130, 230), tag: RESUME_CAREER_TAG });
+        check(&frame, &b, expected);
+        for warning in ["?", "？", "是否删除", "消耗", "确认", "想继续吗"] {
+            let mut extra = b.clone();
+            extra.push(label(warning, 80, 154));
+            check(&frame, &extra, None);
+        }
+        b[7].text = "其他".into();
+        check(&frame, &b, None);
     }
 
     #[test]

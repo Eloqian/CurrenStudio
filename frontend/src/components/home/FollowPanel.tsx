@@ -119,8 +119,10 @@ function Advice({ advice, next, board }: { advice: FollowAdvice; next: string | 
           </span>
         )}
         {reasons.length > 0 && (
-          <span className="text-[12.5px]" style={{ color: "var(--cs-ink-soft)" }}>
-            {reasons.join("，")}
+          <span className="text-balance text-[12.5px]" style={{ color: "var(--cs-ink-muted)" }}>
+            {reasons.map((text, i) => (
+              <span className="inline-block" key={i}>{text}{i + 1 < reasons.length && "，"}</span>
+            ))}
           </span>
         )}
         {next && <NextStep text={next} />}

@@ -14,6 +14,7 @@ pub(super) struct FollowTraining {
     pub(super) missing_cards: Vec<uma_brain::uaf_input::MissingCard>,
     pub(super) raw: Vec<String>,
     board: Option<Board>,
+    pub(super) portraits: super::board::Portraits,
     last_remaining: Option<u8>,
     plan: Option<SwapPlan>,
     /// Who the lobby gave this turn to. The training page does not show it.
@@ -21,8 +22,7 @@ pub(super) struct FollowTraining {
     /// The fans a goal still needs are printed in the lobby only.
     goal_due: Option<GoalDue>,
     read: Option<Read>,
-    /// How often each training was opened on this board, and the one opened last.
-    pub(super) views: ([u8; 5], Option<usize>),
+    pub(super) views: ([u8; 5], Option<usize>), // visit counts and last training
     pub(super) friend: Option<uma_brain::UafFriendState>,
 }
 
@@ -114,6 +114,7 @@ impl FollowTraining {
             self.comparison = None;
             self.last_remaining = None;
             self.plan = None;
+            self.portraits = Default::default();
             (self.owner, self.goal_due) = (None, None);
             self.read = None;
             self.views = Default::default();
