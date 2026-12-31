@@ -470,13 +470,8 @@ pub(crate) fn on_consult_reconciled(
     tracker.uaf.history.tile_level_gains = [None; 5];
     tracker.uaf.history.consulted_steps_this_turn =
         tracker.uaf.history.consulted_steps_this_turn.saturating_add(1);
-    tracker.note_uaf_consultation_refresh();
+    tracker.refresh_uaf_board();
     sweeper.reset();
-    if let Some(b) = tracker.bundle.as_mut() {
-        let pub_state = tracker.uaf.history.to_public_state(b.input_rev);
-        b.uaf_state = Some(pub_state.clone());
-        tracker.uaf.observed_state = Some(pub_state);
-    }
     (rem, Some(colors))
 }
 

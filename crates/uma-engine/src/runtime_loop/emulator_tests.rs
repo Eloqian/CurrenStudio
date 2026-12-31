@@ -215,6 +215,27 @@ fn a_game_that_never_starts_gets_a_new_emulator_and_the_career_goes_on() {
 }
 
 #[test]
+fn restart_recovery_detaches_the_shop_before_the_first_emulator_frame() {
+    use crate::vision_skill_shop::SkillVisitPhase;
+    let (end, restart) = gated();
+    let mut game = Game::new(restart);
+    game.lobby(60);
+    game.show(1_000, SceneId::SkillPurchase, true, Default::default());
+    let phase = || game.svc.runtime.lock().unwrap().vision_skill_shop.visit_phase();
+    assert_eq!(phase(), SkillVisitPhase::MidCareer);
+
+    // The emulator can reopen the game directly, without a launch from its desktop.
+    assert!(game.svc.runtime_bridge().restart_lost_emulator(92_000));
+    wait_until("emulator restart", || game.restarts() == 1);
+    let during = phase();
+    end.send(Ok(())).unwrap();
+    game.restarted();
+    assert_eq!(during, SkillVisitPhase::Unknown);
+    assert_eq!(phase(), SkillVisitPhase::Unknown);
+    assert_eq!((game.launches(), game.status()), (0, Running));
+}
+
+#[test]
 fn one_stall_gets_one_emulator_restart() {
     let mut game = Game::new(Some(Box::new(|_| Ok(()))));
     game.lobby(61);

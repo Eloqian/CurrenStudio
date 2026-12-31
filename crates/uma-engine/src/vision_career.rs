@@ -191,7 +191,16 @@ impl VisionCareerTracker {
         }
     }
 
-    pub fn note_uaf_consultation_refresh(&mut self) { self.invalidate_current_turn_sweep(); }
+    /// New colors or a conflict invalidate both the training previews and the
+    /// copy of the board shown to the player before the next reading.
+    pub(crate) fn refresh_uaf_board(&mut self) {
+        self.invalidate_current_turn_sweep();
+        self.uaf.observed_state = self.bundle.as_mut().map(|board| {
+            let state = self.uaf.history.to_public_state(board.input_rev);
+            board.uaf_state = Some(state.clone());
+            state
+        });
+    }
 
     pub fn is_pending_rewind(&self) -> bool { self.rewind_streak.is_some() }
 

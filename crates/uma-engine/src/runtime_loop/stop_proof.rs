@@ -53,16 +53,18 @@ fn can_read_turn(rt: &RuntimeController) -> bool {
     })
 }
 
-/// Only after the device accepted the restart. Keep the turn, action receipts and
-/// player settings. A half read list or an exhausted sweep is no longer on screen.
-pub(super) fn after_restart(rt: &mut RuntimeController, cause: &str) {
+/// Forget previews from a session that is being restarted. The turn, action
+/// receipts and skill points already spent still belong to this career.
+pub(super) fn reset_for_restart(rt: &mut RuntimeController, cause: &str) {
     rt.vision_skill_shop.restart_scan();
     if cause != "uaf_input_incomplete" {
         return;
     }
+    // A conflicting consultation can still have a decision from the old colors.
+    rt.router.uaf.clear_uncommitted();
     rt.vision_sweeper.reset();
     let tracker = &mut rt.vision_tracker;
-    tracker.invalidate_current_turn_sweep();
+    tracker.forget_board();
     if let Some(board) = &mut tracker.bundle {
         (board.lobby_vital, board.lobby_vital_pct) = (None, None);
     }

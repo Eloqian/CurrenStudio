@@ -290,6 +290,72 @@ mod tests {
         assert!(svc.executor.lock().unwrap().as_ref().unwrap().ledger().active().is_none());
     }
 
+    #[test]
+    fn restart_recovery_discards_the_choice_from_a_conflicting_board() {
+        use crate::runtime_loop::stop_proof;
+        use uma_core::{UafAction, UafConsultationKind::RedToBlue, UafSportColor::*};
+
+        let (svc, taps, _ledger) = crate::runtime_loop::burst::tests::session(10);
+        let game = svc.committer.read().unwrap().latest().unwrap().clone();
+        let cfg = svc.config_snapshot();
+        let mut rt = svc.runtime.lock().unwrap();
+        let views = std::sync::RwLock::new(RuntimeViews::default());
+        let page = crate::runtime_tests::screen(SceneId::UafConsultation);
+        let mut controls = ObservedControls::default();
+        controls.uaf.consultation = Some(uma_vision::UafConsultationObservation {
+            modal_visible: true, current_board: [Red, Blue, Yellow, Red, Blue].map(Some),
+            remaining: Some(2), ..Default::default()
+        });
+        let run = &game.identity.run_id;
+        let cards = [Red, Blue, Yellow, Red, Yellow];
+        rt.vision_tracker.uaf.reading.bind(run, game.turn, 0);
+        for attempt in 1..=2 {
+            let tracker = &mut rt.vision_tracker;
+            tracker.uaf.history.training_colors = cards.map(Some);
+            tracker.uaf.history.tile_level_gains = [Some(4); 5];
+            let board = tracker.bundle.as_mut().unwrap();
+            board.uaf_state = Some(tracker.uaf.history.to_public_state(board.input_rev));
+            tracker.uaf.observed_state.clone_from(&board.uaf_state);
+            tracker.uaf.reading.decided = Some(crate::vision_uaf_reading::Decided::fixture(
+                game.identity.clone(), UafAction::Train { consultation: RedToBlue, slot: 0 },
+            ));
+            assert!(rt.router.uaf.plan_consultation(run, game.turn, RedToBlue, 2, cards, 0));
+            let mut ctx = ScenarioContext::new(&game, &page, &cfg, 1000);
+            let intent = uaf(None, &views, &mut rt, &mut ctx, &controls, 1000).unwrap();
+            if attempt == 1 {
+                assert!(matches!(intent, ActionIntent::Wait { .. }));
+            } else {
+                assert!(matches!(intent, ActionIntent::Stop { reason } if reason == "uaf_input_incomplete:uaf_training_colors"));
+            }
+        }
+
+        stop_proof::reset_for_restart(&mut rt, "uaf_input_incomplete");
+        assert!(rt.vision_tracker.uaf.reading.decided.is_none());
+        assert!(rt.router.uaf.pre_swap_colors().is_none());
+        assert_eq!(rt.vision_tracker.uaf.history.training_colors, [None; 5]);
+        assert_eq!(rt.vision_tracker.uaf.history.tile_level_gains, [None; 5]);
+        let board = rt.vision_tracker.bundle.as_ref().unwrap();
+        for state in [&board.uaf_state, &rt.vision_tracker.uaf.observed_state] {
+            let state = state.as_ref().unwrap();
+            assert_eq!(state.training_colors, [None; 5]);
+            assert_eq!(state.input_rev, board.input_rev);
+        }
+        let lobby = crate::runtime_tests::screen(SceneId::CultivationLobby);
+        let mut ctx = ScenarioContext::new(&game, &lobby, &cfg, 9000);
+        let home = ObservedControls {
+            hud_turn: Some(uma_vision::VisionTurnObservation {
+                turn: Some(game.turn), vital_pct: Some(80.), ..Default::default()
+            }),
+            training_entry: Some((45, 130)), illness: Some(false), ..Default::default()
+        };
+        rt.vision_tracker.observe_frame(
+            &game.identity.instance_id, game.identity.source_epoch, run, game.scenario, lobby.scene, &home,
+        );
+        let next = uaf(None, &views, &mut rt, &mut ctx, &home, 9000);
+        assert!(matches!(next, Some(ActionIntent::Tap { x: 45, y: 130, .. })), "{next:?}");
+        assert_eq!(taps.inputs(), 0);
+    }
+
     /// Pictures of one unmoving page, one a second, while the search works.
     fn stalls(seconds: u64) -> (StallLevel, bool) {
         let mut rt = RuntimeController::from_config(&uma_core::AppConfig::default());

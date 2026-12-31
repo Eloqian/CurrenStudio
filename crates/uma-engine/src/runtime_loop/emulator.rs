@@ -25,6 +25,8 @@ impl RuntimeFrameBridge {
             let Some(ex) = exec.as_mut().filter(|ex| self.may_restart(ex)) else { return false };
             rt.vision_tracker.trace_interruption(now_ms, scene, "restart_emulator", cause);
             rt.reset_scene_history();
+            // The first picture can arrive before the restart thread reports back.
+            stop_proof::reset_for_restart(&mut rt, cause);
             ex.note_start();
             rt.ops.note_relaunched();
             (rt.recovery.begin_emulator_restart(), ex.device())

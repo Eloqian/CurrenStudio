@@ -100,7 +100,7 @@ impl VisionCareerTracker {
     pub(crate) fn forget_board(&mut self) {
         self.uaf.reading.decided = None;
         (self.uaf.history.training_colors, self.uaf.history.tile_level_gains) = ([None; 5], [None; 5]);
-        self.invalidate_current_turn_sweep();
+        self.refresh_uaf_board();
     }
 }
 

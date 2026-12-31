@@ -470,7 +470,7 @@ impl RuntimeFrameBridge {
                     rt.vision_tracker.trace_restart_result(res.is_ok());
                     rt.recovery.note_relaunched(res.is_ok());
                     if res.is_ok() {
-                        stop_proof::after_restart(&mut rt, cause);
+                        stop_proof::reset_for_restart(&mut rt, cause);
                         ex.note_start();
                         rt.ops.note_relaunched();
                         if let Some(daily) = &mut rt.daily { daily.note_relaunched(); }
