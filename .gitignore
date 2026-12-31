@@ -48,6 +48,7 @@ skill_icons/
 !/crates/uma-desktop/icons/*.png
 !/frontend/public/*.png
 !/docs/images/*.png
+!/docs/images/*.webp
 !/tools/installer/*.bmp
 
 # Settings, logs and records of one's own runs
