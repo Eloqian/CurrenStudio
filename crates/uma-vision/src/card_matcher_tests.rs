@@ -69,6 +69,53 @@ fn segmented_bond_distinguishes_a_near_full_track_from_gold_max() {
     assert!(bar.observe(&f, &m).is_none());
 }
 
+// In the affected UAF fencing previews the fourth row contained a dark hair
+// edge followed by the gold gym railing. It has neither a fill ending on a
+// track nor the internal dividers of a full gauge. A hit here creates phantom
+// partners in all unoccupied rows above it.
+#[test]
+fn a_dark_edge_before_a_railing_does_not_extend_the_partner_list() {
+    let refs: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../resources/vision_refs/control_layouts.json"
+    )).unwrap();
+    let layout: crate::SelectedTileLayout =
+        serde_json::from_value(refs["training"]["selected_tile"].clone()).unwrap();
+    for (w, h) in [(540, 960), (720, 1280), (1080, 1920), (1440, 2560)] {
+        let mapper = ViewportMapper::from_size(w, h).unwrap();
+        let mut frame = blank(w, h);
+        let count = |image: &Frame| {
+            let refs = crate::TilePartnerRefs {
+                rows: &[], deck_vectors: &Default::default(), npc_vectors: &Default::default(),
+                ocr: None, five_status: [None; 5],
+            };
+            crate::observe_selected_tile(4, image, &mapper, &layout, &[], 0.9, refs).partners.len()
+        };
+        let gray = [108, 107, 115];
+        let bar = |i: usize| layout.partners[i].bond_bar.as_ref().unwrap().region;
+        for n in 0..=2 {
+            if n > 0 {
+                paint(&mut frame, &mapper, bar(n - 1), |x, _, w, _| {
+                    if x * 5 < w { [40, 160, 240] } else { gray }
+                });
+            }
+            for ink in [[250, 141, 22], [249, 230, 120]] {
+                paint(&mut frame, &mapper, bar(3), |x, _, w, _| {
+                    if x * 30 < w { gray } else { ink }
+                });
+                assert_eq!(count(&frame), n, "width {w}, background {ink:?}");
+            }
+        }
+        // A genuine near-full bar still proves occupancy, including a gap
+        // above it caused by a jumping hint obscuring the previous bar.
+        for n in [4, 5] {
+            paint(&mut frame, &mapper, bar(n - 1), |x, _, w, _| {
+                if x * 30 < w * 29 { [250, 141, 22] } else { gray }
+            });
+            assert_eq!(count(&frame), n);
+        }
+    }
+}
+
 #[test]
 fn card_signature_matches_across_resolutions_and_rejects_ambiguity() {
     let art = AnchoredRegion {

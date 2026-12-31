@@ -44,7 +44,13 @@ impl BondBarSpec {
         }
         let divider_runs = dividers.count_ones();
         let ft = filled + track;
-        if bright_bad > 0 || ft == 0 || ft * 4 < rect.width * 3 || ((track == 0 || filled == 0) && divider_runs < 2) {
+        if bright_bad > 0 || ft == 0 || ft * 4 < rect.width * 3 {
+            return None;
+        }
+        // A short gray prefix on a colored background can pass the overall
+        // ordering check. Without clear dividers, require a left-to-right
+        // transition from fill to track, not just the presence of both colors.
+        if divider_runs < 2 && !ft_seq.windows(2).any(|pair| pair == [true, false]) {
             return None;
         }
         let ordered = ft_seq.iter().enumerate().filter(|&(i, &f)| f == (i < filled as usize)).count();
