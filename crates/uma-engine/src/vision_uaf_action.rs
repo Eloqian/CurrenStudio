@@ -96,10 +96,14 @@ impl VisionCareerTracker {
         let shown = match (&controls.uaf.lobby, &controls.uaf.training, &controls.uaf.overview) {
             (Some(lobby), ..) => lobby.color_totals,
             (_, Some(training), _) => training.color_totals,
-            (.., Some(overview)) => overview.color_totals,
+            (.., Some(overview)) if overview.visible => self.uaf.evidence.read_overview(overview),
             _ => return false,
         };
-        for (seen, now) in self.uaf.evidence.totals.iter_mut().zip(shown) {
+        for (c, (seen, now)) in self.uaf.evidence.totals.iter_mut().zip(shown).enumerate() {
+            // A corrected sidebar total rules out fragments collected under the old one.
+            if controls.uaf.overview.is_none() && crate::vision_assemble::differs(*seen, now) {
+                self.uaf.evidence.overview[c * 5..][..5].fill(None);
+            }
             *seen = now.or(*seen);
         }
         let evidence = self.uaf.evidence;
@@ -168,7 +172,10 @@ impl VisionCareerTracker {
 #[serde(default)]
 pub(crate) struct TurnEvidence {
     /// An effect can hide a different total in every picture.
-    totals: [Option<u16>; 3],
+    pub(crate) totals: [Option<u16>; 3],
+    /// Unconfirmed cells stay local to this turn and never enter the checkpoint.
+    #[serde(skip)]
+    pub(super) overview: [Option<u8>; 15],
     /// Finished outings on the list.
     listed: Option<u8>,
 }

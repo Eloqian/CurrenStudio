@@ -1,6 +1,16 @@
 use uma_brain::{RuleTraining, RuleTurnInput};
 use uma_vision::ObservedTileDetail;
-use crate::vision_career::{VisionCareerTracker, VisionParityStatus};
+use crate::vision_career::{VisionCareerTracker, VisionParityStatus, VisionTurnBundle};
+
+impl VisionTurnBundle {
+    pub(crate) fn matches_turn(&self, game: &crate::CommittedSnapshot) -> bool {
+        self.turn == game.turn
+            && self.source_epoch == game.identity.source_epoch
+            && self.instance_id == game.identity.instance_id
+            && self.run_id == game.identity.run_id
+            && self.scenario == game.scenario
+    }
+}
 
 impl VisionCareerTracker {
     pub fn deck_identified(&self) -> bool {
@@ -10,14 +20,8 @@ impl VisionCareerTracker {
     }
 
     /// What the pages of the turn the snapshot was taken on have shown.
-    pub(crate) fn turn_bundle(&self, game: &crate::CommittedSnapshot) -> Option<&crate::vision_career::VisionTurnBundle> {
-        self.bundle.as_ref().filter(|b| {
-            b.turn == game.turn
-                && b.source_epoch == game.identity.source_epoch
-                && b.instance_id == game.identity.instance_id
-                && b.run_id == game.identity.run_id
-                && b.scenario == game.scenario
-        })
+    pub(crate) fn turn_bundle(&self, game: &crate::CommittedSnapshot) -> Option<&VisionTurnBundle> {
+        self.bundle.as_ref().filter(|b| b.matches_turn(game))
     }
 
     pub(crate) fn assemble_uaf_input(
@@ -104,6 +108,76 @@ impl VisionCareerTracker {
 pub(crate) fn tile_rewards(d: &ObservedTileDetail) -> Option<([u16; 5], u16, u8)> {
     let [speed, stamina, power, guts, wit] = d.stat_gains;
     Some(([speed?, stamina?, power?, guts?, wit?], d.skill_pt_gain?, d.fail_rate?))
+}
+
+/// Unfinished automatic readings live only on their turn's board, apart from accepted trainings.
+pub(crate) type PreviewReads = [Option<(u64, PreviewRewards)>; 5];
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PreviewRewards {
+    gains: [Option<u16>; 5],
+    skill: Option<u16>,
+    failure: Option<u8>,
+    facility: Option<u8>,
+    vitality: Option<f32>,
+    people: usize,
+}
+
+impl PreviewRewards {
+    pub(crate) fn of(tile: &ObservedTileDetail) -> Self {
+        Self {
+            gains: tile.stat_gains, skill: tile.skill_pt_gain, failure: tile.fail_rate,
+            facility: tile.facility_level, vitality: tile.vital_delta_pct, people: tile.partners.len(),
+        }
+    }
+
+    /// Fill hidden numbers only when all the numbers shown together agree.
+    pub(crate) fn fill(self, tile: &mut ObservedTileDetail) -> bool {
+        if self.people != tile.partners.len()
+            || self.gains.iter().zip(tile.stat_gains).any(|(&a, b)| differs(a, b))
+            || differs(self.skill, tile.skill_pt_gain) || differs(self.failure, tile.fail_rate)
+            || differs(self.facility, tile.facility_level) || differs(self.vitality, tile.vital_delta_pct)
+        {
+            return false;
+        }
+        for (gain, known) in tile.stat_gains.iter_mut().zip(self.gains) {
+            *gain = gain.or(known);
+        }
+        tile.skill_pt_gain = tile.skill_pt_gain.or(self.skill);
+        tile.fail_rate = tile.fail_rate.or(self.failure);
+        tile.facility_level = tile.facility_level.or(self.facility);
+        tile.vital_delta_pct = tile.vital_delta_pct.or(self.vitality);
+        true
+    }
+}
+
+pub(crate) fn differs<T: PartialEq>(previous: Option<T>, observed: Option<T>) -> bool {
+    previous.zip(observed).is_some_and(|(a, b)| a != b)
+}
+
+impl VisionCareerTracker {
+    /// A burst and the ordinary sweep can see different numbers under the same effect.
+    /// Always check the partners in the current picture, never those from an earlier reading.
+    pub(crate) fn read_preview(
+        &mut self, slot: usize, frame: u64, controls: &crate::ObservedControls, refs: crate::PartnerReferences<'_>,
+    ) -> Option<ObservedTileDetail> {
+        let b = self.bundle.as_ref()?;
+        let fresh = controls.selected_tile_detail.as_ref()?;
+        if fresh.slot != slot || slot >= 5 || b.pending_previews() & (1 << slot) == 0
+            || controls.selected_training.is_some_and(|s| s != slot as i32)
+            || controls.hud_turn.as_ref().and_then(|h| h.turn).is_some_and(|turn| turn != b.turn)
+        {
+            return None;
+        }
+        let mut detail = fresh.clone();
+        if let Some((previous, rewards)) = b.preview_reads[slot] {
+            if frame <= previous { return None; }
+            rewards.fill(&mut detail);
+        }
+        let ready = tile_rewards(&detail).is_some() && !refs.partners_unsettled(self, fresh);
+        self.bundle.as_mut()?.preview_reads[slot] = (!ready).then(|| (frame, PreviewRewards::of(&detail)));
+        ready.then_some(detail)
+    }
 }
 
 pub(crate) fn friendship_training(p: &uma_vision::ObservedPartner, slot: usize) -> bool {

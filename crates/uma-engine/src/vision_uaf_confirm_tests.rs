@@ -158,8 +158,8 @@ fn an_overview_that_contradicts_its_own_totals_confirms_nothing() {
     see(SceneId::CultivationLobby, lobby());
     assert_eq!(see(SceneId::UafSportOverview, overview(6)), (Some(2), Some(10), false));
     // The first level is 6 and was read as 8.
-    assert_eq!(see(SceneId::UafSportOverview, overview(8)).0, None);
-    assert_eq!(see(SceneId::CultivationLobby, lobby()), (None, Some(10), true));
+    assert_eq!(see(SceneId::UafSportOverview, overview(8)), (Some(2), Some(10), false));
+    assert_eq!(see(SceneId::CultivationLobby, lobby()), (Some(2), Some(10), false));
 }
 
 #[test]
@@ -248,4 +248,177 @@ fn totals_that_fit_the_record_settle_a_turn_nobody_watched() {
         h.apply_sport_levels(71, seen, false);
         assert_eq!((h.confirm_levels(71, after), h.needs_overview_peek(71)), (settled, !settled));
     }
+}
+
+#[test]
+fn overview_a_single_hidden_level_can_rise_but_not_fall_or_overflow() {
+    let mut h = career();
+    h.sport_levels = [Some(10); 15];
+    let mut flash = h.sport_levels;
+    (flash[0], flash[4]) = (Some(9), None);
+    assert_eq!(h.fill_levels(flash, [Some(50); 3])[4], None);
+    h.sport_levels = [Some(1); 15];
+    h.sport_levels[0] = Some(99);
+    let mut seen = [Some(1); 15];
+    seen[0] = None;
+    for (total, expected) in [(104, Some(100)), (102, None), (105, None)] {
+        assert_eq!(h.fill_levels(seen, [Some(total), Some(5), Some(5)])[0], expected);
+    }
+}
+
+#[test]
+fn overview_rejects_a_bad_row_before_it_can_settle_a_tournament_or_trigger_heat() {
+    use uma_core::SceneId;
+    let mut t = crate::vision_career::VisionCareerTracker::default();
+    let mut see = |scene, page| {
+        let controls = crate::ObservedControls {
+            hud_turn: Some(uma_vision::VisionTurnObservation { turn: Some(25), ..Default::default() }),
+            uaf: crate::UafObservation { overview: page, ..Default::default() }, ..Default::default()
+        };
+        t.observe_frame("local", uma_core::SourceEpoch(1), "run", uma_core::ScenarioKind::Uaf, scene, &controls);
+        t.uaf.history.clone()
+    };
+    see(SceneId::CultivationLobby, None);
+    let page = |first| {
+        let mut levels = [Some(10); 15];
+        levels[0] = Some(first);
+        Some(uma_vision::UafSportOverviewObservation {
+            visible: true, sport_levels: levels, color_totals: [Some(50); 3], ..Default::default()
+        })
+    };
+    let h = see(SceneId::UafSportOverview, page(9));
+    assert_eq!(h.win_history[0][0], [None; 5]);
+    assert_eq!((h.buff_activated[0], h.color_totals[0]), (None, None));
+    assert_eq!(h.win_history[0][1], [Some(true); 5]);
+    assert!(h.needs_overview_peek(25));
+    let h = see(SceneId::UafSportOverview, page(10));
+    assert_eq!(h.comp_color_wins(25)[0], Some([5; 3]));
+    assert!(!h.needs_overview_peek(25));
+}
+
+#[test]
+fn overview_totals_from_complementary_frames_only_confirm_their_own_turn() {
+    use uma_core::SceneId;
+    let mut t = crate::vision_career::VisionCareerTracker::default();
+    t.uaf.history.init_turn1();
+    let mut show = |turn, totals| {
+        let controls = crate::ObservedControls {
+            hud_turn: Some(uma_vision::VisionTurnObservation { turn: Some(turn), ..Default::default() }),
+            uaf: crate::UafObservation {
+                lobby: Some(uma_vision::UafLobbyObservation { color_totals: totals, ..Default::default() }),
+                ..Default::default()
+            }, ..Default::default()
+        };
+        t.observe_frame("local", uma_core::SourceEpoch(1), "run", uma_core::ScenarioKind::Uaf, SceneId::CultivationLobby, &controls);
+        t.uaf.history.levels_confirmed_turn
+    };
+    assert_eq!(show(1, [Some(5), Some(5), None]), None);
+    assert_eq!(show(2, [None, None, Some(5)]), None);
+    assert_eq!(show(2, [Some(6), Some(5), None]), None);
+    assert_eq!(show(2, [Some(5), None, None]), Some(2));
+}
+
+#[test]
+fn overview_only_completes_a_row_from_the_same_turn() {
+    let mut h = VisionUafHistory::default();
+    let mut evidence = TurnEvidence::default();
+    let mut see = |first: usize, end: usize| {
+        let mut ov = uma_vision::UafSportOverviewObservation { visible: true, color_totals: [Some(50); 3], ..Default::default() };
+        ov.sport_levels[first..end].fill(Some(10));
+        evidence.totals = evidence.read_overview(&ov);
+        h.reconcile_levels(25, &evidence);
+        h.clone()
+    };
+    let left = see(0, 2);
+    assert_eq!(left.win_history[0][0], [None; 5]);
+    assert!(left.needs_overview_peek(25));
+    let done = see(2, 15);
+    assert_eq!(done.comp_color_wins(25)[0], Some([5; 3]));
+    assert!(!done.needs_overview_peek(25));
+}
+
+#[test]
+fn overview_missing_total_is_confirmed_in_the_lobby_without_a_second_visit() {
+    use uma_core::SceneId;
+    let mut t = crate::vision_career::VisionCareerTracker::default();
+    let mut see = |scene, totals| {
+        let controls = crate::ObservedControls {
+            hud_turn: Some(uma_vision::VisionTurnObservation { turn: Some(25), ..Default::default() }),
+            uaf: crate::UafObservation {
+                lobby: (scene == SceneId::CultivationLobby).then(|| uma_vision::UafLobbyObservation {
+                    color_totals: totals, ..Default::default()
+                }),
+                overview: (scene == SceneId::UafSportOverview).then(|| uma_vision::UafSportOverviewObservation {
+                    visible: true, sport_levels: [Some(10); 15], color_totals: totals, ..Default::default()
+                }),
+                ..Default::default()
+            }, ..Default::default()
+        };
+        t.observe_frame("local", uma_core::SourceEpoch(1), "run", uma_core::ScenarioKind::Uaf, scene, &controls);
+        t.uaf.history.needs_overview_peek(25)
+    };
+    let partial = [Some(50), Some(50), None];
+    assert!(see(SceneId::CultivationLobby, partial));
+    assert!(see(SceneId::UafSportOverview, partial));
+    assert!(!see(SceneId::CultivationLobby, [Some(50); 3]));
+    assert_eq!(t.uaf.history.comp_color_wins(25)[0], Some([5; 3]));
+}
+
+#[test]
+fn overview_waits_for_training_totals_only_when_the_record_can_explain_them() {
+    use crate::{ObservedControls, vision_career::VisionCareerTracker, vision_career_uaf::drive_uaf_overview_peek};
+    use crate::vision_sweep::{SweepAction, VisionTrainingSweeper};
+    use uma_core::{ScenarioKind, SceneId, SourceEpoch};
+    use uma_vision::{UafLobbyObservation, VisionTurnObservation};
+    let mut tracker = VisionCareerTracker::default();
+    let mut sweeper = VisionTrainingSweeper::default();
+    tracker.uaf.history.init_turn1();
+    let mut lobby = ObservedControls {
+        hud_turn: Some(VisionTurnObservation { turn: Some(2), ..Default::default() }),
+        ..Default::default()
+    };
+    lobby.uaf.lobby = Some(UafLobbyObservation {
+        sport_overview_button: Some((100, 200)), color_totals: [Some(5), None, Some(5)], ..Default::default()
+    });
+    let home = SceneId::CultivationLobby;
+    tracker.observe_frame("local", SourceEpoch(1), "run", ScenarioKind::Uaf, home, &lobby);
+    assert!(drive_uaf_overview_peek(home, &lobby, &mut tracker, &mut sweeper, 0).is_none());
+    tracker.bundle.as_mut().unwrap().swept_mask = 31;
+    assert!(matches!(drive_uaf_overview_peek(home, &lobby, &mut tracker, &mut sweeper, 1), Some(SweepAction::Tap(_))));
+}
+
+#[test]
+fn overview_never_balances_a_conflicting_partial_row_with_a_guessed_loss() {
+    let mut h = VisionUafHistory::default();
+    let mut evidence = TurnEvidence::default();
+    let mut show = |blue: [Option<u8>; 5]| {
+        let mut page = uma_vision::UafSportOverviewObservation {
+            visible: true, sport_levels: [Some(10); 15], color_totals: [Some(50); 3], ..Default::default()
+        };
+        page.sport_levels[..5].copy_from_slice(&blue);
+        evidence.totals = evidence.read_overview(&page);
+        h.reconcile_levels(25, &evidence);
+        h.comp_color_wins(25)[0]
+    };
+    assert_eq!(show([Some(9), Some(11), None, None, None]), None);
+    assert_eq!(show([None, Some(10), Some(10), Some(10), None]), None);
+    assert_eq!(show([Some(10); 5]), Some([5; 3]));
+}
+
+#[test]
+fn overview_fragments_with_different_totals_never_join() {
+    let mut evidence = TurnEvidence::default();
+    let mut page = uma_vision::UafSportOverviewObservation {
+        visible: true, color_totals: [Some(49), Some(50), Some(50)], ..Default::default()
+    };
+    page.sport_levels[..3].copy_from_slice(&[Some(9), Some(10), Some(10)]);
+    evidence.totals = evidence.read_overview(&page);
+    page.sport_levels = [None; 15];
+    page.sport_levels[3] = Some(10);
+    page.color_totals[0] = Some(50);
+    evidence.totals = evidence.read_overview(&page);
+    assert_eq!(evidence.overview, page.sport_levels);
+    let mut h = VisionUafHistory::default();
+    h.reconcile_levels(25, &evidence);
+    assert_eq!(h.win_history[0][0], [None; 5]);
 }

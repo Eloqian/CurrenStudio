@@ -79,7 +79,7 @@ pub(super) fn observe_with_index(
             };
             controls.trainee_status = Some(status);
             controls.trainee_conditions =
-                uma_vision::trainee_conditions::read_condition_page(frame, mapper, boxes);
+                uma_vision::trainee_conditions::read_condition_page_with_ocr(frame, mapper, boxes, rt.ocr.as_ref());
             controls.dismiss_notice = None;
             SceneId::SystemModal
         }

@@ -73,6 +73,27 @@ pub(crate) fn mentions(line: &str, ids: &[u8]) -> bool {
 /// `None` while anything on the list is unread, so a missing entry never
 /// passes for an inactive condition.
 pub fn read_condition_page(frame: &Frame, mapper: &ViewportMapper, boxes: &[OcrTextBox]) -> Option<ConditionPage> {
+    read_condition_page_with_ocr(frame, mapper, boxes, None)
+}
+
+/// At small scales the detector includes the coloured margins above and below
+/// a title. Recheck only named conditions, preserving the full line width.
+fn condition_line(line: &OcrTextBox, read: impl FnOnce(StageRect) -> Option<OcrTextBox>) -> Option<&str> {
+    if let Some(text) = line.confident_text(0.85) {
+        return Some(text);
+    }
+    let text = line.text.trim();
+    condition_id(text)?;
+    let rect = line.rect_px;
+    let inset = rect.height / 10;
+    if inset == 0 { return None; }
+    let checked = read(StageRect { y: rect.y.checked_add(inset)?, height: rect.height - 2 * inset, ..rect })?;
+    (checked.confident_text(0.85)? == text).then_some(text)
+}
+
+pub fn read_condition_page_with_ocr(
+    frame: &Frame, mapper: &ViewportMapper, boxes: &[OcrTextBox], ocr: Option<&crate::OcrEngine>,
+) -> Option<ConditionPage> {
     let tabs = region(mapper, [0.03, 0.475, 0.34, 0.52])?;
     boxes.iter().find(|b| {
         b.centered_in(tabs) && b.confident_text(0.85).is_some_and(|t| t.split_whitespace().collect::<String>() == "状态")
@@ -94,7 +115,7 @@ pub fn read_condition_page(frame: &Frame, mapper: &ViewportMapper, boxes: &[OcrT
     let card_height = list.height * 105 / 433;
     let mut cards: Vec<(u8, u32, Vec<&str>)> = Vec::new();
     for line in lines {
-        let text = line.confident_text(0.85)?;
+        let text = condition_line(line, |rect| ocr?.recognize_roi(frame, rect).ok().flatten())?;
         let y = line.rect_px.y;
         let title = condition_id(text);
         match (title, cards.last_mut()) {
@@ -149,6 +170,23 @@ mod tests {
         let mut boxes = vec![text("状态", 100, 622, 68)];
         boxes.extend(lines.iter().map(|&(t, y)| text(t, 51, y, 200)));
         read_condition_page(&frame, &ViewportMapper::from_size(W, H).unwrap(), &boxes)
+    }
+
+    #[test]
+    fn only_a_confident_second_read_of_the_same_status_can_confirm_a_weak_title() {
+        let rect_px = StageRect { x: 30, y: 419, width: 61, height: 21 };
+        let hit = |name: &str, confidence| OcrTextBox { text: name.to_owned(), confidence, rect_px };
+        let weak = hit("引人瞩目", 0.82);
+        assert_eq!(condition_line(&weak, |rect| {
+            assert_eq!(rect, StageRect { y: 421, height: 17, ..rect_px });
+            Some(hit("引人瞩目", 0.88))
+        }), Some("引人瞩目"));
+        for other in [None, Some(hit("惹人喜爱", 0.99)), Some(hit("引人目", 0.99)), Some(weak.clone())] {
+            assert_eq!(condition_line(&weak, |_| other), None);
+        }
+        for text in ["暂无内容", "不易失败", "未知状态"] {
+            assert_eq!(condition_line(&hit(text, 0.81), |_| unreachable!()), None);
+        }
     }
 
     #[test]

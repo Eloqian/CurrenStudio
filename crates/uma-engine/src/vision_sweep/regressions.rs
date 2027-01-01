@@ -131,6 +131,60 @@ fn unread_skill_gain_keeps_best_tile_revisitable() {
 }
 
 #[test]
+fn complementary_rewards_finish_only_the_selected_training() {
+    let mut b = Board::new(ScenarioKind::Uaf);
+    b.select(2, None);
+    let first = b.controls.selected_tile_detail.as_mut().unwrap();
+    first.facility_level = Some(3);
+    first.stat_gains[1] = Some(0);
+    let rev = b.bundle().input_rev;
+    assert!(matches!(b.step(1), SweepAction::Wait(_)));
+    assert_eq!((b.bundle().input_rev, b.bundle().swept_mask), (rev, 0));
+    assert!(b.bundle().tiles[2].is_none() && b.bundle().rule_tiles[2].is_none());
+    assert_eq!(b.tracker.permanent_levels[2], None);
+    b.select(2, Some(0));
+    b.controls.selected_tile_detail.as_mut().unwrap().stat_gains[1] = None;
+    assert!(matches!(b.step(2), SweepAction::Tap(_)));
+    let turn = b.bundle();
+    assert_eq!((turn.swept_mask, turn.input_rev), (4, rev + 1));
+    let tile = turn.rule_tiles[2].as_ref().unwrap();
+    assert_eq!((tile.gains, tile.skill_points, tile.failure_rate), ([10, 0, 10, 10, 10], 0, Some(0)));
+    assert_eq!(b.tracker.permanent_levels[2], Some(3));
+    assert!(turn.preview_reads[2].is_none());
+}
+
+#[test]
+fn another_training_or_board_and_late_frames_cannot_complete_a_preview() {
+    for case in ["slot", "swap", "date", "run", "late", "same", "conflict", "people"] {
+        let mut b = Board::new(ScenarioKind::Uaf);
+        b.select(2, None);
+        assert!(matches!(b.step(10), SweepAction::Wait(_)));
+        b.select(if case == "slot" { 3 } else { 2 }, Some(5));
+        let tile = b.controls.selected_tile_detail.as_mut().unwrap();
+        tile.stat_gains[0] = None;
+        let time = match case {
+            "slot" => 11,
+            "swap" => { b.tracker.refresh_uaf_board(); 11 }
+            "date" => { b.controls.hud_turn.as_mut().unwrap().turn = Some(11); 11 }
+            "run" => { b.game.identity.run_id = "another".into(); 11 }
+            "late" => 9,
+            "same" => 10,
+            "conflict" => { tile.stat_gains[1] = Some(20); 11 }
+            "people" => { tile.partners.push(Default::default()); 11 }
+            _ => unreachable!(),
+        };
+        assert!(matches!(b.step(time), SweepAction::Wait(_)), "{case}");
+        assert_eq!(b.bundle().swept_mask, 0, "{case}");
+        if case == "conflict" {
+            b.select(2, None);
+            b.controls.selected_tile_detail.as_mut().unwrap().stat_gains[1] = Some(20);
+            assert!(matches!(b.step(12), SweepAction::Tap(_)));
+            assert_eq!(b.bundle().rule_tiles[2].as_ref().unwrap().gains[1], 20);
+        }
+    }
+}
+
+#[test]
 fn preview_deadline_without_a_known_selection_taps_nothing_and_keeps_what_was_read() {
     let mut b = Board::new(ScenarioKind::Uaf);
     b.select(0, Some(0));
@@ -314,14 +368,86 @@ fn the_visible_scenario_friend_needs_her_current_bond() {
     b.controls.selected_tile_detail.as_mut().unwrap().partners.push(uma_vision::ObservedPartner {
         occupied: true, portrait_vector: Some(index.entry_vectors(104).next().unwrap().to_vec()), ..Default::default()
     });
-    for ms in [1, 100, 200] {
+    let tile = b.controls.selected_tile_detail.as_mut().unwrap();
+    tile.fail_rate = None;
+    tile.partners[0].bond_pct = Some(18);
+    assert!(!b.sweep.step(&b.game, SceneId::Training, 1, 1, &b.controls, &mut b.tracker, refs).1);
+    let tile = b.controls.selected_tile_detail.as_mut().unwrap();
+    tile.fail_rate = Some(0);
+    tile.partners[0].bond_pct = None;
+    for ms in [100, 200] {
         let (action, recorded) = b.sweep.step(&b.game, SceneId::Training, ms, ms, &b.controls, &mut b.tracker, refs);
         assert!(matches!(action, SweepAction::Wait(_)) && !recorded);
         assert_eq!(b.bundle().swept_mask, 0);
+        assert_eq!(b.tracker.card_bonds[8], Some(0));
     }
-    b.controls.selected_tile_detail.as_mut().unwrap().partners[0].bond_pct = Some(8);
+    let tile = b.controls.selected_tile_detail.as_mut().unwrap();
+    tile.partners[0].bond_pct = Some(8);
+    tile.skill_pt_gain = None;
     let (_, recorded) = b.sweep.step(&b.game, SceneId::Training, 300, 300, &b.controls, &mut b.tracker, refs);
     assert!(recorded);
     assert_eq!(b.bundle().swept_mask, 1 << 2);
     assert_eq!(b.tracker.card_bonds[8], Some(8));
+}
+
+#[test]
+fn a_confirmed_change_of_card_replaces_previews_even_when_the_counter_was_wrong() {
+    use uma_core::UafSportColor::{Blue, Red};
+    let mut b = Board::new(ScenarioKind::Uaf);
+    let turn = b.game.turn;
+    let show = |b: &mut Board, color, level| {
+        b.controls.uaf.training = Some(uma_vision::UafTrainingObservation {
+            training_colors: [Some(color); 5], consultations_remaining: Some(2),
+            tile_sport_levels: [level; 5], ..Default::default()
+        });
+        b.tracker.observe_frame("test", b.game.identity.source_epoch, &b.game.identity.run_id,
+            ScenarioKind::Uaf, SceneId::Training, &b.controls);
+    };
+    show(&mut b, Red, Some(12));
+    b.select(0, Some(5));
+    b.step(1);
+    b.select(1, None);
+    b.step(2);
+    assert_eq!(b.bundle().swept_mask, 1);
+    assert!(b.bundle().preview_reads[1].is_some());
+    show(&mut b, Blue, None);
+    assert_eq!(b.bundle().swept_mask, 1, "a flash does not replace a card");
+    b.tracker.on_uaf_handoff(false);
+    assert!(b.bundle().preview_reads[1].is_none());
+    assert_eq!(b.bundle().swept_mask, 1);
+    b.step(3);
+    assert!(b.bundle().preview_reads[1].is_some());
+    show(&mut b, Blue, Some(13));
+    assert_eq!(b.bundle().turn, turn);
+    assert_eq!(b.bundle().swept_mask, 0);
+    assert!(b.bundle().tiles.iter().all(Option::is_none));
+    assert!(b.bundle().preview_reads.iter().all(Option::is_none));
+    b.select(1, Some(5));
+    b.controls.selected_tile_detail.as_mut().unwrap().stat_gains[0] = None;
+    assert!(matches!(b.step(4), SweepAction::Wait(_)));
+}
+
+#[test]
+fn correcting_one_of_five_matching_cards_is_distinct_from_swapping_a_lone_card() {
+    use uma_core::UafSportColor::{Blue, Red};
+    let mut b = Board::new(ScenarioKind::Uaf);
+    let show = |b: &mut Board, colors| {
+        b.controls.uaf.training = Some(uma_vision::UafTrainingObservation {
+            training_colors: colors, consultations_remaining: Some(2),
+            tile_sport_levels: [Some(12); 5], ..Default::default()
+        });
+        b.tracker.observe_frame("test", b.game.identity.source_epoch, &b.game.identity.run_id,
+            ScenarioKind::Uaf, SceneId::Training, &b.controls);
+    };
+    show(&mut b, [Some(Blue); 5]);
+    b.select(0, Some(5));
+    b.step(1);
+    let corrected = [Blue, Blue, Blue, Red, Blue].map(Some);
+    show(&mut b, corrected);
+    assert_eq!(b.tracker.uaf.history.training_colors, corrected);
+    assert_eq!(b.bundle().swept_mask, 1);
+    b.tracker.on_uaf_handoff(false);
+    show(&mut b, [Some(Blue); 5]);
+    assert_eq!(b.tracker.uaf.history.training_colors, [Some(Blue); 5]);
+    assert_eq!(b.bundle().swept_mask, 0);
 }

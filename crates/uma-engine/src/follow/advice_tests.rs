@@ -57,9 +57,17 @@ fn the_next_step_is_one_page_and_never_a_second_tap_on_the_selected_training() {
     assert_eq!(on(SceneId::CultivationLobby, None, &levels), named("open_overview", None));
     // The totals fade in last, and most often they settle the levels.
     assert_eq!(showing([None; 3], SceneId::CultivationLobby, None, &levels), named("open_training", None));
+    let partial = [Some(64), None, Some(65)];
+    assert_eq!(showing(partial, SceneId::CultivationLobby, None, &levels), named("open_training", None));
+    // Once all previews are read, the overview itself can supply a hidden total.
+    for code in ["sport_level", "color_totals"] {
+        let only = missing(&[(code, None)]);
+        assert_eq!(on(SceneId::Training, Some(1), &only), named("back_to_lobby", None));
+        assert_eq!(showing(partial, SceneId::CultivationLobby, None, &only), named("open_overview", None));
+        assert_eq!(on(SceneId::UafSportOverview, None, &only), named("hold", None));
+    }
     assert_eq!(on(SceneId::UafSportOverview, None, &levels), named("hold", None));
     assert_eq!(on(SceneId::UafSportOverview, None, &two), named("close_page", None));
-    assert_eq!(on(SceneId::Training, Some(1), &missing(&[("sport_level", None)])), named("back_to_lobby", None));
     let count = missing(&[("consultation_count", None)]);
     assert_eq!((on(SceneId::Training, Some(1), &count), on(SceneId::CultivationLobby, None, &count)),
         (named("hold", Some(1)), named("open_training", None)));
@@ -85,6 +93,13 @@ fn missing_history_does_not_hide_pages_that_still_have_something_to_read() {
     assert_eq!(at(27, trainings, &open).as_deref(), Some("back_to_lobby"));
     assert_eq!(at(27, lobby, &open).as_deref(), Some("open_overview"));
     assert_eq!(at(27, overview, &open).as_deref(), Some("hold"));
+    // After an outing all levels can be dated this turn while an earlier result is still open.
+    let results = ["tournament_wins"];
+    assert_eq!(at(26, trainings, &results).as_deref(), Some("back_to_lobby"));
+    assert_eq!(at(26, lobby, &results).as_deref(), Some("open_overview"));
+    assert_eq!(at(26, overview, &results).as_deref(), Some("hold"));
+    assert_eq!(at(26, overview, &[]).as_deref(), Some("close_page"));
+    assert_eq!(at(26, lobby, &[]), None);
     let lost = ["deck_overview", "training_slot", "sport_level", "tournament_wins_lost"];
     assert_eq!(at(27, lobby, &lost).as_deref(), Some("open_formation"));
     assert_eq!(at(27, trainings, &lost).as_deref(), Some("back_to_lobby"));
@@ -180,6 +195,7 @@ fn a_training_is_named_twice_at_most_and_never_while_the_selected_one_is_unknown
     // What another page shows is still asked for.
     let levels = FollowStatus { missing: vec![FollowMissing::new("training_gain", Some(1), true), FollowMissing::new("sport_level", None, true)], ..Default::default() };
     assert_eq!(at(trainings, Some(0), &levels, [2; 5]), named("back_to_lobby", None));
+    assert_eq!(at(lobby, None, &levels, [2; 5]), named("open_overview", None));
 }
 
 #[test]
@@ -213,4 +229,94 @@ fn a_late_start_uses_each_preview_once_before_identifying_the_deck() {
     assert_eq!(next(&tracker, &controls, &status), step("view_training", Some(1)));
     controls.selected_training = Some(1);
     assert_eq!(next(&tracker, &controls, &status), step("hold", Some(1)));
+}
+
+#[test]
+fn details_follow_the_list_from_a_confirmed_top_to_the_last_status() {
+    use uma_vision::{VisionTurnObservation, aptitude_status::TraineeStatus, trainee_conditions::ConditionPage};
+    let mut tracker = crate::vision_career::VisionCareerTracker::default();
+    tracker.uaf.event_text.by_hand = true;
+    let mut read = |scene, page, want: Option<&str>| {
+        let controls = ObservedControls {
+            hud_turn: (scene == SceneId::CultivationLobby).then(|| VisionTurnObservation { turn: Some(5), ..Default::default() }),
+            trainee_status: (scene == SceneId::SystemModal).then(TraineeStatus::default),
+            trainee_conditions: page, ..Default::default()
+        };
+        tracker.observe_frame("test", uma_core::SourceEpoch(1), "run", uma_core::ScenarioKind::Uaf, scene, &controls);
+        let mut missing = vec![FollowMissing::new("aptitudes", None, false)];
+        if tracker.bundle.as_ref().unwrap().conditions.is_none() {
+            missing.push(FollowMissing::new("conditions", None, true));
+        }
+        let status = FollowStatus { missing, turn: Some(5), ..Default::default() };
+        let next = next_step(scene, &controls, &status, [0; 5], &tracker);
+        assert_eq!(next.as_ref().map(|s| s.code.as_str()), want);
+    };
+    let (lobby, details) = (SceneId::CultivationLobby, SceneId::SystemModal);
+    let page = |ids: &[u8], at_top, at_bottom| Some(ConditionPage { ids: ids.into(), at_top, at_bottom, drag: [(0, 0); 2] });
+    let top = || page(&[8, 25], true, false);
+    let middle = || page(&[25, 26], false, false);
+    let end = || page(&[26, 6], false, true);
+    read(lobby, None, Some("open_details"));
+    read(details, None, Some("check_status"));
+    read(details, top(), Some("hold"));
+    // Following the old prompt on the first frame skipped the start.
+    read(details, middle(), Some("hold"));
+    read(details, middle(), Some("scroll_up"));
+    read(details, top(), Some("hold"));
+    read(details, top(), Some("scroll_down"));
+    read(details, end(), Some("hold"));
+    read(details, end(), Some("scroll_up"));
+    read(details, middle(), Some("hold"));
+    read(details, middle(), Some("scroll_down"));
+    read(details, end(), Some("hold"));
+    read(details, end(), Some("close_page"));
+    read(lobby, None, None);
+}
+
+/// A missed tournament followed by an outing dated every old level as current.
+/// An empty first picture of the overview then sent the player straight back.
+#[test]
+fn overview_after_an_outing_waits_for_the_missing_result_and_does_not_reopen() {
+    use crate::vision_career::VisionCareerTracker;
+    use uma_core::{ScenarioKind, SourceEpoch};
+    use uma_vision::{UafLobbyObservation, UafSportOverviewObservation, VisionTurnObservation};
+    let mut t = VisionCareerTracker::default();
+    let lobby = |turn, totals| {
+        let mut page = ObservedControls {
+            hud_turn: Some(VisionTurnObservation { turn: Some(turn), ..Default::default() }), ..Default::default()
+        };
+        page.uaf.lobby = Some(UafLobbyObservation { color_totals: totals, ..Default::default() });
+        page
+    };
+    let show = |t: &mut VisionCareerTracker, scene, page: &ObservedControls| {
+        t.observe_frame("test", SourceEpoch(1), "run", ScenarioKind::Uaf, scene, page);
+        let b = t.bundle.as_ref().unwrap();
+        let h = &t.uaf.history;
+        let input = h.build_input(b, t.build_rule_turn(), &t.deck_slots, &t.card_bonds, None, None);
+        let needs = crate::vision_uaf_reading::ReadingNeeds::inspect(t, &input, None);
+        let status = FollowStatus { turn: Some(b.turn), missing: needs.items, ..Default::default() };
+        next_step(scene, page, &status, [0; 5], t).map(|s| s.code)
+    };
+    let home = SceneId::CultivationLobby;
+    show(&mut t, home, &lobby(23, [Some(56), Some(60), Some(60)]));
+    let mut levels = [Some(12); 15];
+    levels[0] = Some(8);
+    t.uaf.history.apply_sport_levels(23, levels, true);
+    show(&mut t, home, &lobby(25, [Some(59), Some(60), Some(60)]));
+    let mut played = crate::follow::played::Played::default();
+    played.note(&mut t, SceneId::Outing, &ObservedControls::default());
+    let totals = [Some(64), Some(65), Some(65)];
+    let next = lobby(26, totals);
+    played.end_turn(&mut t, &next);
+    assert_eq!(show(&mut t, home, &next).as_deref(), Some("open_overview"));
+    let mut panel = ObservedControls::default();
+    panel.uaf.overview = Some(UafSportOverviewObservation { visible: true, color_totals: totals, ..Default::default() });
+    assert_eq!(show(&mut t, SceneId::UafSportOverview, &panel).as_deref(), Some("hold"));
+    assert!(t.uaf.history.needs_overview_peek(26));
+    levels = [Some(13); 15];
+    levels[0] = Some(12);
+    panel.uaf.overview.as_mut().unwrap().sport_levels = levels;
+    assert_eq!(show(&mut t, SceneId::UafSportOverview, &panel).as_deref(), Some("close_page"));
+    assert_ne!(show(&mut t, home, &next).as_deref(), Some("open_overview"));
+    assert!(!t.uaf.history.needs_overview_peek(26));
 }

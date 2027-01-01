@@ -206,6 +206,10 @@ impl ReadingNeeds {
                 needs.need("stat_caps", "stat_cap", None, true);
             }
         }
+        // An outing dates every sport, even when a prior unseen gain is still unexplained.
+        if tracker.uaf.history.level_drift_dirty && !needs.items.iter().any(|m| m.code == "sport_level") {
+            needs.need("uaf_sport_levels", "sport_level", None, true);
+        }
         if tracker.uaf.history.wins_lost(b.turn) {
             for item in needs.items.iter_mut().filter(|item| item.code == "tournament_wins") {
                 item.code = TOURNAMENT_WINS_LOST.into();

@@ -319,6 +319,39 @@ fn printed_levels(boxes: &[OcrTextBox], c: f32) -> Vec<(u32, u32, u8)> {
 pub fn observe_uaf_sport_overview(
     f: &Frame, m: &ViewportMapper, lay: &UafRoiLayout, lex: Option<&UafLexicon>, b: &[OcrTextBox], c: f32,
 ) -> UafSportOverviewObservation {
+    observe_uaf_sport_overview_with_ocr(f, m, lay, lex, b, c, None)
+}
+
+/// In a narrow overview the characters 等级 and the number share one OCR
+/// score. The digits alone occupy the right half, clear of both adjacent icons.
+fn level_digits(
+    cell: uma_core::StageRect, boxes: &[OcrTextBox], confidence: f32,
+    read: impl FnOnce(uma_core::StageRect) -> Option<OcrTextBox>,
+) -> Option<u8> {
+    let left = cell.width.div_ceil(2);
+    let inset = (cell.height + 2) / 5;
+    let hit = read(uma_core::StageRect {
+        x: cell.x + left, width: cell.width - left,
+        y: cell.y + inset, height: cell.height - 2 * inset,
+    })?;
+    let text = hit.confident_text(confidence)?;
+    if text.starts_with('0') || !text.bytes().all(|b| b.is_ascii_digit()) { return None; }
+    let value = text.parse::<u8>().ok().filter(|n| (1..=100).contains(n))?;
+    // A clipped 100, two readings in one cell, or a different visible
+    // number cannot be resolved by a narrower crop alone.
+    let mut labels = boxes.iter().filter(|b| b.centered_in(cell) && b.text.bytes().any(|c| c.is_ascii_digit()));
+    if let Some(label) = labels.next()
+        && (labels.next().is_some() || parse_single_uint(&label.text) != Some(u16::from(value)))
+    {
+        return None;
+    }
+    Some(value)
+}
+
+pub fn observe_uaf_sport_overview_with_ocr(
+    f: &Frame, m: &ViewportMapper, lay: &UafRoiLayout, lex: Option<&UafLexicon>, b: &[OcrTextBox], c: f32,
+    ocr: Option<&crate::OcrEngine>,
+) -> UafSportOverviewObservation {
     let ov = &lay.sport_overview;
     if !lex.is_some_and(|l| header(m, ov.header_region, &l.sport_overview.title, b, c)) {
         return Default::default();
@@ -329,7 +362,11 @@ pub fn observe_uaf_sport_overview(
         let mut hits = levels.iter().filter(|(x, y, _)| {
             (r.x..r.x + r.width).contains(x) && (r.y..r.y + r.height).contains(y)
         });
-        hits.next().filter(|_| hits.next().is_none()).map(|hit| hit.2)
+        if let Some(hit) = hits.next() {
+            return hits.next().is_none().then_some(hit.2);
+        }
+        let engine = ocr?;
+        level_digits(r, b, c, |rect| engine.recognize_roi(f, rect).ok().flatten())
     };
     UafSportOverviewObservation {
         visible: true,

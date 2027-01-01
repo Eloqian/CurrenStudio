@@ -161,3 +161,30 @@ fn missing_fans_are_a_reminder_on_the_trainings_too() {
     assert_eq!(session.page(30, SceneId::Training, ObservedControls::default()).goal_due, Some(GoalDue::Fans));
     assert_eq!(session.page(30, SceneId::RaceEntry, offers(700)).advice, None);
 }
+
+#[test]
+fn details_for_race_dates_only_require_surface_and_distance() {
+    let mut session = Session::new();
+    session.grades_read = false;
+    let mut p = crate::runtime_tests::proposal("goal");
+    p.turn = 23;
+    let game = crate::StateCommitter::new("test", uma_core::StateSource::Vision).commit(p).unwrap();
+    let grades = ObservedFullAptitudes {
+        surface: [Some(6), Some(2)], distance: [Some(0), Some(4), Some(6), Some(6)],
+        strategy: [Some(0), Some(5), Some(6), None],
+    };
+    let missing = FollowMissing::new("aptitudes", None, false);
+    for (surface, distance, needed) in [
+        ([None, Some(2)], grades.distance, true),
+        (grades.surface, [None, Some(4), Some(6), Some(6)], true),
+        (grades.surface, grades.distance, false),
+    ] {
+        session.rt.aptitudes.record_visual(&game.identity, 23, None, AptitudeProvenance::VisualStatusPanel,
+            ObservedFullAptitudes { surface, distance, ..grades });
+        let status = session.page(23, SceneId::CultivationLobby, ObservedControls::default());
+        assert_eq!(status.missing.contains(&missing), needed);
+        assert!(session.rt.aptitudes.project_style_aptitudes().is_none());
+    }
+    session.rt.aptitudes.note_scene(SceneId::Inheritance, Some(31));
+    assert!(session.page(31, SceneId::CultivationLobby, ObservedControls::default()).missing.contains(&missing));
+}

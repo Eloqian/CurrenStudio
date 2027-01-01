@@ -154,7 +154,7 @@ fn mid_career_resume_preserves_unknown_win_history_and_single_peek_anti_thrash()
     assert!(matches!(act, Some(SweepAction::Tap(ActionIntent::Tap { ref reason, .. })) if reason == "peek uaf sport overview"));
     tracker.uaf.overview_peek_active = true;
 
-    // Overview opens with partial/unreadable cells (only slot 0 readable = 7 < 10 -> monotonic loss!).
+    // Keep the visible 7 and 15 provisional until the rest of the row confirms them.
     let mut ov = ObservedControls::default();
     let mut lvs = [None; 15];
     lvs[0] = Some(7);
@@ -166,6 +166,11 @@ fn mid_career_resume_preserves_unknown_win_history_and_single_peek_anti_thrash()
         ..Default::default()
     });
     tracker.observe_frame("vm2", epoch, &run_id, ScenarioKind::Uaf, SceneId::UafSportOverview, &ov);
+    assert_eq!(tracker.uaf.history.win_history[0][0], [None; 5]);
+    let mut rest = ov.clone();
+    let row = &mut rest.uaf.overview.as_mut().unwrap().sport_levels[..5];
+    row.copy_from_slice(&[None, None, Some(12), Some(13), Some(13)]);
+    tracker.observe_frame("vm2", epoch, &run_id, ScenarioKind::Uaf, SceneId::UafSportOverview, &rest);
     assert_eq!(tracker.uaf.history.win_history[0][0][0], Some(false)); // 7 < 10 provably lost
     assert_eq!(tracker.uaf.history.win_history[0][0][1], None); // 15 >= 10 might have been < 10 at turn 24!
     assert_eq!(tracker.uaf.history.comp_color_wins(30)[0], None);

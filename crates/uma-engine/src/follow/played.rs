@@ -22,7 +22,7 @@ pub(super) struct Played {
     rested: Option<u16>,
     /// The trainings as they were when all five showed what they are worth. The page flashes
     /// when one is started, and nothing can be read from it then.
-    board: Option<(u16, [Kind; 5])>,
+    board: Option<(u16, Option<u8>, [Kind; 5])>,
     /// Totals of the new turn were not all read when it began.
     doubted: Option<Box<VisionUafHistory>>,
     /// The turn and the count printed by the last retry question.
@@ -82,15 +82,22 @@ impl Played {
         }
     }
 
+    /// A swap replaces the board even if some of the new gains stay hidden.
+    fn board_for(&self, turn: u16, history: &VisionUafHistory) -> Option<&[Kind; 5]> {
+        let (seen, left, kinds) = self.board.as_ref()?;
+        let Kind::Train { training_colors, .. } = &kinds[0] else { return None };
+        (*seen == turn && *left == history.cards_left && *training_colors == history.training_colors).then_some(kinds)
+    }
+
     fn keep_board(&mut self, tracker: &VisionCareerTracker, turn: u16) {
         let history = &tracker.uaf.history;
-        if history.training_colors.contains(&None) || history.tile_level_gains.contains(&None) {
+        if history.training_colors.contains(&None) || (0..5).any(|i| history.level_gain(i, turn).is_none()) {
             return;
         }
-        let old = self.board.take().filter(|(seen, _)| *seen == turn);
+        let old = self.board_for(turn, history);
         let kinds = std::array::from_fn(|slot| {
             let new = tracker.training_kind(slot as u8).expect("bound training board");
-            let Some(old) = old.as_ref().map(|(_, kinds)| &kinds[slot]) else { return new };
+            let Some(old) = old.map(|kinds| &kinds[slot]) else { return new };
             // Cards and levels are the same, but the training itself has not been read again.
             match (&new, old) {
                 (Kind::Train { training_colors: a, level_gains: b, fail_rate: None, .. },
@@ -98,7 +105,7 @@ impl Played {
                 _ => new,
             }
         });
-        self.board = Some((turn, kinds));
+        self.board = Some((turn, history.cards_left, kinds));
     }
 
     /// Called with the first page of the next turn, before the turn changes.
@@ -121,7 +128,7 @@ impl Played {
         let Some(page) = page else { return };
         let stats = controls.hud_turn.as_ref().map_or([None; 5], |h| h.five_status);
         let shown = totals(controls);
-        let trainings = self.board.as_ref().filter(|(seen, _)| *seen == turn).map(|(_, kinds)| kinds.clone())
+        let trainings = self.board_for(turn, &tracker.uaf.history).cloned()
             .or_else(|| (0..5).map(|slot| tracker.training_kind(slot)).collect::<Option<Vec<_>>>()?.try_into().ok());
         let mut ways = ways(tracker, page, trainings, &stats);
         let named = |kind: &Kind| !matches!(kind, Kind::Outing { is_friend: None } | Kind::OutingWithSomeone);

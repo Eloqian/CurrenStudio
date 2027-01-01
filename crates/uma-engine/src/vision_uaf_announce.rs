@@ -74,11 +74,16 @@ impl EventText {
 
 impl UafConditions {
     /// `None` when the line leaves the model's three values open.
-    fn after(self, line: &str) -> Option<Self> {
+    fn after(self, line: &str, by_hand: bool) -> Option<Self> {
         use ConditionNews::{Cured, Gained, Held, Unclear};
         let Some(news) = condition_news(line) else {
-            // 积极乐观 is used up when it stops a loss of mood.
-            return (!self.positive || !line.contains("干劲")).then_some(self);
+            // 积极乐观 is consumed by preventing a loss. Only an explicit
+            // rise rules that out. Automatic play still verifies the status.
+            if self.positive && line.contains("干劲") {
+                let message = line.strip_suffix(['。', '！', '!']).unwrap_or(line);
+                return (by_hand && matches!(message, "干劲有所提高" | "干劲上升了")).then_some(self);
+            }
+            return Some(self);
         };
         match news {
             Gained(CHARMING) | Held(CHARMING) => Some(Self { charming: true, ..self }),
@@ -156,7 +161,7 @@ impl VisionCareerTracker {
             text.event = Some(true);
             text.asked = false;
             let Some(known) = b.conditions else { return };
-            let next = lines.iter().try_fold(known, |c, line| c.after(line));
+            let next = lines.iter().try_fold(known, |c, line| c.after(line, text.by_hand));
             if next != Some(known) {
                 b.conditions = next;
                 b.input_rev += 1;

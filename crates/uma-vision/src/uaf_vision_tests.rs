@@ -384,3 +384,24 @@ fn a_level_with_a_piece_of_its_neighbour_in_front_is_read() {
         ("等级27", 0.999, [588, 210, 64, 22])];
     assert_eq!(row(&after_10), [10, 20, 18, 11, 27].map(Some));
 }
+
+#[test]
+fn overview_digits_must_be_clear_and_agree_with_the_printed_number() {
+    let rect_px = StageRect { x: 257, y: 121, width: 47, height: 22 };
+    let label = |text: &str, confidence| OcrTextBox { text: text.into(), rect_px, confidence };
+    let read = |boxes: &[OcrTextBox], digits, score| level_digits(rect_px, boxes, 0.9, |r| {
+        assert_eq!(r, StageRect { x: 281, y: 125, width: 23, height: 14 });
+        Some(label(digits, score))
+    });
+    let weak = [label("等级36", 0.84)];
+    assert_eq!(read(&weak, "36", 0.99), Some(36));
+    assert_eq!(read(&[label("婷级29", 0.78)], "29", 0.99), Some(29));
+    assert_eq!(read(&weak, "36", 0.89), None);
+    assert_eq!(read(&weak, "6", 0.99), None);
+    assert_eq!(read(&[label("等级12 34", 0.95)], "34", 0.99), None);
+    assert_eq!(read(&[label("等级36", 0.94), label("36", 0.93)], "36", 0.99), None);
+    assert_eq!(read(&[], "100", 0.99), Some(100));
+    for text in ["00", "0", "101", "+4", "3O", "7 1"] {
+        assert_eq!(read(&[], text, 0.99), None, "{text}");
+    }
+}

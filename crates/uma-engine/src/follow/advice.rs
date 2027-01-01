@@ -208,10 +208,11 @@ pub(super) fn next_step(
     let unread = |slot: usize| plan.tiles & (1 << slot) != 0 &&
         (views[slot] < VIEWS || selected == Some(slot) && !status.missing.iter()
             .any(|m| m.blocking && m.code == "training_person" && m.slot == Some(slot)));
+    let training_left = plan.header || (0..5).any(unread);
     match scene {
         SceneId::Training if plan.results => step("back_to_lobby", None),
         SceneId::CultivationLobby if plan.results => step("open_overview", None),
-        SceneId::Training if selected.is_none() && (0..5).any(unread) => step("hold", None),
+        SceneId::Training if selected.is_none() && training_left => step("hold", None),
         SceneId::Training => {
             let first = selected.map_or(0, |s| s + 1);
             if let Some(slot) = (first..first + 5).map(|s| s % 5).find(|&s| Some(s) != selected && unread(s)) {
@@ -225,13 +226,21 @@ pub(super) fn next_step(
         SceneId::CultivationLobby if plan.formation => step("open_formation", None),
         SceneId::SystemModal if controls.career_menu_formation.is_some() && plan.formation => step("open_formation", None),
         SceneId::CultivationLobby if plan.conditions => step("open_details", None),
-        SceneId::CultivationLobby if plan.overview
-            && controls.uaf.lobby.as_ref().is_some_and(|l| !l.color_totals.contains(&None)) => step("open_overview", None),
+        SceneId::CultivationLobby if plan.needs_overview()
+            && (!training_left || controls.uaf.lobby.as_ref().is_some_and(|l| !l.color_totals.contains(&None))) => step("open_overview", None),
         SceneId::CultivationLobby if plan.outing && badge == Some(true) => step("open_outing", None),
-        SceneId::CultivationLobby if plan.header || (0..5).any(unread) => step("open_training", None),
+        SceneId::CultivationLobby if training_left => step("open_training", None),
         SceneId::UafConsultation if controls.uaf.consultation.as_ref().is_some_and(|p| p.modal_visible) => step("close_page", None),
-        SceneId::UafSportOverview => step(if plan.overview { "hold" } else { "close_page" }, None),
-        SceneId::SystemModal if controls.trainee_status.is_some() && plan.conditions => step("scroll_down", None),
+        SceneId::UafSportOverview => step(if plan.needs_overview() { "hold" } else { "close_page" }, None),
+        SceneId::SystemModal if controls.trainee_status.is_some() && plan.conditions => {
+            use crate::vision_uaf_conditions::ConditionStep;
+            step(match tracker.uaf.conditions.step {
+                ConditionStep::CheckStatus => "check_status",
+                ConditionStep::Hold => "hold",
+                ConditionStep::Up => "scroll_up",
+                ConditionStep::Down => "scroll_down",
+            }, None)
+        }
         SceneId::SystemModal if controls.formation_summary && plan.formation => step("hold", None),
         SceneId::SystemModal if controls.formation_summary || controls.trainee_status.is_some() => step("close_page", None),
         _ => None,

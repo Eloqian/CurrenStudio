@@ -32,13 +32,22 @@ impl UafConditions {
     }
 }
 
-/// Joins the pages of a long list. Each page must share an entry with the
-/// part already read, so a drag that went too far cannot hide one.
+/// The same reading guides the player and the automatic list swipe.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) enum ConditionStep {
+    #[default]
+    CheckStatus,
+    Hold,
+    Up,
+    Down,
+}
+
+/// A continuous prefix of the condition list, starting at its top.
 #[derive(Debug, Default)]
 pub(crate) struct ConditionScan {
     last: Option<ConditionPage>,
-    settled: bool,
-    seen: Option<Vec<u8>>,
+    pub(crate) step: ConditionStep,
+    seen: Vec<u8>,
     /// The turn on which our tap has opened the page.
     opened: Option<u16>,
     opened_ms: Option<u64>,
@@ -52,19 +61,36 @@ impl ConditionScan {
 
     fn observe(&mut self, page: Option<&ConditionPage>) -> Option<UafConditions> {
         // Two equal pictures rule out a fade or a list still in motion.
-        self.settled = page.is_some() && self.last.as_ref() == page;
+        let settled = self.last.as_ref() == page;
         self.last = page.cloned();
-        let page = page.filter(|_| self.settled)?;
-        if page.at_top {
-            self.seen = Some(page.ids.clone());
-        } else if let Some(seen) = &mut self.seen
-            && page.ids.iter().any(|id| seen.contains(id))
-        {
-            seen.extend(&page.ids);
-        } else {
+        self.step = ConditionStep::CheckStatus;
+        let page = page?;
+        if !settled {
+            self.step = ConditionStep::Hold;
             return None;
         }
-        page.at_bottom.then(|| UafConditions::from_ids(self.seen.as_deref()?)).flatten()
+        if page.at_top {
+            self.seen.clone_from(&page.ids);
+        } else {
+            // Only join the end of the previous reading to the start of this page.
+            // The longest overlap also makes a repeated frame a no-op.
+            let Some(shared) = (1..=page.ids.len()).rev().find(|&n| self.seen.ends_with(&page.ids[..n])) else {
+                self.step = ConditionStep::Up;
+                return None;
+            };
+            self.seen.extend_from_slice(&page.ids[shared..]);
+        }
+        let Some(conditions) = UafConditions::from_ids(&self.seen) else {
+            self.seen.clear();
+            if !page.at_top { self.step = ConditionStep::Up; }
+            return None;
+        };
+        if !page.at_bottom {
+            self.step = ConditionStep::Down;
+            return None;
+        }
+        self.step = ConditionStep::Hold;
+        Some(conditions)
     }
 
     pub(crate) fn reopen(&mut self) {
@@ -133,18 +159,22 @@ impl VisionCareerTracker {
                 None => SweepAction::Wait("await trainee detail close control"),
             };
         }
-        let Some(page) = scan.last.clone().filter(|_| scan.settled) else {
+        let Some(page) = &scan.last else {
             return SweepAction::Wait("await trainee conditions");
         };
-        if scan.dragged.as_ref().is_some_and(|(from, at)| {
-            *from == page && now_ms.saturating_sub(*at) < DRAG_RETRY_MS
-        }) {
-            return SweepAction::Wait("await condition list movement");
+        let [from, to] = match scan.step {
+            ConditionStep::Up => [page.drag[1], page.drag[0]],
+            ConditionStep::Down => page.drag,
+            ConditionStep::CheckStatus | ConditionStep::Hold => return SweepAction::Wait("await trainee conditions"),
+        };
+        if let Some((previous, at)) = &scan.dragged {
+            if previous != page {
+                scan.opened_ms = Some(now_ms);
+            } else if now_ms.saturating_sub(*at) < DRAG_RETRY_MS {
+                return SweepAction::Wait("await condition list movement");
+            }
         }
-        let (from, to) = if scan.seen.is_some() { (page.drag[0], page.drag[1]) } else { (page.drag[1], page.drag[0]) };
-        scan.dragged = Some((page, now_ms));
-        // Movement is progress. Only a list that stays put runs out of time.
-        scan.opened_ms = Some(now_ms);
+        scan.dragged = Some((page.clone(), now_ms));
         SweepAction::Tap(crate::scenarios::ListSwipe { from, to, duration_ms: 600 }.intent("scroll trainee conditions"))
     }
 }

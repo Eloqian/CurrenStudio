@@ -56,8 +56,10 @@ impl VisionCareerTracker {
 
     pub(crate) fn on_uaf_handoff(&mut self, consultation_pending: bool) {
         self.uaf.reading = Default::default();
-        // The next reader keeps the confirmed tiles, not our scan order.
-        if let Some(b) = &mut self.bundle { b.unread_mask = 0; }
+        self.uaf.overview_seen_ms = None;
+        if let Some(b) = &mut self.bundle {
+            (b.unread_mask, b.preview_reads) = (0, Default::default());
+        }
         let history = &mut self.uaf.history;
         if let Some(sent) = history.pending_action.as_ref().filter(|a| !a.kind.is_committed()) {
             self.uaf.doubted_action = Some(sent.clone());
@@ -120,8 +122,8 @@ pub(crate) fn observe_uaf_controls(
             ));
         }
         SceneId::UafSportOverview => {
-            uaf.overview = Some(uma_vision::observe_uaf_sport_overview(
-                frame, mapper, layout, lexicon, boxes, confidence,
+            uaf.overview = Some(uma_vision::uaf_vision::observe_uaf_sport_overview_with_ocr(
+                frame, mapper, layout, lexicon, boxes, confidence, ocr,
             ));
         }
         SceneId::RaceResult => {
@@ -151,6 +153,7 @@ pub(crate) fn merge_uaf_frame(
     b: &mut VisionTurnBundle,
     scene: SceneId,
     controls: &ObservedControls,
+    evidence: &crate::vision_uaf_state::TurnEvidence,
 ) -> bool {
     let turn = b.turn;
     let mut changed = false;
@@ -168,7 +171,7 @@ pub(crate) fn merge_uaf_frame(
         SceneId::CultivationLobby => {
             if let Some(l) = &controls.uaf.lobby {
                 changed |= hist.apply_color_totals(turn, l.color_totals);
-                changed |= hist.confirm_levels(turn, l.color_totals);
+                changed |= hist.reconcile_levels(turn, evidence);
                 changed |= hist.sync_heat_and_buff(l.heat_active, l.heat_charges);
                 if l.friend_badge.is_some() && hist.friend_badge != l.friend_badge {
                     hist.friend_badge = l.friend_badge;
@@ -186,16 +189,15 @@ pub(crate) fn merge_uaf_frame(
         SceneId::Training => {
             if let Some(t) = &controls.uaf.training {
                 changed |= hist.apply_color_totals(turn, t.color_totals);
-                changed |= hist.confirm_levels(turn, t.color_totals);
+                changed |= hist.reconcile_levels(turn, evidence);
                 changed |= hist.sync_heat_and_buff(t.heat_active, t.heat_charges);
-                // Within a turn only a swap changes the cards, and it always takes one off the
-                // count. A lower count over the same cards was misread.
+                // A lower count over the very same cards can be a misread.
                 let left = t.consultations_remaining.or(hist.consultations_remaining);
                 let fewer = hist.training_colors.iter().any(Option::is_some)
                     && left.zip(hist.cards_left).is_some_and(|(now, before)| now < before);
                 let same_cards = !t.training_colors.contains(&None) && t.training_colors == hist.training_colors;
-                if fewer && !same_cards {
-                    // Links can alter the numbers of every training, even of one that kept its card.
+                let whole = t.consultations_remaining.is_some();
+                if (fewer && !same_cards) || (whole && hist.shows_color_swap(t)) {
                     b.clear_sweep();
                     (hist.training_colors, hist.tile_level_gains) = (t.training_colors, [None; 5]);
                     changed = true;
@@ -205,8 +207,6 @@ pub(crate) fn merge_uaf_frame(
                     hist.consultations_remaining = t.consultations_remaining;
                 }
                 hist.cards_left = hist.consultations_remaining;
-                // The page flashes when a training is started. A card read wrongly then shows no level.
-                let whole = t.consultations_remaining.is_some();
                 for i in 0..5 {
                     let clear = whole && t.tile_sport_levels[i].is_some();
                     if let Some(col) = t.training_colors[i]
@@ -233,18 +233,14 @@ pub(crate) fn merge_uaf_frame(
                 }
                 changed |= hist.apply_sport_levels(turn, active_levels, false);
                 // The cards can have supplied what the totals still lacked.
-                changed |= hist.confirm_levels(turn, t.color_totals);
+                changed |= hist.reconcile_levels(turn, evidence);
             }
         }
         // Modal counts and previews belong exclusively to the verified swap receipt.
         SceneId::UafSportOverview => {
-            if let Some(ov) = &controls.uaf.overview
-                && ov.visible
-            {
-                changed |= hist.apply_color_totals(turn, ov.color_totals);
-                let levels = hist.fill_levels(ov.sport_levels, ov.color_totals);
-                changed |= hist.apply_sport_levels(turn, levels, true);
-                changed |= hist.confirm_levels(turn, ov.color_totals);
+            if controls.uaf.overview.as_ref().is_some_and(|ov| ov.visible) {
+                changed |= hist.apply_color_totals(turn, evidence.totals);
+                changed |= hist.reconcile_levels(turn, evidence);
             }
         }
         SceneId::RaceResult => {
@@ -340,8 +336,10 @@ pub(crate) fn drive_uaf_overview_peek(
         {
             // The page opens under a flash that hides some numbers.
             let since = *tracker.uaf.overview_seen_ms.get_or_insert(now_ms);
-            if !overview_complete(ov) && (now_ms.saturating_sub(since) < OVERVIEW_READ_MS
-                || tracker.uaf.history.needs_overview_peek(turn) && tracker.requested_pages().overview)
+            let history = &tracker.uaf.history;
+            let resolved = history.levels_settled(turn) && !history.results_pending(turn);
+            if !resolved && !overview_complete(ov) && (now_ms.saturating_sub(since) < OVERVIEW_READ_MS
+                || tracker.requested_pages().needs_overview())
             {
                 return Some(SweepAction::Wait("await complete uaf sport overview"));
             }
@@ -356,6 +354,9 @@ pub(crate) fn drive_uaf_overview_peek(
     }
     if scene == SceneId::CultivationLobby
         && tracker.uaf.history.needs_overview_peek(turn)
+        && !(b.pending_previews() != 0 && tracker.uaf.history.levels_proved
+            && !tracker.uaf.history.level_drift_dirty && tracker.uaf.evidence.totals.contains(&None)
+            && !tracker.requested_pages().needs_overview())
         && let Some((x, y)) = controls.uaf.lobby.as_ref().and_then(|l| l.sport_overview_button)
     {
         if should_reset { sweeper.reset(); }

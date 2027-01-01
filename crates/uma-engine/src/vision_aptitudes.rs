@@ -131,11 +131,11 @@ impl AptitudeTracker {
         self.current().filter(|r| !r.stale)
     }
 
-    /// Every grade of this career was read, and none can have risen since.
-    pub(crate) fn complete(&self, id: &SnapshotIdentity) -> bool {
+    /// Race dates depend on the course. Running style is chosen separately.
+    pub(crate) fn course_grades_complete(&self, id: &SnapshotIdentity) -> bool {
         self.fresh().is_some_and(|r| {
             r.run_id == id.run_id && r.epoch == id.source_epoch
-                && read_cells(&r.grades) == 10
+                && !r.grades.surface.contains(&None) && !r.grades.distance.contains(&None)
         })
     }
 

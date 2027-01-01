@@ -1,6 +1,7 @@
 use super::advice::{FollowAdvice, FollowKind};
 use super::{FollowMissing, FollowPhase, FollowStatus, GoalDue};
 use crate::runtime_parity::state::RuntimeController;
+use crate::vision_assemble::{PreviewRewards, differs};
 use crate::vision_career::VisionCareerTracker;
 use crate::{CommittedSnapshot, DecisionAdvice, ObservedControls, PartnerReferences};
 use std::sync::Arc;
@@ -169,6 +170,10 @@ impl FollowTraining {
             self.last_remaining = Some(now);
         }
         if scene == SceneId::Training {
+            if self.read.is_some() && b.tiles.iter().all(Option::is_none) {
+                self.read = None;
+                self.views = Default::default();
+            }
             self.observe_slot(tracker, controls, refs);
             tracker.read_previous_turn(refs.cards);
             let b = tracker.bundle.as_mut().expect("bound board");
@@ -289,7 +294,7 @@ impl FollowTraining {
         if self.source.is_none() {
             needs.model_failure("uaf_solver_model_unattached");
         }
-        if !rt.aptitudes.complete(&game.identity) {
+        if !rt.aptitudes.course_grades_complete(&game.identity) {
             needs.need("aptitudes", "aptitudes", None, false);
         }
         self.search(rt, input, &mut needs, &mut status);
@@ -421,7 +426,8 @@ fn store_slot(tracker: &mut VisionCareerTracker, controls: &ObservedControls, re
     else {
         return;
     };
-    // One picture hides a number under an effect, the next one another.
+    // Following now owns this preview. Never mix it with an unfinished automatic read.
+    b.preview_reads[slot] = None;
     let mut detail = match &b.tiles[slot] {
         Some(old) => completed(old, detail, certain),
         None => detail.clone(),
@@ -456,18 +462,7 @@ fn completed(
 ) -> uma_vision::ObservedTileDetail {
     let (old, new) = if certain { (fresh, previous) } else { (previous, fresh) };
     let mut whole = new.clone();
-    let contradicts = old.stat_gains.iter().zip(new.stat_gains).any(|(&a, b)| differs(a, b))
-        || differs(old.skill_pt_gain, new.skill_pt_gain)
-        || differs(old.fail_rate, new.fail_rate)
-        || old.partners.len() != new.partners.len();
-    if !contradicts {
-        for (gain, known) in whole.stat_gains.iter_mut().zip(old.stat_gains) {
-            *gain = gain.or(known);
-        }
-        whole.skill_pt_gain = new.skill_pt_gain.or(old.skill_pt_gain);
-        whole.fail_rate = new.fail_rate.or(old.fail_rate);
-        whole.facility_level = new.facility_level.or(old.facility_level);
-        whole.vital_delta_pct = new.vital_delta_pct.or(old.vital_delta_pct);
+    if PreviewRewards::of(old).fill(&mut whole) {
         // The hint mark of the next person jumps over a bond. Nobody moves while the turn lasts.
         for (person, known) in whole.partners.iter_mut().zip(&old.partners) {
             let bond = person.bond_pct.or(known.bond_pct);
@@ -480,10 +475,6 @@ fn completed(
         }
     }
     whole
-}
-
-fn differs<T: PartialEq>(previous: Option<T>, observed: Option<T>) -> bool {
-    previous.zip(observed).is_some_and(|(a, b)| a != b)
 }
 
 #[cfg(test)]

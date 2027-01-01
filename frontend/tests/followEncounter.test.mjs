@@ -149,3 +149,33 @@ test("the follow panel names the missing gain without blaming an identified part
   assert.match(text, /毅力、智力训练的速度增量/);
   assert.doesNotMatch(text, /伙伴头像|建议练这个/);
 });
+
+test("follow gives one direction for the current part of the status list", async (t) => {
+  const render = await renderPanel(t);
+  const missing = [{ code: "conditions", blocking: true }, { code: "aptitudes", blocking: false }];
+  const show = (code) => render({ phase: "collecting", next: { code }, missing });
+  const open = show("open_details");
+  assert.equal(open.match(/打开“?能力详情/g)?.length, 1);
+  assert.match(open, /不影响这次建议.*场地.*距离/);
+  for (const [code, text] of [
+    ["check_status", /停在“状态”页/],
+    ["hold", /先停在这一页/],
+    ["scroll_up", /往上翻/],
+    ["scroll_down", /往下翻/],
+  ]) {
+    const panel = show(code);
+    assert.match(panel, text);
+    assert.doesNotMatch(panel, /打开“?能力详情|翻到底/);
+    if (code !== "scroll_down") assert.doesNotMatch(panel, /往下翻/);
+  }
+});
+
+test("the overview has a single instruction even when both levels and tournament results are missing", async (t) => {
+  const render = await renderPanel(t);
+  const missing = ["sport_level", "tournament_wins"].map((code) => ({ code, blocking: true }));
+  const show = (code) => render({ phase: "collecting", next: { code }, missing });
+  assert.equal(show("open_overview").match(/打开.*?项目总览/g)?.length, 1);
+  assert.match(show("hold"), /先停在这一页.*等级.*大会/);
+  assert.doesNotMatch(show("hold"), /打开.*项目总览|对不上/);
+  assert.doesNotMatch(show("close_page"), /打开.*项目总览/);
+});

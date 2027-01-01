@@ -101,3 +101,60 @@ fn an_unread_page_is_closed_and_opened_again_only_by_the_second_look() {
     }
     assert_eq!(at(Some(t.drive_condition_page(&c, UNREAD_MS * 2))), Some(CLOSE));
 }
+
+#[test]
+fn details_only_join_ordered_overlaps_and_do_not_accumulate_still_frames() {
+    let mut t = opened(5);
+    let mut show = |ids: &[u8], top, bottom| {
+        let mut last = None;
+        for _ in 0..2 {
+            last = Some(see(&mut t, SceneId::SystemModal, None, page(ids, top, bottom)));
+        }
+        let controls = last.unwrap();
+        let action = t.drive_condition_page(&controls, 0);
+        (action, t.bundle.as_ref().unwrap().conditions)
+    };
+    show(&[CHARMING, POSITIVE], true, false);
+    // An ID in common is not enough if a confirmed row between them disappeared.
+    let (movement, known) = show(&[CHARMING, CLUMSY], false, true);
+    assert_eq!(known, None);
+    assert!(matches!(movement, SweepAction::Tap(ActionIntent::Swipe { y1: 832, y2: 1024, .. })));
+    show(&[CHARMING, POSITIVE], true, false);
+    for _ in 0..8 { show(&[POSITIVE, 26], false, false); }
+    let (action, known) = show(&[26, CLUMSY], false, true);
+    assert_eq!(at(Some(action)), Some(CLOSE));
+    assert_eq!(known, Some(UafConditions { failure_bias: 2, charming: true, positive: true }));
+    assert_eq!(t.uaf.conditions.seen.as_slice(), &[CHARMING, POSITIVE, 26, CLUMSY]);
+}
+
+#[test]
+fn details_conflicting_practice_effects_never_scroll_past_the_bottom() {
+    let mut t = opened(5);
+    for _ in 0..2 {
+        see(&mut t, SceneId::SystemModal, None, page(&[CLUMSY, CHARMING], true, false));
+    }
+    let end = || page(&[CHARMING, PRACTICE_GOOD], false, true);
+    see(&mut t, SceneId::SystemModal, None, end());
+    let c = see(&mut t, SceneId::SystemModal, None, end());
+    assert_eq!(t.bundle.as_ref().unwrap().conditions, None);
+    assert!(matches!(t.drive_condition_page(&c, 0), SweepAction::Tap(ActionIntent::Swipe { y1: 832, y2: 1024, .. })));
+    for _ in 0..2 {
+        let c = see(&mut t, SceneId::SystemModal, None, page(&[CLUMSY, PRACTICE_GOOD], true, true));
+        assert!(matches!(t.drive_condition_page(&c, 100), SweepAction::Wait(_)));
+    }
+    assert_eq!(t.bundle.as_ref().unwrap().conditions, None);
+}
+
+#[test]
+fn details_a_swipe_without_movement_does_not_renew_the_initial_visit() {
+    let mut t = opened(5);
+    let top = || page(&[CHARMING, POSITIVE], true, false);
+    see(&mut t, SceneId::SystemModal, None, top());
+    for ms in [0, DRAG_RETRY_MS, DRAG_RETRY_MS * 2] {
+        let c = see(&mut t, SceneId::SystemModal, None, top());
+        assert!(matches!(t.drive_condition_page(&c, ms), SweepAction::Tap(ActionIntent::Swipe { .. })));
+    }
+    let c = see(&mut t, SceneId::SystemModal, None, top());
+    assert_eq!(at(Some(t.drive_condition_page(&c, UNREAD_MS))), Some(CLOSE));
+    assert_eq!(t.bundle.as_ref().unwrap().conditions, None);
+}

@@ -35,7 +35,13 @@ impl ReadAhead {
 
 /// One turn's board. A consultation deals a new one.
 #[derive(Clone, PartialEq, Eq)]
-struct Board { run_id: String, turn: u16, consulted: u8 }
+struct Board {
+    instance: String,
+    epoch: uma_core::SourceEpoch,
+    run_id: String,
+    turn: u16,
+    consulted: u8,
+}
 
 struct Sweep {
     board: Board,
@@ -44,7 +50,7 @@ struct Sweep {
     tapped_ms: u64,
     retapped: bool,
     previous: Option<Frame>,
-    unread: Vec<u64>,
+    unread: Vec<(u64, usize)>,
 }
 
 #[derive(Default)]
@@ -61,6 +67,7 @@ impl Burst {
         let Some(first) = reason.strip_prefix("preview training slot ").and_then(|s| s.parse::<usize>().ok()) else { return };
         let Some(b) = tracker.bundle.as_ref().filter(|_| self.reader.is_some() && self.sweep.is_none()) else { return };
         let board = Board {
+            instance: b.instance_id.clone(), epoch: b.source_epoch,
             run_id: b.run_id.clone(), turn: b.turn, consulted: tracker.uaf.history.consulted_steps_this_turn,
         };
         let tries = self.tried.as_ref().filter(|(at, _)| *at == board).map_or(0, |(_, n)| *n);
@@ -107,7 +114,7 @@ impl Sweep {
                 return Next::Done;
             }
             tracing::debug!(slot, waited, still, "training photographed");
-            self.unread.push(frame.frame_id);
+            self.unread.push((frame.frame_id, slot));
             self.slots.remove(0);
             self.previous = None;
             self.retapped = false;
@@ -141,7 +148,9 @@ impl RuntimeFrameBridge {
             let rt = &mut *rt;
             let Some(sweep) = rt.burst.sweep.as_mut() else { return false };
             let current = rt.vision_tracker.bundle.as_ref().is_some_and(|b| {
-                b.run_id == sweep.board.run_id && b.turn == sweep.board.turn
+                b.instance_id == sweep.board.instance && b.source_epoch == sweep.board.epoch
+                    && b.run_id == sweep.board.run_id && b.turn == sweep.board.turn
+                    && rt.vision_tracker.uaf.history.consulted_steps_this_turn == sweep.board.consulted
             });
             let (Some(reader), Some(layout), true, true) =
                 (rt.burst.reader.as_ref(), rt.uaf_layout.clone(), running, current)
@@ -150,16 +159,16 @@ impl RuntimeFrameBridge {
                 return false;
             };
             let finished: Vec<_> = reader.done.try_iter()
-                .filter(|(f, _)| {
-                    let count = sweep.unread.len();
-                    sweep.unread.retain(|&id| id != f.frame_id);
-                    sweep.unread.len() < count
+                .filter_map(|(frame, boxes)| {
+                    let at = sweep.unread.iter().position(|&(id, _)| id == frame.frame_id)?;
+                    let (_, slot) = sweep.unread.swap_remove(at);
+                    Some((slot, frame, boxes))
                 }).collect();
             (finished, layout)
         };
         let fresh = finished.is_empty();
-        for (shot, boxes) in finished {
-            self.record_shot(&shot, mapper, boxes);
+        for (slot, shot, boxes) in finished {
+            self.record_shot(slot, &shot, mapper, boxes);
         }
         let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
         let burst = &mut rt.burst;
@@ -185,30 +194,32 @@ impl RuntimeFrameBridge {
         true
     }
 
-    fn record_shot(&self, shot: &Frame, mapper: &ViewportMapper, boxes: Vec<OcrTextBox>) {
+    fn record_shot(&self, slot: usize, shot: &Frame, mapper: &ViewportMapper, boxes: Vec<OcrTextBox>) {
         let Some(observe) = self.frame_observer.read().expect("frame observer poisoned").clone() else { return };
         self.runtime.lock().expect("runtime mutex poisoned").cached_ocr_frame = Some((shot.clone(), Arc::new(boxes)));
         let controls = observe(shot, mapper, true, SceneId::Training);
         let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
         let rt = &mut *rt;
         rt.vision_tracker.trace_burst_preview(shot.frame_id, &controls);
-        let Some(detail) = controls.selected_tile_detail.clone()
-            .filter(|d| crate::vision_assemble::tile_rewards(d).is_some()) else { return };
         let tracker = &mut rt.vision_tracker;
+        // A read-ahead picture arrives before observe_frame can reconcile a swap.
+        // Leave a different board to the live sweep.
+        let history = &tracker.uaf.history;
+        if let Some(page) = &controls.uaf.training
+            && (crate::vision_assemble::differs(page.consultations_remaining, history.cards_left)
+                || page.training_colors.iter().zip(history.training_colors).any(|(&a, b)| crate::vision_assemble::differs(a, b)))
+        {
+            return;
+        }
         let refs = crate::PartnerReferences {
             cards: rt.card_db.as_ref(), portraits: rt.partner_index.as_deref(), deck_seen: tracker.uaf.deck_seen,
         };
-        // The ordinary steps look at that training until it is settled.
-        if refs.partners_unsettled(tracker, &detail) {
-            return;
-        }
-        let Some((instance, epoch, run)) = tracker.bundle.as_ref()
-            // A misread date must not start another turn from an earlier picture.
-            .filter(|b| controls.hud_turn.as_ref().and_then(|h| h.turn).is_none_or(|t| t == b.turn))
-            .map(|b| (b.instance_id.clone(), b.source_epoch, b.run_id.clone())) else { return };
+        let Some(detail) = tracker.read_preview(slot, shot.frame_id, &controls, refs) else { return };
+        let b = tracker.bundle.as_ref().expect("read on this board");
+        let (instance, epoch, run) = (b.instance_id.clone(), b.source_epoch, b.run_id.clone());
         tracker.observe_frame(&instance, epoch, &run, uma_core::ScenarioKind::Uaf, SceneId::Training, &controls);
         let refs = crate::PartnerReferences { deck_seen: tracker.uaf.deck_seen, ..refs };
-        tracker.record_swept_tile(detail.slot, detail.clone(), controls.trainings[detail.slot].as_ref(), refs);
+        tracker.record_swept_tile(slot, detail, controls.trainings[slot].as_ref(), refs);
     }
 
     /// The same authority checks as any other tap. A preview spends nothing.

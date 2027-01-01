@@ -59,6 +59,7 @@ pub(crate) struct VisionTurnBundle {
     pub mandatory_race: Option<bool>,
     pub restriction: Option<TrainingRestriction>,
     pub tiles: [Option<ObservedTileDetail>; 5],
+    pub(crate) preview_reads: crate::vision_assemble::PreviewReads,
     pub enabled: [Option<bool>; 5],
     pub rule_tiles: [Option<RuleTraining>; 5],
     pub uaf_state: Option<UafTurnState>,
@@ -99,6 +100,7 @@ impl VisionTurnBundle {
         self.other_gains = [None; 5];
         self.unread_mask = 0;
         self.tiles = Default::default();
+        self.preview_reads = Default::default();
         self.rule_tiles = [const { None }; 5];
     }
 }
@@ -284,7 +286,7 @@ impl VisionCareerTracker {
                 stats: [None; 5], caps: [None; 5], mood: None, skill_pt: None,
                 illness: None, is_qie_zhe: None, conditions,
                 mandatory_race: None, restriction: None,
-                tiles: Default::default(), enabled: [None; 5], rule_tiles: [const { None }; 5],
+                tiles: Default::default(), preview_reads: Default::default(), enabled: [None; 5], rule_tiles: [const { None }; 5],
                 uaf_state: None, swept_mask: 0, target_mask: 0b1_1111, unread_mask: 0, sweep_complete: false,
             });
         }
@@ -361,7 +363,7 @@ impl VisionCareerTracker {
         let uaf = b.scenario == ScenarioKind::Uaf;
         if uaf {
             let board = (self.uaf.history.training_colors, b.enabled);
-            changed |= crate::vision_career_uaf::merge_uaf_frame(&mut self.uaf.history, b, scene, controls);
+            changed |= crate::vision_career_uaf::merge_uaf_frame(&mut self.uaf.history, b, scene, controls, &self.uaf.evidence);
             if board != (self.uaf.history.training_colors, b.enabled) {
                 // Another card or lock. Numbers that are read differently change no choice.
                 self.uaf.reading.decided = None;

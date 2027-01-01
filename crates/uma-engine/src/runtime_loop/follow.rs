@@ -175,16 +175,18 @@ impl RuntimeFrameBridge {
             || previous.is_some_and(|previous| uma_vision::uaf_preview_still(&previous, frame, mapper, &layout, slot))
     }
 
-    /// The advice stays while the page moves. The training it names can be selected by then, and
-    /// a second tap would start it. Only another one on screen speaks for the tap.
+    /// While a page moves, don't repeat a scroll or a tap that might start training.
     fn drop_done_tap(&self, frame: &Frame, mapper: &ViewportMapper) {
         let layout = self.runtime.lock().expect("runtime mutex poisoned").uaf_layout.clone();
         let shown = layout.and_then(|layout| uma_vision::uaf_selected_training(frame, mapper, &layout));
         let mut views = self.runtime_views.write().expect("runtime views poisoned");
-        let next = views.follow.as_mut().and_then(|follow| follow.next.as_mut())
-            .filter(|next| next.code == "view_training" && (shown.is_none() || next.slot == shown));
-        let Some(next) = next else { return };
-        (next.code, next.slot) = ("hold".into(), shown);
+        let Some(next) = views.follow.as_mut().and_then(|follow| follow.next.as_mut()) else { return };
+        next.slot = match next.code.as_str() {
+            "view_training" if shown.is_none() || next.slot == shown => shown,
+            "scroll_up" | "scroll_down" => None,
+            _ => return,
+        };
+        next.code = "hold".into();
         drop(views);
         self.notify();
     }

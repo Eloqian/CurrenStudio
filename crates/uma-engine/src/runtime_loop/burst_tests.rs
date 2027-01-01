@@ -66,7 +66,7 @@ fn reader() -> (ReadAhead, Jobs, Results) {
 
 fn sweep(slots: &[usize]) -> Sweep {
     Sweep {
-        board: Board { run_id: "run".into(), turn: 5, consulted: 0 },
+        board: Board { instance: "test".into(), epoch: uma_core::SourceEpoch(1), run_id: "run".into(), turn: 5, consulted: 0 },
         slots: slots.into(), tapped_ms: 0, retapped: false, previous: None, unread: Vec::new(),
     }
 }
@@ -127,7 +127,7 @@ fn an_unknown_selection_is_never_tapped_and_finished_pictures_are_kept() {
     assert_eq!(look(&mut s, &r, None, false, UNSETTLED_MS - 1).0, 'w');
     assert_eq!(look(&mut s, &r, None, false, UNSETTLED_MS).0, 'd');
     let mut s = sweep(&[1, 3]);
-    s.unread.push(7);
+    s.unread.push((7, 1));
     assert_eq!(look(&mut s, &r, None, false, RETAP_MS).0, 'w');
     assert_eq!(look(&mut s, &r, None, false, RETAP_MS + GIVE_UP_MS - 1).0, 'w');
     assert_eq!(look(&mut s, &r, None, false, RETAP_MS + GIVE_UP_MS).0, 'd');
@@ -198,7 +198,7 @@ fn swept(svc: &EngineService) -> u8 {
 #[test]
 fn a_reading_is_stored_under_the_training_its_picture_names() {
     // A picture of another page, and one whose date does not belong to this turn, are dropped.
-    for (date, shot, stored) in [(5, Some(1), 0b10), (5, None, 0), (6, Some(1), 0)] {
+    for (date, shot, stored) in [(5, Some(1), 0b10), (5, None, 0), (6, Some(1), 0), (5, Some(2), 0)] {
         let (svc, dev, _ledger) = session(5);
         let (r, queue, results) = reader();
         svc.runtime.lock().unwrap().burst.reader = Some(r);
@@ -219,6 +219,53 @@ fn a_reading_is_stored_under_the_training_its_picture_names() {
         assert_eq!(contact["kind"], "tap");
         assert_eq!(contact["result"], "sent");
         assert_eq!(svc.runtime.lock().unwrap().vision_tracker.bundle.as_ref().unwrap().turn, 5);
+    }
+}
+
+#[test]
+fn a_partial_burst_and_the_next_live_picture_share_only_current_rewards() {
+    for change in ["none", "receipt", "picture"] {
+        let (svc, dev, _ledger) = session(5);
+        let (r, queue, results) = reader();
+        let game = svc.committer.read().unwrap().latest().unwrap().clone();
+        {
+            let mut rt = svc.runtime.lock().unwrap();
+            rt.burst.reader = Some(r);
+            rt.vision_tracker.bundle.as_mut().unwrap().target_mask = 2;
+            rt.vision_tracker.uaf.history.cards_left = Some(3);
+            rt.vision_tracker.uaf.history.training_colors = [Some(uma_core::UafSportColor::Red); 5];
+        }
+        let mut page = ObservedControls {
+            selected_training: Some(1),
+            selected_tile_detail: Some(ObservedTileDetail {
+                slot: 1, stat_gains: [Some(2); 5], fail_rate: Some(0), ..Default::default()
+            }), ..Default::default()
+        };
+        let mut early = page.clone();
+        if change == "picture" {
+            early.uaf.training = Some(uma_vision::UafTrainingObservation {
+                consultations_remaining: Some(2), training_colors: [Some(uma_core::UafSportColor::Blue); 5], ..Default::default()
+            });
+        }
+        svc.set_frame_observer(Some(Arc::new(move |_, _, _, _| early.clone())));
+        assert!(begin(&svc, 1, 0));
+        assert!(step(&svc, &picture(Some(1), false), UNSETTLED_MS));
+        results.send((queue.try_recv().unwrap(), Vec::new())).unwrap();
+        if change == "receipt" {
+            svc.runtime.lock().unwrap().vision_tracker.uaf.history.consulted_steps_this_turn += 1;
+        }
+        let live = picture(Some(1), true);
+        assert!(!step(&svc, &live, UNSETTLED_MS + 10));
+        let mut rt = svc.runtime.lock().unwrap();
+        let rt = &mut *rt;
+        let tracker = &mut rt.vision_tracker;
+        assert!(tracker.bundle.as_ref().unwrap().tiles[1].is_none());
+        let tile = page.selected_tile_detail.as_mut().unwrap();
+        tile.stat_gains[3] = None;
+        tile.skill_pt_gain = Some(12);
+        let (_, recorded) = rt.vision_sweeper.step(&game, SceneId::Training, live.frame_id, 800, &page, tracker, Default::default());
+        assert_eq!(recorded, change == "none", "{change}");
+        assert_eq!(dev.inputs(), 0);
     }
 }
 
@@ -366,7 +413,7 @@ fn a_burst_cannot_close_a_training_over_an_unread_scenario_bond() {
                 }], ..Default::default()
             }), ..Default::default()
         })));
-        svc.runtime_bridge().record_shot(&picture(Some(2), true), &mapper(), Vec::new());
+        svc.runtime_bridge().record_shot(2, &picture(Some(2), true), &mapper(), Vec::new());
         assert_eq!(swept(&svc), if bond_pct.is_none() { 0 } else { 1 << 2 });
         assert_eq!(svc.runtime.lock().unwrap().vision_tracker.card_bonds[8], bond_pct);
     }
@@ -418,16 +465,17 @@ fn a_late_specialty_bond_reaches_the_search_without_another_tap() {
     }
     let early = page.clone();
     svc.set_frame_observer(Some(Arc::new(move |_, _, _, _| early.clone())));
-    svc.runtime_bridge().record_shot(&picture(Some(2), true), &mapper(), Vec::new());
+    let shot = picture(Some(2), true);
+    svc.runtime_bridge().record_shot(2, &shot, &mapper(), Vec::new());
     let mut rt = svc.runtime.lock().unwrap();
     let rt = &mut *rt;
     let refs = PartnerReferences { cards: Some(db), portraits: rt.partner_index.as_deref(), deck_seen: true };
     let v = &mut rt.vision_tracker;
     let swept = v.bundle.as_ref().unwrap().swept_mask;
-    let (waiting, _) = rt.vision_sweeper.step(&game, SceneId::Training, 11, 500, &page, v, refs);
+    let (waiting, _) = rt.vision_sweeper.step(&game, SceneId::Training, shot.frame_id + 1, 500, &page, v, refs);
     let mut clear = page;
     clear.selected_tile_detail.as_mut().unwrap().partners[0].bond_pct = Some(71);
-    let (action, captured) = rt.vision_sweeper.step(&game, SceneId::Training, 12, 600, &clear, v, refs);
+    let (action, captured) = rt.vision_sweeper.step(&game, SceneId::Training, shot.frame_id + 2, 600, &clear, v, refs);
     let (input, needs) = v.assemble_uaf_input(&Default::default(), None, Some(db), Default::default()).unwrap();
     let tile = input.tiles[2].unwrap();
     assert!(tile.card_multiplier.is_some(), "{:?}", needs.raw);

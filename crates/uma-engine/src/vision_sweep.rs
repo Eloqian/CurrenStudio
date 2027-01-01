@@ -2,7 +2,6 @@
 
 use uma_core::{ActionIntent, SceneId, SnapshotIdentity};
 
-use crate::vision_assemble::tile_rewards;
 use crate::vision_career::{VisionCareerTracker, VisionTurnBundle};
 use crate::{CommittedSnapshot, ObservedControls};
 
@@ -130,7 +129,7 @@ impl VisionTrainingSweeper {
         tracker: &mut VisionCareerTracker,
         refs: crate::PartnerReferences<'_>,
     ) -> (SweepAction, bool /* newly_captured */) {
-        let Some(bundle) = tracker.bundle.as_mut() else {
+        let Some(bundle) = tracker.bundle.as_mut().filter(|b| b.matches_turn(game)) else {
             return (SweepAction::Wait("await turn baseline"), false);
         };
         if !bundle.has_training_baseline() {
@@ -224,19 +223,10 @@ impl VisionTrainingSweeper {
         if remaining & (1 << slot) == 0 {
             return (preview(controls, remaining), false);
         }
-        let Some(detail) = controls
-            .selected_tile_detail
-            .as_ref()
-            .filter(|d| d.slot == slot && tile_rewards(d).is_some() && !refs.partners_unsettled(tracker, d))
-        else {
+        let Some(detail) = tracker.read_preview(slot, frame_id, controls, refs) else {
             return (SweepAction::Wait("await selected tile detail"), false);
         };
-        tracker.record_swept_tile(
-            slot,
-            detail.clone(),
-            controls.trainings[slot].as_ref(),
-            refs,
-        );
+        tracker.record_swept_tile(slot, detail, controls.trainings[slot].as_ref(), refs);
         progress.last_progress_ms = now_ms;
         let next = remaining & !(1 << slot);
         if next == 0 {

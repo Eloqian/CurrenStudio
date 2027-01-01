@@ -353,3 +353,22 @@ fn an_automatic_preview_deferred_before_handoff_is_open_in_follow() {
     assert_eq!(b.tiles[1].as_ref().unwrap().skill_pt_gain, Some(7));
     assert_eq!(taps.inputs(), 0);
 }
+
+#[test]
+fn details_scroll_hints_are_withdrawn_during_list_motion() {
+    let svc = EngineService::new(AppConfig::default());
+    svc.capture_state.write().unwrap().connected = true;
+    svc.set_follow_enabled(true).unwrap();
+    svc.capture_state.write().unwrap().last_scene = SceneId::SystemModal;
+    for code in ["scroll_down", "scroll_up"] {
+        svc.runtime_views.write().unwrap().follow = Some(crate::follow::FollowStatus {
+            next: Some(crate::follow::FollowStep { code: code.into(), slot: None }), ..Default::default()
+        });
+        svc.runtime.lock().unwrap().follow.as_mut().unwrap().seen_ms = Some(100);
+        svc.runtime_bridge().observe_follow(
+            &frame(2), &mapper(), false, Some((SceneId::SystemModal, None)), svc.handoff_generation(), &AppConfig::default(), None,
+        );
+        let next = svc.snapshot().follow.unwrap().next.unwrap();
+        assert_eq!((next.code.as_str(), next.slot), ("hold", None));
+    }
+}

@@ -153,6 +153,32 @@ pub(super) fn place(frame: &Frame, column: StageRect, unit: f32, row: &Row) -> P
     }
 }
 
+/// A badge touching the ribbon can join the gold arrow to the background. Its
+/// lower chevron is still visible one glyph before the plus. On the measured
+/// ribbon, both gold arms end below the point and about half a plus height
+/// separates the brown ridges. A plain gold patch cannot supply the prefix.
+fn outlined_arrow(crop: &Crop<'_>, unit: f32, row: &Row, plus: &Shape) -> Option<f32> {
+    use super::gain::{OVER1200_GOLD_FILL, OVER1200_GOLD_OUTLINE};
+    let centre = plus.centre().0 - row.step;
+    let left = centre - row.plus / 2.0;
+    if left < 0.0 { return None; }
+    let px = |v: f32| (v * unit).round() as u32;
+    let edge = |x: f32| {
+        let x = px(x);
+        let brown = |y| OVER1200_GOLD_OUTLINE.contains(hsv(crop.rgb(x, y)));
+        let bottom = (px(plus.top)..px(plus.top + plus.height).min(crop.rect().height)).rev().find(|&y| brown(y))?;
+        let fill = bottom.checked_sub(px(row.plus / 4.0))?;
+        let second = (bottom.saturating_sub(px(2.0 * row.plus / 3.0))..bottom.saturating_sub(px(row.plus / 3.0))).any(brown);
+        OVER1200_GOLD_FILL.contains(hsv(crop.rgb(x, fill))).then_some((bottom, second))
+    };
+    let arm = row.plus / 3.0;
+    let (west, top_left) = edge(centre - arm)?;
+    let (tip, top_tip) = edge(centre)?;
+    let (east, top_right) = edge(centre + arm)?;
+    let double = top_left || top_tip || top_right;
+    (double && tip + px(row.plus / 8.0) <= west.min(east)).then_some(left)
+}
+
 /// None when the number cannot be made out.
 ///
 /// The arrow is drawn when the value with this gain is over 1200, and a badge often covers it. A
@@ -168,10 +194,11 @@ pub(super) fn written(frame: &Frame, column: StageRect, unit: f32, row: &Row, ha
         let arrow = shapes.iter().find(|s| {
             !s.cross && (17.0..=31.0).contains(&s.height) && (x - s.centre().0 - row.step).abs() <= 5.0
         });
+        let arrow = arrow.map(|s| s.left).or_else(|| outlined_arrow(&crop, unit, row, plus));
         if has_to_lead && arrow.is_none() {
             continue;
         }
-        let first = arrow.unwrap_or(plus);
+        let first = arrow.unwrap_or(plus.left);
         let (mut digits, mut top, mut bottom) = (0, plus.top, plus.top + plus.height);
         let mut ink = plus.piece.clone();
         while let Some(digit) = shapes.iter().find(|s| {
@@ -183,7 +210,7 @@ pub(super) fn written(frame: &Frame, column: StageRect, unit: f32, row: &Row, ha
         }
         // Every digit has a place of the same width, however narrow it is itself.
         let right = x + 10.5;
-        let shift = (first.left + right) / 2.0 - column.width as f32 / unit / 2.0;
+        let shift = (first + right) / 2.0 - column.width as f32 / unit / 2.0;
         // One digit too few or too many would move the middle by twelve.
         if digits == 0 || !(-9.0..=5.0).contains(&shift) || best.as_ref().is_some_and(|b| b.digits >= digits) {
             continue;
@@ -264,6 +291,29 @@ mod tests {
                 seen.digits
             })
         }
+    }
+
+    /// The leading arrow may touch the top of a ribbon even when the plus and
+    /// digit still stand alone. Without the HUD, its outline must prove its place.
+    #[test]
+    fn a_gold_arrow_joined_to_a_ribbon_still_positions_the_bonus() {
+        let drawn = || Page::new().fill([35, 12, 26, 24], [255; 3])
+            .fill([44, 16, 7, 17], INK).fill([39, 21, 18, 7], INK)
+            .drawn([60, 6, 20, 27]);
+        let marker = |mut p: Page, double: bool, fill| {
+            for x in 16usize..35 {
+                let y = 18 + 2 * x.abs_diff(25) / 3;
+                p = p.fill([x, y, 1, 8], fill).fill([x, y + 8, 1, 2], [125, 70, 25]);
+                if double { p = p.fill([x, y, 1, 2], [125, 70, 25]); }
+            }
+            p
+        };
+        let read = |p: Page| written(&p.frame(), COLUMN, 1.0, &UPPER, false).map(|n| n.digits);
+        assert_eq!(read(marker(drawn(), true, INK)), Some(1));
+        assert_eq!(read(drawn()), None);
+        assert_eq!(read(marker(drawn(), false, INK)), None);
+        assert_eq!(read(marker(drawn(), true, [255; 3])), None);
+        assert_eq!(read(marker(drawn().fill([60, 6, 20, 27], [255; 3]), true, INK)), None);
     }
 
     /// 28 December, a player's video: the floor between two sleeves beside a "+2" was read as a 7.

@@ -168,6 +168,34 @@ fn the_flash_of_a_started_training_does_not_take_its_worth_away() {
     assert_eq!(watch.known().0[10..], [1, 1, 1, 4, 8]);
 }
 
+#[test]
+fn a_swap_to_a_capped_sport_keeps_the_new_board_through_the_flash() {
+    for (level, total) in [(100u8, 351), (99, 344)] {
+        let mut w = Watch(Played::default(), VisionCareerTracker::default());
+        w.lobby(66, 100, [240 + u16::from(level), 300, 300].map(Some));
+        let mut levels = [Some(60); 15];
+        levels[1] = Some(level);
+        w.1.uaf.history.apply_sport_levels(66, levels, true);
+        let mut page = hud(66, 100);
+        page.selected_training = Some(0);
+        for (left, color, gain) in [(3, Red, Some(4)), (2, Blue, None)] {
+            page.uaf.training = Some(UafTrainingObservation {
+                consultations_remaining: Some(left), training_colors: [Blue, color, color, Yellow, Yellow].map(Some),
+                tile_level_gains: [Some(5), gain, Some(6), Some(3), Some(7)], ..Default::default()
+            });
+            w.show(SceneId::Training, &page);
+        }
+        w.1.uaf.history.tile_level_gains = [None; 5];
+        w.lobby(67, 110, [total, 300, 300].map(Some));
+        if level == 100 {
+            assert_eq!(w.known().0[..5], [65, 100, 66, 60, 60]);
+            assert!(!w.1.uaf.history.needs_overview_peek(67));
+        } else {
+            assert!(w.1.uaf.history.needs_overview_peek(67), "only the discarded board explains +5");
+        }
+    }
+}
+
 /// 26 December, turns 10, 18, 21 and 36 of a career joined halfway: each colour rose by five.
 #[test]
 fn a_rise_of_one_in_every_sport_is_an_outing_with_the_friend_even_before_the_deck_is_known() {

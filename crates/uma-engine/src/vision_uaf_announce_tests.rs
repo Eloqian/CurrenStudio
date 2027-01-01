@@ -182,8 +182,40 @@ fn only_a_line_that_settles_the_value_is_taken_from_the_text() {
         (NONE, "干劲有所下降", Some(NONE)),
         (positive, "体力回复了20", Some(positive)),
     ] {
-        assert_eq!(before.after(line), after, "{line}");
+        assert_eq!(before.after(line, false), after, "{line}");
     }
+}
+
+#[test]
+fn following_a_clear_mood_rise_keeps_positive_thinking_across_the_turn() {
+    let positive = UafConditions { positive: true, charming: true, failure_bias: -2 };
+    let (mut t, mut ms) = career(positive);
+    t.uaf.event_text.by_hand = true;
+    for (turn, line) in [(6, "干劲有所提高"), (7, "干劲上升了"), (8, "干劲有所提高！"), (9, "干劲上升了。")] {
+        show(&mut t, &mut ms, 200, Some(line));
+        page(&mut t, SceneId::CultivationLobby, turn);
+        assert_eq!(known(&t), Some(positive), "{line}");
+    }
+    show(&mut t, &mut ms, 210, Some("“积极乐观”已改善"));
+    assert_eq!(known(&t), Some(UafConditions { positive: false, ..positive }));
+}
+
+#[test]
+fn a_mood_rise_does_not_excuse_ambiguous_or_negative_news() {
+    let positive = UafConditions { positive: true, ..NONE };
+    for line in [
+        "干劲有所下降", "干劲降低了", "干劲没有上升", "干劲未上升了", "干劲上升了？",
+        "干劲上升了但随后下降", "干劲上升了，积极乐观消失了", "干劲", "干劲上",
+        "干劲有所提", "干劲有所提高？", "干劲有所提高，但又下降", "干劲持续保持“极佳”",
+    ] {
+        let (mut t, mut ms) = career(positive);
+        t.uaf.event_text.by_hand = true;
+        show(&mut t, &mut ms, 200, Some(line));
+        assert_eq!(known(&t), None, "{line}");
+    }
+    let (mut t, mut ms) = career(positive);
+    show(&mut t, &mut ms, 200, Some("干劲有所提高"));
+    assert_eq!(known(&t), None, "automatic play still verifies the condition");
 }
 
 /// 27 December: the player tapped through the texts at twenty seconds a turn and was sent to

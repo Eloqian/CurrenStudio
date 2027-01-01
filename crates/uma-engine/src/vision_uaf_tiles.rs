@@ -37,6 +37,19 @@ fn tile_multiplier(
 }
 
 impl VisionUafHistory {
+    /// A consultation moves every card of its source colour together, even when
+    /// the earlier count was misread. A split group is a correction. A flashing
+    /// card without its level is not evidence of a change.
+    pub(crate) fn shows_color_swap(&self, page: &uma_vision::UafTrainingObservation) -> bool {
+        let before = &self.training_colors;
+        let now = &page.training_colors;
+        (0..5).any(|i| {
+            page.tile_sport_levels[i].is_some()
+                && crate::vision_assemble::differs(before[i], now[i])
+                && (0..5).all(|j| before[j] != before[i] || now[j].is_none() || now[j] == now[i])
+        })
+    }
+
     /// Every occupied row identifies exactly one distinct participant,
     /// even if a missing mood currently prevents computing the multiplier.
     pub(crate) fn identified_partners(partners: &[uma_vision::ObservedPartner]) -> bool {

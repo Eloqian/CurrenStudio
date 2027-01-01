@@ -113,26 +113,6 @@ impl VisionUafHistory {
         self.tile_level_gains[slot].or_else(full)
     }
 
-    /// The overview with the levels it hides. One on record counts if all others of its colour are as
-    /// recorded and the five add up to the printed total. Without a record the total alone tells.
-    pub(crate) fn fill_levels(&self, mut levels: [Option<u8>; 15], totals: [Option<u16>; 3]) -> [Option<u8>; 15] {
-        for ((row, known), total) in levels.as_chunks_mut::<5>().0.iter_mut().zip(self.sport_levels.as_chunks::<5>().0).zip(totals) {
-            let Some(total) = total else { continue };
-            if row.iter().zip(known).any(|(seen, known)| seen.is_some() && known.is_some() && seen != known) {
-                continue;
-            }
-            let read: u16 = row.iter().flatten().map(|&lv| u16::from(lv)).sum();
-            let hidden: Vec<usize> = (0..5).filter(|&i| row[i].is_none()).collect();
-            let recorded = hidden.iter().map(|&i| known[i].map(u16::from)).sum::<Option<u16>>();
-            if recorded.is_some_and(|sum| read + sum == total) {
-                for i in hidden { row[i] = known[i]; }
-            } else if let ([i], None) = (&hidden[..], recorded) {
-                row[*i] = total.checked_sub(read).and_then(|lv| u8::try_from(lv).ok()).filter(|lv| (1..=100).contains(lv));
-            }
-        }
-        levels
-    }
-
     pub fn recompute_heat_crossings(&mut self) {
         for c in 0..3 {
             let Some(tot) = self.color_totals[c] else {
@@ -186,7 +166,7 @@ impl VisionUafHistory {
 
     /// Levels do not change within a turn, so once they are confirmed a page that
     /// says otherwise is a misread.
-    fn levels_settled(&self, turn1: u16) -> bool {
+    pub(crate) fn levels_settled(&self, turn1: u16) -> bool {
         self.levels_proved && self.levels_confirmed_turn == Some(turn1)
     }
 

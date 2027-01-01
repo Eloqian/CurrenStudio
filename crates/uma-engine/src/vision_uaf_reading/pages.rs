@@ -17,8 +17,12 @@ pub(crate) struct ReadingPlan {
 }
 
 impl ReadingPlan {
+    pub fn needs_overview(&self) -> bool {
+        self.overview || self.results
+    }
+
     pub fn via_lobby(&self) -> bool {
-        self.hud || self.formation || self.conditions || self.overview || self.results || self.outing
+        self.hud || self.formation || self.conditions || self.needs_overview() || self.outing
     }
 }
 
@@ -91,7 +95,7 @@ impl VisionCareerTracker {
     pub(crate) fn look_again(&mut self, plan: &ReadingPlan, scene: SceneId) {
         let first = !std::mem::replace(&mut self.uaf.reading.reread, true);
         if plan.conditions { self.uaf.conditions.reopen(); }
-        if plan.overview || plan.results { self.uaf.history.panel_peek_attempted_key = None; }
+        if plan.needs_overview() { self.uaf.history.panel_peek_attempted_key = None; }
         if plan.formation { self.uaf.deck_attempts = 0; }
         if plan.outing { self.uaf.outing = Default::default(); }
         let Some(b) = self.bundle.as_mut() else { return };
