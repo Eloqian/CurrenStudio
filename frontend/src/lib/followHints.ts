@@ -1,4 +1,4 @@
-import type { MissingItem } from "../types/studio";
+import type { FollowTile, MissingItem } from "../types/studio";
 import { STATS, UAF_COLORS, UAF_COLOR_ORDER } from "./labels.ts";
 
 /** Parts of one training's details. They are read together when that training is selected. */
@@ -65,7 +65,7 @@ export const unseenTrainings = (missing: readonly MissingItem[]): Set<number> =>
   new Set(missing.flatMap(({ code, slot }) => TILE_DETAILS.has(code) && slot !== undefined ? [slot] : []));
 
 /** One line per kind of missing item. Trainings have their own checklist. */
-export function missingHints(missing: readonly MissingItem[]): string[] {
+export function missingHints(missing: readonly MissingItem[], board?: readonly FollowTile[] | null): string[] {
   const slots = new Map<string, number[]>();
   const identifying = missing.some(({ code }) => code === "trainee_identity");
   const checkingCaps = missing.some(({ code }) => code === "stat_cap");
@@ -76,8 +76,13 @@ export function missingHints(missing: readonly MissingItem[]): string[] {
     if (slot !== undefined) found.push(slot);
     slots.set(code, found);
   }
-  return [...slots].map(([code, found]) => {
+  const gains = STATS.flatMap((stat, i) => {
+    const tiles = missing.flatMap(({ code, slot }) =>
+      code === "training_gain" && slot !== undefined && board?.[slot]?.gains[i] === null ? [slot] : []);
+    return tiles.length ? [`没看清${stats(tiles)}训练的${stat.label}增量`] : [];
+  });
+  return gains.concat([...slots].map(([code, found]) => {
     const hint = HINTS[code] ?? `有一项没读到（${code}）`;
     return typeof hint === "string" ? hint : hint(found);
-  });
+  }));
 }

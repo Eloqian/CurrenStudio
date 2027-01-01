@@ -112,7 +112,7 @@ impl Portraits {
                         name: None,
                         portrait: None,
                     };
-                    if !tracker.uaf.career_doubted && bundle.swept_mask & (1 << slot) != 0
+                    if !tracker.uaf.career_doubted
                         && let Some((index, name)) = self.identity(p, rt.catalog.as_deref())
                     {
                         person.name = Some(name.into());

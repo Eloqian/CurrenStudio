@@ -495,3 +495,5 @@ fn a_follow_portrait_belongs_to_the_confirmed_person_and_current_board() {
     let next = status(&mut rt, SceneId::Training, &training(21, 0, &[(2, Some(0), 90)])).board.unwrap();
     assert!(next[0].partners[0].portrait.is_none());
 }
+
+mod partial;

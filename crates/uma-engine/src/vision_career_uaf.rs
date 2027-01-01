@@ -47,7 +47,8 @@ pub(crate) struct VisionUafState {
 impl VisionCareerTracker {
     /// A turn nobody watched leaves its mark on the trainings of the next one.
     pub(crate) fn read_previous_turn(&mut self, db: Option<&uma_brain::CardDatabase>) {
-        if let Some(b) = &self.bundle {
+        // A partial preview can already name a partner, but others may still appear.
+        if let Some(b) = &self.bundle && b.swept_mask & b.target_mask == b.target_mask {
             let types = crate::vision_uaf_state::card_types(&self.deck_slots, db);
             self.uaf.history.read_previous_action(b.turn, &b.tiles, &types);
         }

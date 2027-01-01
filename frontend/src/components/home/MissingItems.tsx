@@ -1,7 +1,7 @@
 import { Check, Eye } from "lucide-react";
 import { missingHints, unseenTrainings } from "../../lib/followHints";
 import { STATS } from "../../lib/labels";
-import type { MissingItem } from "../../types/studio";
+import type { FollowTile, MissingItem } from "../../types/studio";
 
 export function HintList({ items }: { items: string[] }) {
   return (
@@ -14,14 +14,15 @@ export function HintList({ items }: { items: string[] }) {
 }
 
 /** What has not been read, with the five trainings as a checklist. */
-export function MissingItems({ missing, trainingNote, checklist = true }: {
+export function MissingItems({ missing, trainingNote, checklist = true, board }: {
+  board?: readonly FollowTile[] | null;
   missing: readonly MissingItem[];
   trainingNote: string;
   /** Left out where the trainings are on the page already. */
   checklist?: boolean;
 }) {
   const unseen = unseenTrainings(missing);
-  const hints = missingHints(missing);
+  const hints = missingHints(missing, board);
   return (
     <>
       {checklist && unseen.size > 0 && (

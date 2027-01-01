@@ -222,7 +222,7 @@ export function FollowPanel({ follow }: { follow: FollowStatus }) {
       )}
       {!advice && board}
       {blocking.length > 0 && (
-        <MissingItems missing={blocking} trainingNote="没打勾的训练还没看清：" checklist={!board} />
+        <MissingItems missing={blocking} board={follow.board} trainingNote="没打勾的训练还没看清：" checklist={!board} />
       )}
       {follow.board && turn !== null && <FollowLevels turn={turn} />}
       {minor.length > 0 && (

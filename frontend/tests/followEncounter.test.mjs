@@ -136,3 +136,16 @@ test("a deck check keeps the observed rewards and does not imply the board is re
   assert.match(panel([...missing, deck, { code: "training_skill_points", slot: 3, blocking: true }],
     { code: "view_training", slot: 3 }), /已查看 3 \/ 4 项训练/);
 });
+
+test("the follow panel names the missing gain without blaming an identified partner", async (t) => {
+  const render = await renderPanel(t);
+  const board = Array.from({ length: 5 }, (_, i) => ({
+    color: "red", gains: [i < 3 ? 0 : null, 6, 23, 114, 12], level_gain: 7, skill_points: 63,
+    failure_rate: 0, vitality: -15, open: true, partners: [],
+  }));
+  const missing = [3, 4].map((slot) => ({ code: "training_gain", slot, blocking: true }));
+  const text = render({ phase: "collecting", turn: 75, board, missing });
+  assert.match(text, /已看清 3 \/ 5/);
+  assert.match(text, /毅力、智力训练的速度增量/);
+  assert.doesNotMatch(text, /伙伴头像|建议练这个/);
+});

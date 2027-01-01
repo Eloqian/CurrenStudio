@@ -298,8 +298,19 @@ pub(super) fn blue_upper_bonus(
     None
 }
 
+/// The lower gain and the heading below it have overlapping OCR boxes. Only a
+/// known heading crossing the bottom edge belongs to the next line.
+pub(super) fn heading(rect: StageRect, b: &OcrTextBox, min_confidence: f32) -> bool {
+    let r = b.rect_px;
+    let bottom = rect.y + rect.height;
+    (rect.x..rect.x + rect.width).contains(&(r.x + r.width / 2))
+        && r.y < bottom && r.y + r.height > bottom
+        && matches!(b.confident_text(min_confidence),
+            Some("速度" | "耐力" | "力量" | "毅力" | "智力" | "技能点数"))
+}
+
 pub(super) fn has_stray_ocr_box(rect: StageRect, boxes: &[OcrTextBox], min_confidence: f32) -> bool {
-    boxes.iter().filter(|b| b.centered_in(rect) && !b.text.trim().is_empty()).any(|b| {
+    boxes.iter().filter(|b| b.centered_in(rect) && !b.text.trim().is_empty() && !heading(rect, b, min_confidence)).any(|b| {
         b.confident_text(min_confidence)
             .filter(|s| s.trim_start().starts_with('+'))
             .and_then(parse_gain)
@@ -369,25 +380,22 @@ fn clean_full_frame_gain(
     band_rect: StageRect,
     bounds: Option<(u32, u32, u32, u32)>,
 ) -> Option<u16> {
-    if has_stray_ocr_box(band_rect, ctx.boxes, ctx.min_confidence) {
+    // The base and bonus have already been separated. A second box on this
+    // line needs a local read, not a second addition of the same reward.
+    let mut hits = ctx.boxes.iter().filter(|b| {
+        b.centered_in(band_rect) && !b.text.trim().is_empty() && !heading(band_rect, b, ctx.min_confidence)
+    });
+    let label = hits.next()?;
+    let text = label.confident_text(ctx.min_confidence)?;
+    if hits.next().is_some() || !text.starts_with('+') {
         return None;
     }
-    let val = sum_gain_boxes(band_rect, ctx.boxes, ctx.min_confidence)?;
+    let val = parse_gain(text)?;
     if ctx.ocr.is_some()
         && let Some((min_x, min_y, max_x, max_y)) = bounds
     {
-        let mut bx0 = u32::MAX;
-        let mut bx1 = 0u32;
-        for b in ctx.boxes.iter().filter(|b| b.centered_in(band_rect)) {
-            if b.confident_text(ctx.min_confidence)
-                .filter(|s| s.trim_start().starts_with('+'))
-                .and_then(parse_gain)
-                .is_some()
-            {
-                bx0 = bx0.min(b.rect_px.x);
-                bx1 = bx1.max(b.rect_px.x.saturating_add(b.rect_px.width));
-            }
-        }
+        let bx0 = label.rect_px.x;
+        let bx1 = bx0.saturating_add(label.rect_px.width);
         let tol = ((max_y - min_y + 1) / 3).max(8);
         let ink_x0 = band_rect.x.saturating_add(min_x);
         let ink_x1 = band_rect.x.saturating_add(max_x + 1);
@@ -449,4 +457,30 @@ pub(super) fn ink_bounds(cols: &[(u32, u32, u32)], total: u32, height: u32) -> O
         kept.into_iter().reduce(|a, b| (a.0 + b.0, a.1.min(b.1), a.2.min(b.2), a.3.max(b.3), a.4.max(b.4)))?
     };
     Some((best.1, best.2, best.3, best.4))
+}
+
+/// T75 at 720x1280: the title's centre is the last pixel of the speed gain band.
+#[test]
+fn the_heading_below_a_capped_gain_is_not_a_split_digit() {
+    let band = StageRect { x: 32, y: 796, width: 109, height: 45 };
+    let mark = OcrTextBox {
+        text: "+0".into(), confidence: 0.951, rect_px: StageRect { x: 55, y: 801, width: 57, height: 32 },
+    };
+    let title = OcrTextBox {
+        text: "速度".into(), confidence: 0.998, rect_px: StageRect { x: 55, y: 827, width: 64, height: 27 },
+    };
+    let frame = Frame { frame_id: 1, width: 720, height: 1280, captured_at_ms: 0,
+        format: uma_core::PixelFormat::Rgba8, bytes: vec![255; 720 * 1280 * 4].into() };
+    let mapper = uma_core::ViewportMapper::from_size(720, 1280).unwrap();
+    let read = |boxes: &[OcrTextBox]| clean_full_frame_gain(&GainCtx {
+        frame: &frame, mapper: &mapper, gain_ink: None, boxes, ocr: None, min_confidence: 0.9,
+    }, band, None);
+    assert_eq!(read(&[mark.clone(), title.clone()]), Some(0));
+    let four = OcrTextBox { text: "+4".into(), ..mark.clone() };
+    assert_eq!(read(&[four.clone(), four, title.clone()]), None, "one line cannot pay twice");
+    assert_eq!(read(std::slice::from_ref(&title)), None);
+    assert_eq!(read(&[mark.clone(), OcrTextBox { text: "7".into(), ..title.clone() }]), None);
+    assert_eq!(read(&[mark.clone(), OcrTextBox { confidence: 0.4, ..title.clone() }]), None);
+    assert_eq!(read(&[mark.clone(), OcrTextBox { rect_px: mark.rect_px, ..title.clone() }]), None);
+    assert_eq!(read(&[OcrTextBox { text: "+8".into(), ..mark }, title]), Some(8));
 }

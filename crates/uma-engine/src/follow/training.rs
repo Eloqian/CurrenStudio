@@ -422,33 +422,30 @@ fn store_slot(tracker: &mut VisionCareerTracker, controls: &ObservedControls, re
         return;
     };
     // One picture hides a number under an effect, the next one another.
-    let detail = &match &b.tiles[slot] {
+    let mut detail = match &b.tiles[slot] {
         Some(old) => completed(old, detail, certain),
         None => detail.clone(),
     };
-    if crate::vision_assemble::tile_rewards(detail).is_some() {
-        tracker.record_swept_tile(
-            slot,
-            detail.clone(),
-            controls.trainings[slot].as_ref(),
-            refs,
-        );
-    } else if b.tiles[slot].as_ref() != Some(detail)
-        && (b.swept_mask & (1 << slot) == 0
-            || b.tiles[slot].as_ref().is_some_and(|old| {
-                old.stat_gains
-                    .iter()
-                    .zip(detail.stat_gains)
-                    .any(|(&a, b)| differs(a, b))
-                    || differs(old.skill_pt_gain, detail.skill_pt_gain)
-                    || differs(old.fail_rate, detail.fail_rate)
-                    || differs(old.vital_delta_pct, detail.vital_delta_pct)
-            }))
-    {
+    if crate::vision_assemble::tile_rewards(&detail).is_some() {
+        tracker.record_swept_tile(slot, detail, controls.trainings[slot].as_ref(), refs);
+        return;
+    }
+    if b.swept_mask & (1 << slot) != 0 && b.tiles[slot].as_ref().is_none_or(|old| {
+        !old.stat_gains.iter().zip(detail.stat_gains).any(|(&a, b)| differs(a, b))
+            && !differs(old.skill_pt_gain, detail.skill_pt_gain)
+            && !differs(old.fail_rate, detail.fail_rate)
+            && !differs(old.vital_delta_pct, detail.vital_delta_pct)
+    }) {
+        return;
+    }
+    // A missing number does not hide a face. Keep the identities for this
+    // preview without teaching the portrait cache or committing bonds yet.
+    refs.resolve_tile_partners(&tracker.deck_slots, &mut tracker.partner_vectors.clone(), &mut detail);
+    if b.tiles[slot].as_ref() != Some(&detail) {
         b.swept_mask &= !(1 << slot);
         b.sweep_complete = false;
         b.rule_tiles[slot] = None;
-        b.tiles[slot] = Some(detail.clone());
+        b.tiles[slot] = Some(detail);
         b.input_rev += 1;
     }
 }

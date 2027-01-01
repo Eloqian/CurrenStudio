@@ -331,15 +331,8 @@ fn read_gain(
             // of this band after rounding. A verified heading in the same
             // column bounds the blank check. Faint ink above it still vetoes.
             let bottom = crect.y + crect.height;
-            let header = ctx.boxes.iter().find_map(|b| {
-                let r = b.rect_px;
-                let cx = r.x + r.width / 2;
-                ((crect.x..crect.x + crect.width).contains(&cx)
-                    && r.y < bottom && r.y + r.height > bottom
-                    && matches!(b.confident_text(ctx.min_confidence),
-                        Some("速度" | "耐力" | "力量" | "毅力" | "智力" | "技能点数")))
-                    .then_some(r.y)
-            });
+            let header = ctx.boxes.iter().find(|b| gain::heading(crect, b, ctx.min_confidence))
+                .map(|b| b.rect_px.y);
             let has_ocr = ctx.boxes.iter().any(|b| b.centered_in(crect)
                 && b.rect_px.y < header.unwrap_or(bottom) && !b.text.trim().is_empty());
             sum_gain_boxes(crect, ctx.boxes, ctx.min_confidence)
