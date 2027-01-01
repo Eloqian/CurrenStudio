@@ -13,6 +13,41 @@ fn has_standings_retry_label(mapper: &ViewportMapper, boxes: &[OcrTextBox]) -> b
     })
 }
 
+/// On the CN Asahi Hai results the place labels end at the portraits, 21% across
+/// the screen. Read the row as a whole: OCR can split 第9名 anywhere and see 9
+/// as a question mark. This never supplies a finish position or a tap target.
+fn is_rank_mark(mark: &OcrTextBox, boxes: &[OcrTextBox], mapper: &ViewportMapper) -> bool {
+    if !mark.text.contains(['?', '？']) {
+        return false;
+    }
+    let column = uma_vision::AnchoredRegion {
+        corners: [0.0, 0.45, 0.21, 0.88],
+        zone: uma_core::AnchorZone::Scale,
+    };
+    let Some(area) = column.pixels(mapper) else { return false };
+    if !mark.centered_in(area) {
+        return false;
+    }
+    let y = mark.rect_px.y + mark.rect_px.height / 2;
+    let mut row: Vec<_> = boxes.iter().filter(|b| {
+        let r = b.rect_px;
+        b.centered_in(area) && (r.y + r.height / 2).abs_diff(y) <= r.height / 2
+    }).collect();
+    row.sort_unstable_by_key(|b| b.rect_px.x);
+    let mut label = String::new();
+    for b in row {
+        if b.text.contains(['第', '名']) && b.confident_text(0.90).is_none() {
+            return false;
+        }
+        label.extend(b.text.split_whitespace());
+    }
+    let Some(rank) = label.strip_prefix('第').and_then(|s| s.strip_suffix('名')) else {
+        return false;
+    };
+    (1..=2).contains(&rank.chars().count())
+        && rank.chars().all(|c| c.is_ascii_digit() || matches!(c, '?' | '？'))
+}
+
 impl RuleControlLayout {
     pub(in crate::runtime_observer) fn observe_universal_fallback(
         scene: SceneId,
@@ -60,7 +95,7 @@ impl RuleControlLayout {
                 .and_then(|list| list.pixels(mapper));
             body_boxes = boxes
                 .iter()
-                .filter(|b| !names.is_some_and(|list| b.centered_in(list)))
+                .filter(|b| !names.is_some_and(|list| b.centered_in(list) || is_rank_mark(b, boxes, mapper)))
                 .filter(|b| b.rect_px.y.saturating_add(b.rect_px.height / 2) >= banner_bottom)
                 .filter(|b| !(b.text.trim() == "?" && items.is_some_and(|y| b.rect_px.y >= y)))
                 .cloned()
@@ -315,5 +350,81 @@ mod tests {
         assert!(observe(&standings));
         assert!(!observe(&standings[1..]), "one label is no list");
         assert!(!observe(&[standings[0].clone(), standings[1].clone(), at("消耗宝石", 79, 120)]));
+    }
+
+    #[test]
+    fn only_a_question_mark_in_the_place_of_a_rank_digit_keeps_the_standings_buttons() {
+        let (width, height) = (360, 640);
+        let mut frame = Frame {
+            frame_id: 1, width, height, captured_at_ms: 0, format: PixelFormat::Rgba8,
+            bytes: [255u8; 4].repeat((width * height) as usize).into(),
+        };
+        let mapper = ViewportMapper::from_size(width, height).unwrap();
+        let pixels = std::sync::Arc::make_mut(&mut frame.bytes);
+        for y in 570..608 {
+            for x in 186..326 {
+                let i = 4 * (y * width as usize + x);
+                pixels[i..i + 4].copy_from_slice(&[108, 201, 10, 255]);
+            }
+        }
+        let label = |text: &str, x, y, width| OcrTextBox {
+            text: text.into(), confidence: 0.98, rect_px: StageRect { x, y, width, height: 12 },
+        };
+        let observe = |rows: &[OcrTextBox]| {
+            let mut c = ObservedControls { continue_button: Some((256, 589)), ..Default::default() };
+            RuleControlLayout::default().observe_race_result(&mut c, &frame, &mapper, rows, 0.90);
+            (c.alarm_button, c.continue_button)
+        };
+        // The ninth runner's numeral was a separate OCR box between 第 and 名.
+        let mut rows = vec![
+            label("重新挑战", 88, 583, 60), label("下一页", 232, 583, 46),
+            label("人气第12", 291, 380, 45), label("人气第1", 294, 451, 36), label("人气第7", 294, 523, 36),
+            label("第", 23, 512, 13), label("名", 57, 512, 11),
+        ];
+        let both = (Some((118, 589)), Some((256, 589)));
+        assert_eq!(observe(&rows), both);
+        for text in ["?", "？"] {
+            rows.push(label(text, 39, 513, 11));
+            assert_eq!(observe(&rows), both);
+            for cue in ["是否使用闹钟？", "消耗宝石", "放弃", "确认", "?", "？"] {
+                rows.push(label(cue, 120, 240, 50));
+                assert_eq!(observe(&rows), (None, None), "{cue}");
+                rows.pop();
+            }
+            rows.pop();
+        }
+        for cue in [label("?", 39, 460, 11), label("?", 84, 513, 11), label("确定?", 39, 513, 11)] {
+            rows.push(cue);
+            assert_eq!(observe(&rows), (None, None));
+            rows.pop();
+        }
+        // The recognizer can combine the number with either neighbour, or read the whole row.
+        let row = |parts: &[&str]| {
+            let mut list = rows[..5].to_vec();
+            for (i, token) in parts.iter().enumerate().rev() {
+                list.push(label(token, 20 + i as u32 * 13, 512, 12));
+            }
+            observe(&list)
+        };
+        for parts in [
+            &["第?名"][..], &["第", "？名"], &["第?", "名"], &["第 ？ 名"],
+            &["第1?名"], &["第", "?1", "名"], &["第1", "?", "名"], &["第", "1", "？", "名"],
+        ] {
+            assert_eq!(row(parts), both, "{parts:?}");
+        }
+        for parts in [
+            &["第?", "确认", "名"][..], &["第", "使用?", "名"], &["第", "?", "名", "？"],
+            &["第123?名"], &["第?名吗"], &["名", "?", "第"], &["第1名", "?"], &["？名"],
+        ] {
+            assert_eq!(row(parts), (None, None), "{parts:?}");
+        }
+        let mut uncertain = rows[..5].to_vec();
+        uncertain.push(OcrTextBox { confidence: 0.70, ..label("第?名", 23, 512, 45) });
+        assert_eq!(observe(&uncertain), (None, None));
+        rows.push(label("?", 39, 513, 11));
+        let single_row: Vec<_> = rows.iter().filter(|b| !matches!(b.text.as_str(), "人气第12" | "人气第1")).cloned().collect();
+        assert_eq!(observe(&single_row), (None, None), "one label is not a standings list");
+        rows.retain(|b| b.text != "名");
+        assert_eq!(observe(&rows), (None, None), "no closing rank label");
     }
 }
