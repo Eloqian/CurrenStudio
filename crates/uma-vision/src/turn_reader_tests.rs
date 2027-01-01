@@ -377,3 +377,33 @@ fn status_digits_must_have_the_width_and_colour_that_the_screen_shows() {
         assert_eq!(read(2, 61, [232, 192, 115], "217"), None);
     }
 }
+
+/// A bright four-digit status beside a dark column divider. A darkness-only
+/// crop picked just the divider when the page pass merged rank and value.
+#[test]
+fn a_gold_status_is_cropped_to_its_digits_without_the_column_divider() {
+    let mapper = ViewportMapper::from_size(720, 1280).unwrap();
+    for scene in ["training", "cultivation_lobby"] {
+        for region in shipped_numbers(scene).five_status.into_iter().flatten() {
+            let rect = region.pixels(&mapper).unwrap();
+            for rgb in [[220, 150, 0], [152, 88, 40]] {
+                let mut bytes = vec![255; 720 * 1280 * 4];
+                for y in rect.y + 5..rect.y + rect.height - 3 {
+                    for x in rect.x..rect.x + rect.width {
+                        let dx = x - rect.x;
+                        let pixel = if dx == rect.width - 2 { [90; 3] }
+                            else if (2..rect.width - 10).contains(&dx) && dx % 4 < 2 { rgb }
+                            else { continue };
+                        let at = ((y * 720 + x) * 4) as usize;
+                        bytes[at..at + 3].copy_from_slice(&pixel);
+                    }
+                }
+                let frame = Frame { frame_id: 1, width: 720, height: 1280, format: PixelFormat::Rgba8,
+                    captured_at_ms: 0, bytes: bytes.into() };
+                let crop = tight_ink_rect(&frame, &mapper, region, 0.35, 0.28, status::status_ink).unwrap();
+                assert!(crop.x <= rect.x + 2 && crop.width * 2 > rect.width);
+                assert!(crop.x + crop.width <= rect.x + rect.width - 2);
+            }
+        }
+    }
+}

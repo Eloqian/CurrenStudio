@@ -15,7 +15,7 @@
       "kind": "template",
       "scenario": null,
       "relative_path": "control_layouts.json",
-      "sha256": "b840c66e23902142c9ff38a37df0d0b9ab5619c00fcbdab698bbdad5b7ca57c1",
+      "sha256": "7f2dc776b07b03e6891d79facc16dc8ad457f537acdefb56a033f25a3cfb110b",
       "source": "Curren Studio, normalized control coordinates and visual observations",
       "license": "GPL-3.0-only"
     },

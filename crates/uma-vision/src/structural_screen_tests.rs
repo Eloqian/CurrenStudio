@@ -1,8 +1,8 @@
 use super::*;
 use std::sync::Arc;
 use uma_core::PixelFormat;
-
-
+#[path = "structural_screen/story_tests.rs"]
+mod story_tests;
 #[path = "chrome/tests.rs"]
 mod chrome_tests;
 #[path = "formation_modal/tests.rs"]

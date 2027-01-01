@@ -77,10 +77,15 @@ impl RuntimeFrameBridge {
         let auth_hold = recognized_subpage == Some(crate::runtime_parity::state::AUTH_HOLD_SUBPAGE);
         // Hold frame_step from revalidation through dispatch, including preview taps.
         let _step = self.frame_step.lock().expect("frame step poisoned");
-        if !self.runtime.lock().expect("runtime mutex poisoned").handoff
-            .current(generation, capture_generation.map(|_| frame.frame_id)) {
-            return;
-        }
+        let playback = {
+            let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
+            if !rt.handoff.current(generation, capture_generation.map(|_| frame.frame_id)) { return; }
+            let hint = scene_hint.map_or(SceneId::Unknown, |h| h.0);
+            let scene = if recognized_scene == SceneId::Unknown { hint } else { recognized_scene };
+            if supplied.is_none() && active_source == StateSource::Vision && lease == InputLease::Auto {
+                rt.result_candidate(frame, mapper, now_ms, scene, &chrome, &controls).or(playback)
+            } else { playback }
+        };
         // A negative animation sample breaks debounce, but its hint is HUD-only.
         if animation_probe && playback.is_none() {
             self.runtime.lock().expect("runtime poisoned").playback.sample(frame.frame_id, now_ms, &chrome, None);
@@ -282,7 +287,8 @@ impl RuntimeFrameBridge {
             let candidate = playback.filter(|_| career_auto && scope_error.is_none() && !rolled && controls_available
                 && ops_intent.is_none() && !dl && !flow_input.account_takeover_detected
                 && rt.owns_career_navigation(&cfg, playback_held));
-            let playback_action = rt.playback.sample(frame.frame_id, now_ms, &chrome, candidate);
+            let dispatch_ms = now_ms.saturating_add(started.elapsed().as_millis() as u64);
+            let playback_action = rt.playback.sample(frame.frame_id, dispatch_ms, &chrome, candidate);
             // Account, login, device and daily stops are decisions, not unread pages.
             let career_page = running && scope_error.is_none() && ops_intent.is_none()
                 && rt.daily.is_none() && rt.standalone.is_none();

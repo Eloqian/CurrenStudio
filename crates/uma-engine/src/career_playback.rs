@@ -6,6 +6,7 @@ use uma_vision::{ShortenState, SkipSpeedState, chrome::ChromeFacts};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Control {
+    PaddockResult,
     Speed(SkipSpeedState),
     Shorten,
     Cutscene,
@@ -37,8 +38,12 @@ impl Candidate {
     }
 }
 
+const RESULT_WINDOW: std::ops::RangeInclusive<u64> = 300..=900;
+
 #[derive(Default)]
 pub(crate) struct CareerPlaybackController {
+    /// The single free tap following a successful "查看结果" contact.
+    result: Option<(u64, u64)>,
     launched_from_prep_confirm: bool,
     last_id: Option<u64>,
     seen: Option<Control>,
@@ -58,9 +63,57 @@ impl RuntimeController {
             && self.router.official_auto().leaves_playback(cfg.parity.official_auto)
             && !self.universal_loading
     }
+
+    /// The outgoing paddock can still say "连接中" for the first few frames.
+    /// A transient loading frame postpones the tap. A new page revokes it.
+    pub(crate) fn result_candidate(
+        &mut self, frame: &uma_core::Frame, mapper: &uma_core::ViewportMapper, now_ms: u64,
+        scene: SceneId, chrome: &ChromeFacts, controls: &crate::ObservedControls,
+    ) -> Option<Candidate> {
+        let (sent, at) = self.playback.result?;
+        if frame.frame_id <= sent { return None; }
+        let elapsed = now_ms.checked_sub(at)?;
+        if elapsed > *RESULT_WINDOW.end() || !matches!(scene, SceneId::Unknown | SceneId::RaceEntry)
+            || chrome.modal_header.is_some() || controls.alarm_button.is_some()
+            || controls.race.finish_rank.is_some() || controls.race.confirmation.is_some() || controls.prep_modal.is_some()
+        {
+            self.playback.result = None;
+            return None;
+        }
+        if elapsed < *RESULT_WINDOW.start() { return None; }
+        // On moving frames the previous page's loading flag survives until
+        // the next settled picture. Refresh that observation on this frame.
+        if self.universal_loading {
+            self.recognize_ocr_cached(frame);
+            self.cached_ocr_frame.as_ref()?;
+        }
+        if let Some((_, boxes)) = self.cached_ocr_frame.as_ref()
+            .filter(|(f, _)| f.frame_id == frame.frame_id && std::sync::Arc::ptr_eq(&f.bytes, &frame.bytes))
+        {
+            let modal = uma_vision::structural_screen::classify_modal_ocr(frame, mapper, boxes);
+            if matches!(modal, Some(uma_vision::UniversalScreenHit::Loading)) { return None; }
+            if modal.is_some() || uma_vision::structural_screen::has_protected_modal_text(boxes)
+                || boxes.iter().any(|b| ["重新挑战", "再次挑战", "闹钟", "下一页", "获得道具", "确认", "取消"]
+                    .iter().any(|word| b.text.contains(word)))
+            {
+                self.playback.result = None;
+                return None;
+            }
+            self.universal_loading = false;
+        }
+        let area = mapper.stage;
+        let tap = ((area.x + area.width / 2) as i32, (area.y + area.height / 5) as i32);
+        Some(Candidate { control: Control::PaddockResult, tap })
+    }
 }
 
 impl CareerPlaybackController {
+    pub(crate) fn note_race_contact(&mut self, screen: &uma_vision::ScreenSnapshot, intent: &ActionIntent, ms: u64) {
+        self.result = (screen.scene == SceneId::RaceEntry
+            && matches!(intent, ActionIntent::Tap { reason, .. } if reason == "view paddock results"))
+            .then_some((screen.frame_id, ms));
+    }
+
     pub(crate) fn observe_scene(&mut self, scene: SceneId) {
         match scene {
             SceneId::PrepConfirm => self.launched_from_prep_confirm = true,
@@ -164,10 +217,19 @@ impl CareerPlaybackController {
             _ if retry => 800,
             _ => 0,
         };
-        if previous != Some(control) || self.sent_ms.is_some_and(|t| now_ms.saturating_sub(t) < cooldown) {
+        if control != Control::PaddockResult
+            && (previous != Some(control) || self.sent_ms.is_some_and(|t| now_ms.saturating_sub(t) < cooldown))
+        {
             return Some(ActionIntent::Wait { ms: 0, reason: "await playback transition".into() });
         }
         let reason = match control {
+            Control::PaddockResult => {
+                // Spend this opportunity before dispatch: a lost acknowledgement
+                // cannot prove the device missed the tap. Reading can take time.
+                let (_, at) = self.result.take()?;
+                if !RESULT_WINDOW.contains(&now_ms.checked_sub(at)?) { return None; }
+                "advance paddock result animation"
+            }
             Control::Speed(_) => "enable 2x skip",
             Control::Shorten => "enable shorten mode",
             Control::Cutscene => "skip career cutscene",
@@ -190,6 +252,18 @@ mod tests {
     use super::*;
     use SkipSpeedState::*;
     use uma_vision::chrome::{CareerBarChrome, ModalHeaderHit, ModalHeaderKind};
+
+    #[test]
+    fn a_result_tap_without_an_ack_cannot_be_retried_or_delivered_late() {
+        let candidate = Some(Candidate { control: Control::PaddockResult, tap: (360, 256) });
+        for (at, expected) in [(1_300, true), (1_900, true), (1_901, false)] {
+            let mut player = CareerPlaybackController { result: Some((4, 1_000)), ..Default::default() };
+            let facts = ChromeFacts::default();
+            assert_eq!(player.sample(5, at, &facts, candidate).is_some(), expected);
+            assert!(player.sample(6, at + 50, &facts, candidate).is_none());
+            assert!(player.result.is_none());
+        }
+    }
 
     fn bar(skip: SkipSpeedState, shorten: Option<ShortenState>) -> ChromeFacts {
         ChromeFacts {

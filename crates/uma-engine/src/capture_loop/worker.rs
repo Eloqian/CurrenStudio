@@ -3,6 +3,33 @@ use super::preview::PreviewPacer;
 use crate::runtime_loop::recovery::{CaptureLoss, PackageNotForeground};
 use uma_vision::{AnchoredRegion, scene::is_prep_page};
 
+const HEALTH_INTERVAL: Duration = Duration::from_secs(1);
+
+/// A single fallback picture can be a display change while entering a race.
+/// Only a newer picture at least one health interval later confirms the loss.
+#[derive(Default)]
+struct OwnerLoss {
+    pending: Option<(u64, u64, Instant)>,
+}
+
+impl OwnerLoss {
+    fn confirmed(&mut self, generation: u64, frame_id: Option<u64>, now: Instant) -> bool {
+        let Some(id) = frame_id else {
+            self.pending = None;
+            return false;
+        };
+        let Some((_, last, since)) = self.pending.as_mut().filter(|(owner, ..)| *owner == generation) else {
+            self.pending = Some((generation, id, now));
+            return false;
+        };
+        if id <= *last {
+            return false;
+        }
+        *last = id;
+        now.saturating_duration_since(*since) >= HEALTH_INTERVAL
+    }
+}
+
 fn prep_possible(scene: SceneId) -> bool {
     is_prep_page(scene) || matches!(scene, SceneId::Unknown | SceneId::SystemModal)
 }
@@ -41,6 +68,8 @@ impl CaptureWorkerContext {
         let running = *self.run_status.read().expect("run_status poisoned") == SessionRunStatus::Running;
         if loss.is_some() {
             rt.reset_scene_history();
+            rt.burst.cancel();
+            rt.chosen = None;
             if let Some(follow) = &mut rt.follow {
                 follow.picture = None;
                 let mut views = self.views.write().expect("runtime views poisoned");
@@ -112,7 +141,10 @@ impl CaptureWorkerContext {
             return;
         }
         let mut rt = self.runtime.lock().expect("runtime mutex poisoned");
-        if !rt.recovery.signal_fault(PackageNotForeground(frame.frame_id)) {
+        if generation != rt.handoff.generation()
+            || *self.run_status.read().expect("run status poisoned") != SessionRunStatus::Running
+            || !rt.recovery.signal_fault(PackageNotForeground(frame.frame_id))
+        {
             return;
         }
         rt.universal_loading = false;
@@ -156,7 +188,7 @@ impl CaptureWorkerContext {
             st.last_scene = SceneId::Unknown;
         }
         drop(st);
-        let due = unavailable && last_heartbeat.is_none_or(|t| t.elapsed() >= Duration::from_secs(1));
+        let due = unavailable && last_heartbeat.is_none_or(|t| t.elapsed() >= HEALTH_INTERVAL);
         let heartbeat = first_frame || changed || due;
         if heartbeat {
             self.capture_health(loss, Instant::now());
@@ -171,6 +203,7 @@ struct Settling {
     gate: StabilityGate,
     scene: SceneId,
     prev_frame: Option<Arc<Frame>>,
+    region_count: usize,
     unsettled_since: Option<Instant>,
     safety_since: Option<Instant>,
     prep_override: Option<(SceneId, Vec<AnchoredRegion>)>,
@@ -186,6 +219,7 @@ impl Settling {
             gate: Self::gate_for(scene),
             scene,
             prev_frame: None,
+            region_count: 0,
             unsettled_since: None,
             safety_since: None,
             prep_override: None,
@@ -217,7 +251,10 @@ impl Settling {
             (s, Some((prep, regions))) if prep_possible(s) => (*prep, regions.as_slice()),
             _ => (scene, rois),
         };
-        if scene != self.scene {
+        // When a portrait row disappears, the new regions alone cannot
+        // compare it with its last position. Start with the new layout.
+        if scene != self.scene || rois.len() != self.region_count {
+            self.region_count = rois.len();
             self.scene = scene;
             self.gate = Self::gate_for(scene);
             self.prev_frame = None;
@@ -309,6 +346,7 @@ pub(super) fn spawn_capture_worker(
             let mut viewport_ver = 0u64;
             let mut settling = Settling::new(SceneId::Unknown);
             let mut last_heartbeat: Option<Instant> = None;
+            let mut owner_loss = OwnerLoss::default();
             let mut settled_generation = service.generation.load(Ordering::Acquire);
             let mut preview = PreviewPacer::default();
             let mut last_observed: Option<Instant> = None;
@@ -330,6 +368,11 @@ pub(super) fn spawn_capture_worker(
                     service.state.write().expect("capture state poisoned").last_frame_stable = false;
                     continue;
                 }
+                let missing = match &capture {
+                    Ok((frame, false)) if running => Some(frame.frame_id),
+                    _ => None,
+                };
+                let confirmed = owner_loss.confirmed(gen_before, missing, Instant::now());
                 let stable = match capture {
                     Ok((frame, trusted)) => {
                         let curr = Arc::new(frame);
@@ -378,7 +421,7 @@ pub(super) fn spawn_capture_worker(
                             "unverified capture owner".to_owned()
                         });
                         let heartbeat = service.report_capture(Some((&curr, viewport_ver)), settled, error, &mut last_heartbeat);
-                        if heartbeat && !trusted && running && let Some(m) = &mapper {
+                        if heartbeat && confirmed && let Some(m) = &mapper {
                             service.package_lost(&curr, m, gen_before);
                         }
                         settled

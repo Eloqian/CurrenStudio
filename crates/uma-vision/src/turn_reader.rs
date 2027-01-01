@@ -291,13 +291,14 @@ impl HudLayout {
                 try_fallback(&mut fallbacks, n.turn_countdown, Some((0.12, 0.12, &is_countdown_ink)), &valid_cd);
             }
             let dark: InkSpec<'_> = (0.35, 0.28, &is_dark);
+            let status: InkSpec<'_> = (0.35, 0.28, &status::status_ink);
             for (primary, variant) in n.five_status.into_iter().zip(n.five_status_variants) {
                 // The page pass can lose the first digit beside the rank: 1292 as 292.
                 let valid = |region: Option<AnchoredRegion>| {
                     move |s: &str| region.and_then(|r| printed_value(frame, mapper, r, s)).is_some()
                 };
-                if !try_fallback(&mut fallbacks, primary, Some(dark), &valid(primary)) {
-                    try_fallback(&mut fallbacks, variant, Some(dark), &valid(variant));
+                if !try_fallback(&mut fallbacks, primary, Some(status), &valid(primary)) {
+                    try_fallback(&mut fallbacks, variant, Some(status), &valid(variant));
                 }
             }
             // The full-page pass can read the column divider as a trailing 1.

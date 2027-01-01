@@ -124,21 +124,37 @@ async fn launcher_surface_relaunches_through_the_executor_before_first_commit() 
         .unwrap()
         .recovery
         .bind_app("org.example.game", 0);
+    // The capture mock always returns frame 1. Health changes immediately, but this
+    // single picture can never authorize a restart.
     let mut state = svc.subscribe_state_changes();
     let mut worker = spawn_capture_worker(0, "mock".into(), dev.clone(), ctx);
     tokio::time::timeout(Duration::from_secs(3), async {
         loop {
             state.changed().await.unwrap();
-            if svc.capture_state.read().unwrap().last_error.as_deref()
-                == Some("unverified capture owner")
-            {
+            if svc.capture_state.read().unwrap().last_error.as_deref() == Some("unverified capture owner") {
                 break;
             }
         }
-    })
-    .await
-    .unwrap();
+    }).await.unwrap();
     worker.stop();
+    assert_eq!(dev.launches.load(Ordering::Relaxed), 0);
+
+    let ctx = svc.capture_worker_context();
+    let mapper = ViewportMapper::from_size(90, 160).unwrap();
+    let mut loss = OwnerLoss::default();
+    let generation = ctx.generation.load(Ordering::Acquire);
+    let start = Instant::now();
+    let mut see = |id, elapsed| {
+        let f = frame(id);
+        if loss.confirmed(generation, Some(id), start + elapsed) {
+            ctx.package_lost(&f, &mapper, generation);
+        }
+    };
+    see(1, Duration::ZERO);
+    see(2, HEALTH_INTERVAL / 2);
+    see(2, HEALTH_INTERVAL);
+    assert_eq!(dev.launches.load(Ordering::Relaxed), 0);
+    see(3, HEALTH_INTERVAL);
     assert_eq!(dev.launches.load(Ordering::Relaxed), 1);
     assert_eq!(dev.taps.load(Ordering::Relaxed), 0);
     assert!(svc.committer.read().unwrap().latest().is_none());
@@ -252,4 +268,18 @@ fn stability_probe_4k_profile() {
         println!("{name} {per_frame:?}");
         assert!(per_frame < Duration::from_millis(3));
     }
+}
+
+#[test]
+fn changed_portrait_count_needs_two_pictures_of_the_new_layout() {
+    let mapper = ViewportMapper::from_size(90, 160).unwrap();
+    let mut history = Settling::new(SceneId::Unknown);
+    let title = AnchoredRegion { corners: [0.02, 0.168, 0.44, 0.208], zone: uma_core::AnchorZone::Scale };
+    let portrait = AnchoredRegion { corners: [0.86, 0.17, 0.92, 0.20], ..title };
+    let mut stable = |id, regions: &[AnchoredRegion]| history.update(&frame(id), &mapper, SceneId::Unknown, regions);
+    assert!(!stable(1, &[title, portrait]));
+    assert!(stable(2, &[title, portrait]));
+    assert!(!stable(3, &[title]));
+    assert!(stable(4, &[title]));
+    assert!(!stable(5, &[title, portrait]));
 }

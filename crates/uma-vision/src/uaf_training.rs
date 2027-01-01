@@ -146,17 +146,39 @@ pub fn uaf_preview_landed(frame: &Frame, mapper: &ViewportMapper, layout: &UafRo
     })
 }
 
+impl UafRoiLayout {
+    /// Portraits stack from the top. Below the last bond bar the trainee and
+    /// background still move. The hint and friendship effects move at the rim.
+    pub fn portrait_cores(&self, frame: &Frame, mapper: &ViewportMapper) -> Vec<AnchoredRegion> {
+        let slots = &self.training.partners;
+        if slots.is_empty() {
+            return vec![AnchoredRegion { corners: [0.83, 0.14, 0.96, 0.43], zone: uma_core::AnchorZone::Scale }];
+        }
+        let count = slots.iter().rposition(|p| p.bond_bar.as_ref()
+            .is_some_and(|b| b.observe(frame, mapper).is_some())).map_or(0, |i| i + 1);
+        slots[..count].iter().map(|slot| {
+            let [x, y, r, b] = slot.portrait.corners;
+            let (dx, dy) = ((r - x) / 4.0, (b - y) / 4.0);
+            AnchoredRegion { corners: [x + dx, y + dy, r - dx, b - dy], ..slot.portrait }
+        }).collect()
+    }
+}
+
 /// The preview of `slot` has arrived. The trainee behind the numbers never
 /// stops moving, so only the portraits and the banner are compared.
 pub fn uaf_preview_still(
     previous: &Frame, frame: &Frame, mapper: &ViewportMapper, layout: &UafRoiLayout, slot: usize,
 ) -> bool {
-    const REGIONS: [[f64; 4]; 2] = [[0.83, 0.14, 0.96, 0.43], [0.02, 0.168, 0.44, 0.208]];
-    (previous.width, previous.height, previous.format) == (frame.width, frame.height, frame.format)
-        && [previous, frame].into_iter().all(|f| uaf_preview_landed(f, mapper, layout, slot))
-        && REGIONS.into_iter().all(|corners| {
-            AnchoredRegion { corners, zone: uma_core::AnchorZone::Scale }.pixels(mapper)
-                .and_then(|rect| crate::rect_mean_diff(previous, frame, rect))
+    if (previous.width, previous.height, previous.format) != (frame.width, frame.height, frame.format)
+        || ![previous, frame].into_iter().all(|f| uaf_preview_landed(f, mapper, layout, slot))
+    {
+        return false;
+    }
+    let cores = layout.portrait_cores(frame, mapper);
+    let banner = AnchoredRegion { corners: [0.02, 0.168, 0.44, 0.208], zone: uma_core::AnchorZone::Scale };
+    cores.len() == layout.portrait_cores(previous, mapper).len()
+        && cores.into_iter().chain([banner]).all(|region| {
+            region.pixels(mapper).and_then(|rect| crate::rect_mean_diff(previous, frame, rect))
                 .is_some_and(|diff| diff <= 2.0)
         })
 }
@@ -400,6 +422,31 @@ mod tests {
         assert!(!still(&page(100, 90, 10), &there));
         assert!(!still(&there, &page(304, 90, 10)));
         assert!(!still(&page(176, 10, 10), &there));
+
+        let mut live = layout.clone();
+        let layout_json: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../resources/vision_refs/control_layouts.json"
+        )).unwrap();
+        live.training.partners = serde_json::from_value(layout_json["training"]["selected_tile"]["partners"].clone()).unwrap();
+        let with_partner = |face, background| {
+            let mut f = page(176, face, 10);
+            let data = std::sync::Arc::make_mut(&mut f.bytes);
+            for y in 278..290 {
+                for x in 602..682 {
+                    let rgb = if x < 642 { [35, 150, 255] } else { [120; 3] };
+                    data[(y * 720 + x) * 4..][..3].copy_from_slice(&rgb);
+                }
+            }
+            for y in 300..540 {
+                data[(y * 720 + 600) * 4..(y * 720 + 690) * 4].fill(background);
+            }
+            f
+        };
+        let a = with_partner(90, 10);
+        assert_eq!(live.portrait_cores(&a, &mapper).len(), 1);
+        assert!(uaf_preview_still(&a, &with_partner(90, 220), &mapper, &live, 1));
+        assert!(!uaf_preview_still(&a, &with_partner(220, 10), &mapper, &live, 1));
+        assert!(!uaf_preview_still(&a, &there, &mapper, &live, 1));
     }
 
     #[test]

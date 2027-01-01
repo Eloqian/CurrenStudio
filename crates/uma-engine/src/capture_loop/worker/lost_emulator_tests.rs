@@ -3,6 +3,25 @@ use super::*;
 use crate::runtime_loop::recovery::CaptureLoss::{Failed, Untrusted};
 use uma_core::{DeviceError, DeviceInfo, InputLease};
 
+#[test]
+fn transient_owner_loss_never_survives_recovery_or_a_handoff() {
+    let mut loss = OwnerLoss::default();
+    let start = Instant::now();
+    let mut seen = |generation, id, ms| loss.confirmed(generation, id, start + Duration::from_millis(ms));
+    // The race entry briefly loses its package surface and then returns.
+    assert!(!seen(1, Some(10), 0));
+    assert!(!seen(1, None, 50));
+    assert!(!seen(1, Some(12), 2_000));
+    assert!(!seen(2, Some(13), 4_000));
+    assert!(!seen(2, Some(14), 4_950));
+    assert!(!seen(2, Some(14), 5_000));
+    assert!(!seen(2, Some(13), 5_010));
+    assert!(seen(2, Some(15), 5_020));
+    // A stopped session or a capture error ends this sequence too.
+    assert!(!seen(2, None, 5_030));
+    assert!(!seen(2, Some(16), 8_000));
+}
+
 struct Emulator { restarts: std::sync::mpsc::Sender<()>, can_restart: bool }
 
 impl DevicePort for Emulator {

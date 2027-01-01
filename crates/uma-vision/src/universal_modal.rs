@@ -25,7 +25,7 @@ pub use helpers::{
 pub use notice::{DOWNLOAD_TAG, NEWS_TAG, PASS_NOTICE_TAG, download_progress};
 pub(crate) use guide::guide_page;
 pub(crate) use notice::download_question;
-pub(crate) use helpers::ModalText;
+pub(crate) use helpers::{ModalText, story_home};
 
 pub const RESUME_CAREER_TAG: u16 = 8;
 pub const SKIP_CONFIRM_TAG: u16 = 9;

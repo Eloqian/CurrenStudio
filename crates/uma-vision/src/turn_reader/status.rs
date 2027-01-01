@@ -2,6 +2,15 @@ use super::{TurnLayout, integer};
 use crate::{AnchoredRegion, OcrTextBox, color_probe::hsv};
 use uma_core::{Frame, StageRect, ViewportMapper};
 
+const BROWN: std::ops::RangeInclusive<f32> = 19.0..=31.0;
+const GOLD: std::ops::RangeInclusive<f32> = 34.0..=50.0;
+
+/// Crop both kinds of status digits, ignoring the dark column divider.
+/// In these hue ranges red is the largest channel and blue the smallest.
+pub(super) fn status_ink(c: crate::HsvColor) -> bool {
+    (BROWN.contains(&c.h_deg) || GOLD.contains(&c.h_deg)) && (c.s * c.v * 255.).round() >= 32.
+}
+
 /// The digits on the CN status bar are right aligned. Across the five
 /// columns the leading ink starts in the left ninth for four digits,
 /// between 1/7 and 1/3 for three, and farther right for two. Sample the
@@ -14,7 +23,7 @@ pub(super) fn printed_value(
     let r = crop.rect();
     // Sampled from the centres of the brown and gold strokes on CN captures.
     // A white fade narrows the red-blue difference but preserves the hue.
-    let hue = if value >= 1200 { 34.0..=50.0 } else { 19.0..=31.0 };
+    let hue = if value >= 1200 { GOLD } else { BROWN };
     let rows = r.height / 5..(3 * r.height + 2) / 4;
     let width = r.width;
     let ink = |columns: std::ops::Range<u32>| {

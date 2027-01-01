@@ -67,11 +67,14 @@ impl DefaultFrameObserver {
             support_index,
             trainee_index,
             partner_index,
-            uaf_layout,
+            mut uaf_layout,
             uaf_lexicon,
         } = self;
         if let Some(training) = layouts.get_mut(&SceneId::Training) {
             training.hud.mood_preview = training.selected_tile.as_ref().and_then(|t| t.energy_preview.clone());
+            if let (Some(uaf), Some(tile)) = (&mut uaf_layout, &training.selected_tile) {
+                uaf.training.partners.clone_from(&tile.partners);
+            }
         }
         let trainee_index = trainee_index.map(Arc::new);
         let support_index = support_index.map(Arc::new);

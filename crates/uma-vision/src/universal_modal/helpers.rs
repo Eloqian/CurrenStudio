@@ -294,10 +294,39 @@ pub fn has_left_white_pill(frame: &Frame, mapper: &ViewportMapper, action: Stage
     if cx < stage.x.saturating_add(stage.width * 56 / 100) {
         return false;
     }
+    white_pill(frame, mapper, action, 15, stage.height / 18)
+}
+
+/// The story receipt interrupts the trip Home after a career. Dismissing it
+/// continues that trip without starting another career-return transaction.
+pub(crate) fn story_home(frame: &Frame, mapper: &ViewportMapper, boxes: &[OcrTextBox]) -> Option<(i32, i32)> {
+    let centered = |labels: &[&str], top, bottom| {
+        let region = crate::AnchoredRegion {
+            corners: [0.44, top, 0.56, bottom], zone: uma_core::AnchorZone::Center,
+        }.pixels(mapper)?;
+        unique_label(boxes, 0.90, |_, t| labels.contains(&t)).filter(|b| b.centered_in(region))
+    };
+    let title = centered(&["解锁角色剧情"], 0.29, 0.35)?;
+    if !is_green_button(frame, title.rect_px) { return None; }
+    centered(&["角色剧情已解锁", "现可解锁角色剧情"], 0.53, 0.59)?;
+    let home = centered(&["前往主页"], 0.62, 0.69)?;
+    let row = crate::AnchoredRegion {
+        corners: [0.06, 0.62, 0.94, 0.69], zone: uma_core::AnchorZone::Center,
+    }.pixels(mapper)?;
+    if boxes.iter().filter(|b| b.centered_in(row) && !b.text.trim().is_empty()).count() != 1 {
+        return None;
+    }
+    // The panel itself ends just below the button. Its shadow is not a button edge.
+    white_pill(frame, mapper, home.rect_px, 40, mapper.stage.width / 14).then(|| box_center_i32(home.rect_px))
+}
+
+/// Sample a fifth of the page width inside the button at the label's height.
+fn white_pill(frame: &Frame, mapper: &ViewportMapper, action: StageRect, left_percent: u32, radius: u32) -> bool {
+    let stage = mapper.stage;
     let cy = action.y.saturating_add(action.height / 2);
     let half = (stage.height / 80).max(1);
     let band = StageRect {
-        x: stage.x + stage.width * 15 / 100,
+        x: stage.x + stage.width * left_percent / 100,
         y: cy.saturating_sub(half),
         width: (stage.width * 20 / 100).max(1),
         height: half * 2,
@@ -307,7 +336,7 @@ pub fn has_left_white_pill(frame: &Frame, mapper: &ViewportMapper, action: Stage
     }
     // Check the edge as well as the fill: on light panels only a thin dark outline
     // may survive. Use the brightest inner row so dark lettering cannot hide it.
-    let radius = (stage.height / 18).max(1);
+    let radius = radius.max(1);
     let y = cy.saturating_sub(radius);
     let Some(crop) =
         Crop::new(frame, StageRect { y, height: (cy + radius).min(frame.height).saturating_sub(y), ..band })

@@ -148,6 +148,61 @@ fn requested() -> AppConfig {
 }
 
 #[test]
+fn viewing_results_advances_once_on_a_new_moving_picture_unless_the_page_has_changed() {
+    for case in ["movie", "loading", "late", "pause", "retry", "result", "modal"] {
+        let mut walk = Walk::new(requested());
+        walk.show(SceneId::CultivationLobby, race_lobby(37));
+        walk.paddock();
+        let before = walk.dev.taps.load(Ordering::Relaxed);
+        let svc = &walk.svc;
+        svc.set_frame_observer(Some(Arc::new(|_, _, _, _| ObservedControls::default())));
+        let at = walk.id * 1_000;
+        let show = |id, offset, hint| {
+            let f = Frame {
+                width: 540, height: 960, bytes: vec![128; 540 * 960 * 4].into(),
+                captured_at_ms: at + offset, ..frame(id)
+            };
+            if case == "loading" {
+                let mut rt = svc.runtime.lock().unwrap();
+                let boxes = if offset <= 500 {
+                    rt.universal_loading = true;
+                    vec![uma_vision::OcrTextBox {
+                        text: "连接中".into(), confidence: 0.99,
+                        rect_px: uma_core::StageRect { x: 240, y: 450, width: 60, height: 30 },
+                    }]
+                } else { Vec::new() };
+                rt.cached_ocr_frame = Some((f.clone(), Arc::new(boxes)));
+            }
+            svc.runtime_bridge().step_observation_with_hint(
+                &f, &ViewportMapper::from_size(540, 960).unwrap(), false, None, at + offset, Some((hint, None)),
+            );
+        };
+        show(walk.id + 1, 200, SceneId::Unknown);
+        assert_eq!(walk.dev.taps.load(Ordering::Relaxed), before);
+        if case == "pause" {
+            svc.set_run_status(SessionRunStatus::paused("paused"));
+            svc.try_set_run_status(SessionRunStatus::Running).unwrap();
+        }
+        let hint = match case {
+            "retry" => SceneId::AlarmPrompt,
+            "result" => SceneId::RaceResult,
+            "modal" => SceneId::SystemModal,
+            _ => SceneId::Unknown,
+        };
+        let offset = if case == "late" { 1_500 } else { 500 };
+        show(walk.id + 2, offset, hint);
+        if case == "loading" { assert_eq!(walk.dev.taps.load(Ordering::Relaxed), before); }
+        show(walk.id + 3, offset + 100, SceneId::Unknown);
+        show(walk.id + 4, offset + 200, SceneId::Unknown);
+        let advance = matches!(case, "movie" | "loading");
+        assert_eq!(walk.dev.taps.load(Ordering::Relaxed), before + usize::from(advance), "{case}");
+        if advance {
+            assert_eq!(walk.dev.tap_points.lock().unwrap().last(), Some(&(270, 192)));
+        }
+    }
+}
+
+#[test]
 fn the_debut_runs_from_the_lobby_to_the_next_turn_without_a_training_reading() {
     let mut walk = Walk::new(AppConfig::default());
     let mut announced = race_lobby(12);

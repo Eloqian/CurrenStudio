@@ -103,6 +103,7 @@ impl CommittedAlerts {
         }
         notifier
             .deliver_all(
+                topic,
                 title,
                 body,
                 &Notice {
@@ -208,11 +209,12 @@ impl WebhookNotifier {
         if !enabled || !Self::has_channel(&self.config) {
             return Ok(false);
         }
-        self.deliver_all(&alert.title, &alert.body, alert).await
+        self.deliver_all(ExtendedAlertTopic::ThreeStarFactor, &alert.title, &alert.body, alert).await
     }
 
     async fn deliver_all(
         &self,
+        topic: ExtendedAlertTopic,
         title: &str,
         body: &str,
         webhook_payload: &impl Serialize,
@@ -222,8 +224,13 @@ impl WebhookNotifier {
         if let Some(token) = self.pushplus_token() {
             attempted = true;
             if let Err(err) = Self::deliver_pushplus(&self.pushplus_endpoint, token, title, body).await {
-                tracing::warn!(%err, "PushPlus notification delivery failed");
+                let event = if topic == ExtendedAlertTopic::RunSummary {
+                    "PushPlus run summary not confirmed"
+                } else { "PushPlus notification not confirmed" };
+                tracing::warn!(public_event = event, "PushPlus notification delivery failed");
                 errors.push(err);
+            } else if topic == ExtendedAlertTopic::RunSummary {
+                tracing::info!(public_event = "PushPlus accepted run summary");
             }
         }
         if let Some(url) = self.webhook_url() {
@@ -429,6 +436,15 @@ mod tests {
         assert_eq!(received["title"], "测试标题");
         assert_eq!(received["content"], "测试正文");
         assert_eq!(received["template"], "txt");
+
+        let cfg = NotificationConfig { notify_every_run_summary: true, ..ok_cfg };
+        let notifier = WebhookNotifier::with_pushplus_endpoint(&cfg, &endpoint);
+        let mut notices = CommittedAlerts::default();
+        let summary = ExtendedAlertTopic::RunSummary;
+        assert!(notices.dispatch(&notifier, summary, "run", "completed", 2, false).await.unwrap());
+        assert_eq!(rx.recv().await.unwrap()["content"], "completed");
+        assert!(!notices.dispatch(&notifier, summary, "run", "completed", 3, false).await.unwrap());
+        assert!(rx.try_recv().is_err());
 
         let bad_cfg = NotificationConfig {
             pushplus_token: Some("secret-bad-token".into()),

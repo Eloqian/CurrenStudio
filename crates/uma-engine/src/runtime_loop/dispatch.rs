@@ -316,6 +316,7 @@ impl RuntimeFrameBridge {
                     Ok(()) => {
                         rt.ops.note_activity(now_ms);
                         rt.burst.note_sent(now_ms);
+                        rt.playback.note_race_contact(&exec_screen, &dec.intent, frame.now_ms + started.elapsed().as_millis() as u64);
                         rt.chosen = confirm::Chosen::after(dec, &exec_screen, flow_input.turn_options, &rt.vision_tracker.uaf.reading, now_ms);
                         if exec_screen.scene == SceneId::CareerPlayback && scene_subpage.is_none() {
                             rt.playback.note_dispatched(now_ms);

@@ -280,6 +280,12 @@ fn structural_dialog(
         return Some(UniversalScreenHit::SafeAdvance { tap, tag: 18 });
     }
 
+    // The character-story receipt has a single white 前往主页 instead of 关闭.
+    if !has_green_lower && !text.protected && !text.item_settlement && !text.choice && !text.question
+        && let Some(tap) = crate::universal_modal::story_home(frame, mapper, boxes)
+    {
+        return Some(UniversalScreenHit::SafeDismiss { tap, tag: 24 });
+    }
     // 6. Reward-claim / story-unlock receipt modal (`领取成功` / `活动剧情解锁` with sole bottom white `"关闭"`);
     // bypasses `ACTIVE_SCREEN_EXCLUSIONS` because reward rows/titles can contain exclusion words like `"闹钟"` / `"训练"`.
     if !has_green_lower

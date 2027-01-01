@@ -273,7 +273,10 @@ impl EngineService {
             let rt = runtime.lock().expect("runtime mutex poisoned");
             let (scene, tid) = rt.scene_hint(frame, mapper, chrome);
             let page = rt.page_shown(frame, mapper, scene);
-            let rois = rt.stability_regions.get(&page).cloned().unwrap_or_default();
+            let mut rois = rt.stability_regions.get(&page).cloned().unwrap_or_default();
+            if page == SceneId::Training && let Some(layout) = &rt.uaf_layout {
+                rois.extend(layout.portrait_cores(frame, mapper));
+            }
             (scene, tid, rois)
         })
     }

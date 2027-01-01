@@ -188,6 +188,9 @@ impl UafLobbyLayout {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UafTrainingLayout {
+    /// Shared with the selected training reader when the vision bundle is attached.
+    #[serde(skip)]
+    pub partners: Vec<crate::PartnerSlotLayout>,
     pub header_region: Option<AnchoredRegion>,
     /// One per card, tall enough for the level label of an idle, linked or selected card.
     pub tile_columns: [Option<AnchoredRegion>; 5],
