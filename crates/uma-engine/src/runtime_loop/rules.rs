@@ -156,7 +156,7 @@ pub(super) use observe::observe_and_propose_vision;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn drive_vision_turn(
-    solver: Option<&uma_brain::UafSolver>,
+    solver: Option<&std::sync::Arc<uma_brain::UafSolver>>,
     runtime_views: &std::sync::RwLock<crate::runtime_parity::state::RuntimeViews>,
     rt: &mut crate::runtime_parity::state::RuntimeController,
     ctx: &mut ScenarioContext<'_>,

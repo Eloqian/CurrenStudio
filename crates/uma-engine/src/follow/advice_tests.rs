@@ -1,3 +1,4 @@
+use super::super::FollowMissing;
 use super::*;
 use uma_brain::{UafCandidate, UafDecisionSource};
 
@@ -43,7 +44,7 @@ fn the_next_step_is_one_page_and_never_a_second_tap_on_the_selected_training() {
     let showing = |color_totals, scene, selected: Option<i32>, status: &FollowStatus| {
         let mut controls = ObservedControls { selected_training: selected, ..Default::default() };
         controls.uaf.lobby = Some(uma_vision::UafLobbyObservation { color_totals, ..Default::default() });
-        next_step(scene, &controls, status, [1; 5]).map(|step| (step.code, step.slot))
+        next_step(scene, &controls, status, [1; 5], &Default::default()).map(|step| (step.code, step.slot))
     };
     let on = |scene, selected, status: &FollowStatus| showing([Some(158), Some(175), Some(101)], scene, selected, status);
     let named = |code: &str, slot| Some((code.to_owned(), slot));
@@ -77,7 +78,7 @@ fn missing_history_does_not_hide_pages_that_still_have_something_to_read() {
     let at = |turn, scene, codes: &[&str]| {
         let missing = codes.iter().map(|code| FollowMissing::new(code, None, true)).collect();
         let status = FollowStatus { turn: Some(turn), missing, ..Default::default() };
-        next_step(scene, &ObservedControls::default(), &status, [0; 5]).map(|step| step.code)
+        next_step(scene, &ObservedControls::default(), &status, [0; 5], &Default::default()).map(|step| step.code)
     };
     let (lobby, trainings, overview) = (SceneId::CultivationLobby, SceneId::Training, SceneId::UafSportOverview);
     let open = ["deck_overview", "training_slot", "sport_level", "tournament_wins"];
@@ -104,6 +105,53 @@ fn missing_history_does_not_hide_pages_that_still_have_something_to_read() {
     assert_eq!(at(31, trainings, &["blue_factors"]), None);
 }
 
+#[test]
+fn exhausted_trainings_only_send_the_player_to_a_readable_page() {
+    let controls = ObservedControls { selected_training: Some(0), ..Default::default() };
+    let step = |turn, code, extra, badge| {
+        let mut tracker = crate::vision_career::VisionCareerTracker::default();
+        tracker.uaf.history.friend_badge = badge;
+        let mut missing = vec![FollowMissing::new(code, None, true), FollowMissing::new("training_slot", Some(1), true)];
+        if let Some(other) = extra { missing.push(FollowMissing::new(other, None, true)); }
+        let status = FollowStatus { turn: Some(turn), missing, ..Default::default() };
+        next_step(SceneId::Training, &controls, &status, [2; 5], &tracker).map(|s| s.code)
+    };
+    for (turn, code) in [(10, "blue_factors"), (20, "friend_stage"), (37, "friend_stage")] {
+        assert_eq!(step(turn, code, None, Some(false)), None, "{turn} {code}");
+        for readable in ["stat_cap", "max_vitality", "conditions"] {
+            assert_eq!(step(turn, code, Some(readable), Some(false)).as_deref(), Some("back_to_lobby"));
+        }
+    }
+    assert_eq!(step(37, "friend_stage", None, None), None);
+    for badge in [None, Some(true)] {
+        assert_eq!(step(20, "friend_stage", None, badge).as_deref(), Some("back_to_lobby"));
+    }
+}
+
+#[test]
+fn an_unread_bond_can_only_be_checked_on_the_open_training_with_that_portrait() {
+    let mut tracker = crate::vision_career::VisionCareerTracker::default();
+    let controls = ObservedControls {
+        selected_training: Some(0),
+        hud_turn: Some(uma_vision::VisionTurnObservation { turn: Some(20), ..Default::default() }),
+        ..Default::default()
+    };
+    tracker.observe_frame("test", uma_core::SourceEpoch(1), "run", uma_core::ScenarioKind::Uaf, SceneId::Training, &controls);
+    tracker.deck_slots[0] = Some(uma_vision::ObservedDeckSlot { slot: 0, card_id: Some(30188), limit_break: Some(1), live_vector: None });
+    tracker.uaf.history.friend_unlisted = true;
+    tracker.bundle.as_mut().unwrap().tiles[3] = Some(uma_vision::ObservedTileDetail {
+        slot: 3, partners: vec![uma_vision::ObservedPartner { occupied: true, deck_slot: Some(0), ..Default::default() }],
+        ..Default::default()
+    });
+    for (code, slot) in [("friend_stage", None), ("friend_encounter", None), ("support_bond", Some(0))] {
+        let status = FollowStatus { turn: Some(20), missing: vec![FollowMissing::new(code, slot, true)], ..Default::default() };
+        for (mask, views, want) in [(31, 1, step("view_training", Some(3))), (31, 2, None), (23, 1, None)] {
+            tracker.bundle.as_mut().unwrap().target_mask = mask;
+            assert_eq!(next_step(SceneId::Training, &controls, &status, [views; 5], &tracker), want);
+        }
+    }
+}
+
 /// 28 December, a player's video: the advice asked for the same training without end.
 #[test]
 fn a_training_is_named_twice_at_most_and_never_while_the_selected_one_is_unknown() {
@@ -112,7 +160,7 @@ fn a_training_is_named_twice_at_most_and_never_while_the_selected_one_is_unknown
     };
     let at = |scene, selected, status: &FollowStatus, views| {
         let controls = ObservedControls { selected_training: selected, ..Default::default() };
-        next_step(scene, &controls, status, views).map(|step| (step.code, step.slot))
+        next_step(scene, &controls, status, views, &Default::default()).map(|step| (step.code, step.slot))
     };
     let named = |code: &str, slot| Some((code.to_owned(), slot));
     let (lobby, trainings) = (SceneId::CultivationLobby, SceneId::Training);
@@ -132,4 +180,37 @@ fn a_training_is_named_twice_at_most_and_never_while_the_selected_one_is_unknown
     // What another page shows is still asked for.
     let levels = FollowStatus { missing: vec![FollowMissing::new("training_gain", Some(1), true), FollowMissing::new("sport_level", None, true)], ..Default::default() };
     assert_eq!(at(trainings, Some(0), &levels, [2; 5]), named("back_to_lobby", None));
+}
+
+#[test]
+fn a_late_start_uses_each_preview_once_before_identifying_the_deck() {
+    let mut tracker = crate::vision_career::VisionCareerTracker::default();
+    let mut controls = ObservedControls {
+        selected_training: Some(2),
+        hud_turn: Some(uma_vision::VisionTurnObservation { turn: Some(26), ..Default::default() }),
+        ..Default::default()
+    };
+    tracker.observe_frame("test", uma_core::SourceEpoch(1), "run", uma_core::ScenarioKind::Uaf, SceneId::Training, &controls);
+    let mut status = FollowStatus { turn: Some(26), ..Default::default() };
+    let next = |tracker: &_, controls: &_, status: &_| next_step(SceneId::Training, controls, status, [1; 5], tracker);
+    for slot in [0, 1, 2, 4] {
+        status.missing.push(FollowMissing::new("training_person", Some(slot), true));
+    }
+    status.missing.push(FollowMissing::new("training_preview", Some(0), true));
+    status.missing.push(FollowMissing::new("support_card_id", Some(5), true));
+    status.missing.push(FollowMissing::new("training_slot", Some(3), true));
+    tracker.bundle.as_mut().unwrap().swept_mask = 0b10111;
+    assert_eq!(next(&tracker, &controls, &status), step("view_training", Some(3)));
+    status.missing.pop();
+    tracker.bundle.as_mut().unwrap().swept_mask = 0b11111;
+    for selected in [Some(3), Some(4), None] {
+        controls.selected_training = selected;
+        assert_eq!(next(&tracker, &controls, &status), step("back_to_lobby", None));
+    }
+    // Formation identifies three portraits. Only the last one really needs another look.
+    status.missing.retain(|m| m.slot == Some(1));
+    controls.selected_training = Some(3);
+    assert_eq!(next(&tracker, &controls, &status), step("view_training", Some(1)));
+    controls.selected_training = Some(1);
+    assert_eq!(next(&tracker, &controls, &status), step("hold", Some(1)));
 }

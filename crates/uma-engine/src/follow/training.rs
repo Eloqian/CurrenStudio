@@ -9,6 +9,7 @@ use uma_core::{AppConfig, SceneId, SourceEpoch, UafAction, UafSportColor};
 mod encounter;
 #[derive(Debug, Default)]
 pub(super) struct FollowTraining {
+    source: Option<Source>,
     cached: Option<Cached>,
     comparison: Option<crate::vision_uaf_reading::comparison::Comparison>,
     pub(super) missing_cards: Vec<uma_brain::uaf_input::MissingCard>,
@@ -45,8 +46,8 @@ struct SwapPlan {
 }
 
 impl SwapPlan {
-    fn of(decision: &UafDecision, advice: &FollowAdvice, input: &UafTurnInput) -> Option<Self> {
-        matches!(decision.action, UafAction::Train { consultation, .. } if !consultation.atomic_steps().is_empty())
+    fn of(advice: &FollowAdvice, input: &UafTurnInput) -> Option<Self> {
+        (!advice.swaps.is_empty())
             .then(|| Self { advice: advice.clone(), begun: false, board: input.state.training_colors })
     }
 
@@ -62,7 +63,8 @@ impl SwapPlan {
         if spent > 0 {
             self.begun = true;
             // The numbers were those before the swap.
-            self.advice.reasons.retain(|r| matches!(r.code.as_str(), "friendship" | "linked" | "heat" | "history_comparison"));
+            self.advice.reasons.retain(|r| matches!(r.code.as_str(),
+                "friendship" | "linked" | "heat" | "history_comparison" | "encounter_agrees"));
             self.advice.reasons.push(super::advice::reason("chosen_with_swap", None));
             self.advice.options.clear();
         }
@@ -82,14 +84,31 @@ struct Board {
 }
 
 #[derive(Debug)]
+struct Source {
+    objective: uma_brain::ObjectiveSpec,
+    settings: uma_core::UafSearchSettings,
+    solver: Arc<UafSolver>,
+}
+
+#[derive(Debug)]
 struct Cached {
     input: UafTurnInput,
-    objective_hash: String,
-    solver: Arc<UafSolver>,
-    decision: Result<UafDecision, String>,
+    decision: Result<Answer, String>,
+}
+
+/// A comparison keeps actions only. No single scenario owns an evaluation of this career.
+#[derive(Debug)]
+enum Answer {
+    Full(UafDecision),
+    Compared(UafAction, &'static str),
+    Conditional([UafAction; 2]),
 }
 
 impl FollowTraining {
+    fn clear_choice(&mut self) {
+        (self.cached, self.comparison, self.plan) = (None, None, None);
+    }
+
     pub(super) fn collect(
         &mut self,
         tracker: &mut VisionCareerTracker,
@@ -110,10 +129,8 @@ impl FollowTraining {
                 run: b.run_id.clone(),
                 turn: b.turn,
             });
-            self.cached = None;
-            self.comparison = None;
+            self.clear_choice();
             self.last_remaining = None;
-            self.plan = None;
             self.portraits = Default::default();
             (self.owner, self.goal_due) = (None, None);
             self.read = None;
@@ -137,6 +154,7 @@ impl FollowTraining {
                     .consulted_steps_this_turn
                     .saturating_add(spent);
                 self.cached = None;
+                self.comparison = None;
                 self.views = Default::default();
                 let seen = tracker.uaf.history.training_colors;
                 self.plan = self.plan.take().and_then(|mut plan| plan.follows(spent, seen).then_some(plan));
@@ -177,6 +195,7 @@ impl FollowTraining {
     ) -> (FollowStatus, Option<DecisionAdvice>) {
         self.missing_cards.clear();
         self.raw.clear();
+        self.bind_source(cfg, solver);
         let tracker = &rt.vision_tracker;
         let mut status = FollowStatus::default();
         // Pages opened from the lobby to read a value of this turn.
@@ -185,14 +204,14 @@ impl FollowTraining {
         let doubted = tracker.uaf.career_doubted;
         if doubted {
             // Nothing on record is known to belong to this career.
-            (self.plan, self.cached, self.comparison, self.owner, self.goal_due) = (None, None, None, None, None);
+            self.clear_choice();
+            (self.owner, self.goal_due) = (None, None);
         }
-        if scene == SceneId::UafConsultation {
-            status.turn = game.valid_turn();
-            self.consultation(controls, &mut status);
+        if tracker.uaf.history.pending_action.as_ref().is_some_and(|p| p.turn1 == game.turn && p.kind.is_committed()) {
+            self.clear_choice();
             return (status, None);
         }
-        let turn_page = reads_the_turn || matches!(scene, SceneId::Training | SceneId::CultivationLobby);
+        let turn_page = reads_the_turn || matches!(scene, SceneId::Training | SceneId::CultivationLobby | SceneId::UafConsultation);
         if doubted && turn_page {
             let mut needs = crate::vision_uaf_reading::ReadingNeeds::default();
             needs.formation(tracker, rt.card_db.as_ref());
@@ -203,7 +222,12 @@ impl FollowTraining {
         if !turn_page {
             let mut needs = crate::vision_uaf_reading::ReadingNeeds::default();
             self.missing_cards = needs.formation(tracker, rt.card_db.as_ref());
+            let menu = tracker.bundle.is_some() && controls.career_menu_formation.is_some();
+            if menu && !needs.complete() {
+                status.phase = FollowPhase::Collecting;
+            }
             if matches!(scene, SceneId::PrepConfirm | SceneId::PrepDeck)
+                || menu
                 || controls.formation_summary
                 || controls.trainee_status.is_some()
                 || controls.observed_uma_id.is_some()
@@ -218,29 +242,35 @@ impl FollowTraining {
             status.phase = FollowPhase::Collecting;
             self.raw.push("turn".into());
             status.missing.push(FollowMissing::new("turn_date", None, true));
-            self.cached = None;
+            self.clear_choice();
             return (status, None);
         }
         status.phase = FollowPhase::Collecting;
         status.turn = Some(game.turn);
         // The lobby shows all of it anew. The trainings do not.
         self.owner = owner.or(self.owner.take().filter(|_| scene != SceneId::CultivationLobby));
-        if let Some(owner) = &self.owner {
+        if scene != SceneId::UafConsultation && let Some(owner) = &self.owner {
             // No training is compared on a turn that is already given away.
             status.phase = FollowPhase::Ready;
             status.advice = Some(FollowAdvice::of_owner(owner));
+            self.clear_choice();
             return (status, None);
         }
         let bundle = tracker.bundle.as_ref().expect("matched career board");
+        self.plan.take_if(|p| p.advice.slot.is_some_and(|slot| bundle.target_mask & (1 << slot) == 0));
+        // The lobby can show a spent consultation before the new cards. Keep
+        // the plan for reconciliation on the training page, never replay it.
         let left = tracker.uaf.history.consultations_remaining;
-        if scene == SceneId::CultivationLobby && self.plan.is_some() && left < self.last_remaining && left.is_some() {
-            // A swap made from the lobby. The cards are only shown with the trainings.
-            status.next = super::advice::step("open_training", None);
+        if left.zip(self.last_remaining).is_some_and(|(now, before)| now < before) {
+            (self.cached, self.comparison) = (None, None);
+            status.next = super::advice::step(if scene == SceneId::CultivationLobby { "open_training" } else { "close_page" }, None);
             return (status, None);
         }
-        if let Some(plan) = self.plan.as_ref().filter(|plan| plan.begun
-            && plan.advice.slot.is_some_and(|slot| bundle.target_mask & (1 << slot) != 0))
-        {
+        if scene == SceneId::UafConsultation {
+            self.consultation(controls, &mut status);
+            return (status, None);
+        }
+        if let Some(plan) = self.plan.as_ref().filter(|plan| plan.begun) {
             status.phase = FollowPhase::Ready;
             status.advice = Some(plan.advice.clone());
             return (status, None);
@@ -256,69 +286,24 @@ impl FollowTraining {
             .expect("matched career board");
         self.missing_cards.clone_from(&input.missing_cards);
         self.friend = Some(input.friend.clone());
-        if solver.is_none_or(|s| !s.has_model()) {
+        if self.source.is_none() {
             needs.model_failure("uaf_solver_model_unattached");
         }
         if !rt.aptitudes.complete(&game.identity) {
             needs.need("aptitudes", "aptitudes", None, false);
         }
-        let advice = if !needs.complete() {
-            self.cached = None;
-            self.compare_history(rt, &input, cfg, solver, &mut needs, &mut status);
-            None
-        } else {
-            self.comparison = None;
-            let solver = solver.expect("model available");
-            let dates = uma_brain::resolve_planned_race_turns(races, game.scenario, catalog);
-            let spec = uma_brain::compile_objective_with_races(&cfg.training, &dates);
-            let known = self.cached.as_ref().is_some_and(|c| {
-                c.input == input && c.objective_hash == spec.objective_hash && Arc::ptr_eq(&c.solver, solver)
-            });
-            status.phase = if known || {
-                let decision = solver.solve_nn(&input, &spec);
-                self.answered(Cached { input, objective_hash: spec.objective_hash, solver: Arc::clone(solver), decision })
-            } { FollowPhase::Ready } else { FollowPhase::Searching };
-            match self.cached.as_ref().map(|c| (&c.input, &c.decision)) {
-                None => None,
-                Some((input, Ok(decision))) => {
-                    let advice = FollowAdvice::of_decision(decision, input);
-                    self.plan = SwapPlan::of(decision, &advice, input);
-                    status.advice = Some(advice);
-                    Some(crate::advice::uaf_summary(
-                        &game.identity,
-                        bundle.input_rev,
-                        decision,
-                    ))
-                }
-                Some((_, Err(reason))) => {
-                    status.phase = FollowPhase::Collecting;
-                    needs.model_failure(reason);
-                    None
-                }
-            }
-        };
+        self.search(rt, input, &mut needs, &mut status);
+        let advice = self.show_answer(&mut status, &mut needs)
+            .map(|decision| crate::advice::uaf_summary(&game.identity, bundle.input_rev, decision));
         self.raw = needs.raw;
         status.missing = needs.items;
         (status, advice)
     }
 
     pub(super) fn record_forecast(&self, tracker: &mut VisionCareerTracker) {
-        if let Some(Cached { input, objective_hash, decision: Ok(decision), .. }) = &self.cached {
-            tracker.forecast(input, objective_hash, decision);
+        if let (Some(source), Some(Cached { input, decision: Ok(Answer::Full(decision)) })) = (&self.source, &self.cached) {
+            tracker.forecast(input, &source.objective.objective_hash, decision);
         }
-    }
-
-    /// Whether the search has answered. Until then the same cards keep the advice they had,
-    /// because one number that is read differently seldom changes it.
-    fn answered(&mut self, asked: Cached) -> bool {
-        // A search that fell silent is started anew by the next picture. It has had its time by then.
-        let answered = !asked.decision.as_ref().is_err_and(|reason| matches!(reason.as_str(),
-            uma_brain::UAF_SEARCH_PENDING | "uaf_search_no_answer" | "uaf_search_timeout"));
-        let cards = |c: &Cached| (c.input.state.training_colors, c.input.state.consultations_remaining);
-        if answered || self.cached.as_ref().is_some_and(|old| old.decision.is_err() || cards(old) != cards(&asked)) {
-            self.cached = answered.then_some(asked);
-        }
-        answered
     }
 
     /// The goal to remind the player of on the two pages where a turn is chosen.
@@ -336,10 +321,18 @@ impl FollowTraining {
         matches!(self.owner, Some((FollowKind::Race, _)))
     }
 
-    /// The turn was judged and going out came first.
-    pub(super) fn goes_out(&self) -> bool {
-        self.cached.as_ref().and_then(|c| c.decision.as_ref().ok())
-            .is_some_and(|decision| decision.action == UafAction::Outing)
+    fn answer(&self) -> Option<&Answer> {
+        self.cached.as_ref()?.decision.as_ref().ok()
+    }
+
+    /// The companion page continues the same choice, including its source.
+    pub(super) fn outing(&self) -> Option<FollowAdvice> {
+        let answer = self.answer().filter(|d| d.action() == Some(UafAction::Outing))?;
+        let advice = FollowAdvice::new(FollowKind::Outing);
+        Some(match answer {
+            Answer::Compared(_, code) => advice.because(code, None),
+            _ => advice,
+        })
     }
 
     /// The window shows a choice of colours, but not what it is good for.
@@ -348,7 +341,7 @@ impl FollowTraining {
         status.phase = FollowPhase::Ready;
         let Some(plan) = self.plan.as_ref().filter(|plan| !plan.advice.swaps.is_empty()) else {
             // Without a decision for this board nothing speaks for or against a swap.
-            if self.cached.is_some() || self.plan.is_some() || self.owner.is_some() {
+            if self.answer().and_then(Answer::action).is_some() || self.plan.is_some() || self.owner.is_some() {
                 status.advice = Some(FollowAdvice::new(FollowKind::Close).because("no_consultation", None));
             } else {
                 status.phase = FollowPhase::Collecting;

@@ -44,17 +44,22 @@ pub(crate) fn energy_strip<'a>(
 impl EnergyBar {
     #[cfg(test)]
     pub(super) fn percent(&self, frame: &Frame, mapper: &ViewportMapper) -> Option<f32> {
-        self.read(frame, mapper).map(|(pct, _, _)| pct)
+        self.read(frame, mapper)?.0
     }
 
+    /// The right edge also locates the mood badge, even if the fill is obscured.
     pub(super) fn read(
         &self,
         frame: &Frame,
         mapper: &ViewportMapper,
-    ) -> Option<(f32, Option<u16>, u32)> {
+    ) -> Option<(Option<f32>, Option<u16>, u32)> {
         let (crop, capacity) = energy_strip(frame, mapper, self.region, |p| {
             self.filled.contains(p) || self.track.contains(p)
         })?;
+        Some((self.fill(&crop, capacity), capacity, crop.rect().width))
+    }
+
+    fn fill(&self, crop: &Crop<'_>, capacity: Option<u16>) -> Option<f32> {
         let rect = crop.rect();
         let max_seam_run = (rect.width / 100).clamp(2, 4);
         let max_total_seam = max_seam_run * 2;
@@ -87,6 +92,6 @@ impl EnergyBar {
         } else {
             rect.width
         };
-        (total_seam < rect.width).then_some((filled.min(span) as f32 * 100.0 / span as f32, capacity, rect.width))
+        (total_seam < rect.width).then_some(filled.min(span) as f32 * 100.0 / span as f32)
     }
 }

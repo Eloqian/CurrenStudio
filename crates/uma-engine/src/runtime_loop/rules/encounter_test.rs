@@ -31,12 +31,17 @@ fn two_histories_for_an_unseen_first_meeting() {
     v.bundle.as_mut().unwrap().turn = 2;
     controls.hud_turn.as_mut().unwrap().turn = Some(2);
     let mut follow = FollowSession::default();
+    let mut prior = None;
     for bond in [None, Some(39)] {
         rt.vision_tracker.card_bonds[0] = bond;
         let start = std::time::Instant::now();
         let reply = loop {
             let r = follow.observe(&mut rt, &game, SceneId::Training, &controls, &cfg, Some(&solver));
             if r.status.phase != FollowPhase::Searching { break r; }
+            if let Some(choices) = &prior {
+                assert_eq!(&(r.status.advice, r.status.encounter_choices), choices);
+                assert!(r.advice.is_none() && rt.vision_tracker.log.luck.is_empty());
+            }
             assert!(start.elapsed().as_secs() < 45);
             std::thread::yield_now();
         };
@@ -47,6 +52,7 @@ fn two_histories_for_an_unseen_first_meeting() {
         assert_eq!(rt.vision_tracker.log.luck.is_empty(), bond.is_none());
         assert_eq!(reply.advice.is_none(), bond.is_none());
         if bond.is_none() {
+            prior = Some((s.advice.clone(), s.encounter_choices.clone()));
             if let Some(a) = s.advice {
                 assert!(a.reasons.iter().any(|r| r.code == "encounter_agrees"));
                 assert!(a.options.is_empty());
@@ -132,6 +138,7 @@ fn late_advice(turn: u16, manual: bool) {
     if manual {
         let read = follow.observe(&mut rt, &game, SceneId::Training, &controls, &cfg, Some(&solver));
         assert!(read.status.advice.is_none());
+        assert!(read.advice.is_none() && rt.vision_tracker.log.luck.is_empty());
         assert!(read.status.missing.iter().any(|m| m.blocking && m.code == "skill_points"));
     } else {
         let (_, needs) = materialize_vision_solve(Some(&solver), &mut rt, &game, &cfg).unwrap();
@@ -246,4 +253,146 @@ fn a_cold_start_respects_known_losses_and_another_friends_badge() {
 fn mid_career_without_a_saved_friend_or_factors() {
     late_advice(32, false);
     late_advice(32, true);
+}
+
+#[path = "comparison_tests.rs"]
+mod comparison_tests;
+
+#[test]
+#[ignore = "needs the offline R9 installation and its CPU runtime"]
+fn follow_keeps_the_estimate_until_the_completed_board_answers() {
+    use crate::follow::{FollowPhase, FollowSession};
+    let cfg = uma_core::AppConfig::default();
+    let (mut rt, game, controls) = joined_late(26, &cfg);
+    let h = &mut rt.vision_tracker.uaf.history;
+    h.win_history[0] = [[Some(true); 5]; 3];
+    h.win_history[0][0][3] = Some(false);
+    (h.friend_stage, h.friend_badge, h.friend_outings_used) = (None, Some(false), None);
+    rt.vision_tracker.card_bonds[0] = None;
+    let (solver, models) = installed_solver();
+    let mut follow = FollowSession::default();
+    let start = std::time::Instant::now();
+    let mut previous = None;
+    for (bond, points) in [(None, Some(120)), (None, None), (None, Some(121)), (Some(39), Some(121))] {
+        rt.vision_tracker.card_bonds[0] = bond;
+        rt.vision_tracker.bundle.as_mut().unwrap().skill_pt = points;
+        let mut read = || follow.observe(&mut rt, &game, SceneId::Training, &controls, &cfg, Some(&solver));
+        let mut r = read();
+        if previous.is_some() {
+            assert_eq!(r.status.advice, previous);
+            assert!(r.advice.is_none());
+            if points.is_none() {
+                assert_eq!(r.status.phase, FollowPhase::Collecting);
+                assert_eq!(r.status.next.unwrap().code, "back_to_lobby");
+                continue;
+            }
+            assert_eq!(r.status.phase, FollowPhase::Searching);
+        }
+        while r.status.phase == FollowPhase::Searching {
+            assert_eq!(r.status.advice, previous);
+            assert!(r.advice.is_none() && start.elapsed().as_secs() < 45);
+            std::thread::yield_now();
+            r = read();
+        }
+        assert_eq!(r.status.phase, FollowPhase::Ready, "{:?}", r.status.missing);
+        previous = r.status.advice;
+        assert_eq!(previous.as_ref().unwrap().reasons.iter().any(|r| r.code == "history_comparison"), bond.is_none());
+        assert_eq!(r.advice.is_none(), bond.is_none());
+        assert_eq!(rt.vision_tracker.log.luck.is_empty(), bond.is_none());
+    }
+    let v = &mut rt.vision_tracker;
+    v.uaf.history.pending_action = Some(crate::vision_uaf_state::PendingUafAction {
+        turn1: game.turn, kind: v.training_kind(0).unwrap(),
+    });
+    let done = follow.observe(&mut rt, &game, SceneId::Training, &controls, &cfg, Some(&solver));
+    assert!(done.advice.is_none() && done.status.advice.is_none() && done.status.next.is_none());
+    drop(follow);
+    drop(solver);
+    let _ = std::fs::remove_dir_all(models);
+}
+
+#[test]
+fn follow_skips_an_outing_list_that_already_excluded_ryoka() {
+    let cfg = uma_core::AppConfig::default();
+    let (mut rt, game, mut lobby) = joined_late(26, &cfg);
+    let v = &mut rt.vision_tracker;
+    v.deck_slots[1].as_mut().unwrap().card_id = Some(30137);
+    v.bundle.as_mut().unwrap().tiles[1] = None;
+    let h = &mut v.uaf.history;
+    (h.friend_stage, h.friend_outings_used, h.friend_badge, h.friend_badge_seen) = (Some(2), None, Some(true), true);
+    lobby.uaf.lobby = Some(uma_vision::UafLobbyObservation { friend_badge: Some(true), ..Default::default() });
+    let mut follow = crate::follow::FollowSession::default();
+    for (listed, step) in [(None, "open_outing"), (Some(false), "open_training"), (None, "open_training")] {
+        let list = ObservedControls { outing: uma_vision::ObservedOutingModal { friend_listed: listed, ..Default::default() }, ..Default::default() };
+        rt.vision_tracker.observe_outing(SceneId::Outing, &list);
+        let r = follow.observe(&mut rt, &game, SceneId::CultivationLobby, &lobby, &cfg, None);
+        assert_eq!(r.status.next.unwrap().code, step);
+        assert_eq!(rt.vision_tracker.uaf.history.friend_outings_used, None);
+    }
+}
+
+/// The missing preview stays selected through several failed reads. The
+/// missing tournament and factors must not keep the recovered page from R9.
+#[test]
+#[ignore = "needs the offline R9 installation and its CPU runtime"]
+fn an_unread_training_recovers_in_place_even_when_race_history_is_missing() {
+    use uma_core::ActionIntent;
+    let cfg = uma_core::AppConfig::default();
+    let (solver, models) = installed_solver();
+    for turn in [26, 32] {
+        let (mut rt, game, mut page) = joined_late(turn, &cfg);
+        let v = &mut rt.vision_tracker;
+        let wins = v.uaf.history.win_history;
+        let factors = v.zhong_ma_blue;
+        v.uaf.deck_seen = true;
+        let b = v.bundle.as_mut().unwrap();
+        b.illness = Some(false);
+        let good = b.tiles[1].take().unwrap();
+        (b.swept_mask, b.sweep_complete) = (29, false);
+        page.selected_training = Some(1);
+        page.dismiss_notice = Some((10, 100));
+        page.uaf.training = Some(uma_vision::UafTrainingObservation {
+            training_colors: v.uaf.history.training_colors,
+            tile_level_gains: v.uaf.history.tile_level_gains,
+            consultations_remaining: Some(3),
+            ..Default::default()
+        });
+        let views = std::sync::RwLock::new(crate::runtime_parity::state::RuntimeViews::default());
+        let mut see = |now, scene, controls: &ObservedControls| {
+            let mut screen = crate::runtime_tests::screen(scene);
+            screen.frame_id = now;
+            rt.vision_tracker.observe_frame(&game.identity.instance_id, game.identity.source_epoch,
+                &game.identity.run_id, game.scenario, scene, controls);
+            let mut ctx = ScenarioContext::new(&game, &screen, &cfg, now);
+            super::super::super::complete::uaf(Some(&solver), &views, &mut rt, &mut ctx, controls, now)
+        };
+        use SceneId::{CultivationLobby, Training};
+        for now in [100, 5_200] {
+            assert!(matches!(see(now, Training, &page), Some(ActionIntent::Wait { .. })));
+        }
+        assert!(matches!(see(5_300, Training, &page), Some(ActionIntent::Tap { x: 10, y: 100, .. })));
+        let lobby = ObservedControls {
+            hud_turn: page.hud_turn.clone(), illness: Some(false), training_entry: Some((34, 56)), ..Default::default()
+        };
+        assert!(matches!(see(5_500, CultivationLobby, &lobby), Some(ActionIntent::Tap { x: 34, y: 56, .. })));
+        for now in [6_000, 11_100, 11_200, 16_300, 16_400] {
+            let action = see(now, Training, &page);
+            assert!(matches!(action, Some(ActionIntent::Wait { .. })), "T{turn} {now}: {action:?}");
+        }
+        assert_eq!(views.read().unwrap().vision_parity.as_ref().unwrap().solver_tier, "uaf_reading");
+        page.selected_tile_detail = Some(good);
+        let start = std::time::Instant::now();
+        while let Some(intent) = see(16_600, Training, &page) {
+            assert!(matches!(&intent, ActionIntent::Wait { reason, .. } if reason == "await uaf search"), "{intent:?}");
+            assert!(start.elapsed().as_secs() < 45);
+            std::thread::yield_now();
+        }
+        assert_eq!(views.read().unwrap().vision_parity.as_ref().unwrap().solver_tier, comparison::TIER);
+        let v = &rt.vision_tracker;
+        assert_eq!((v.uaf.history.win_history, v.zhong_ma_blue), (wins, factors));
+        assert!(v.uaf.reading.missing.is_empty() && v.uaf.reading.decided.is_some());
+        assert!(v.log.luck.is_empty());
+    }
+    drop(solver);
+    let _ = std::fs::remove_dir_all(models);
 }

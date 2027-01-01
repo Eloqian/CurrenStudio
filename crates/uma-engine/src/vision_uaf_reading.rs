@@ -1,7 +1,9 @@
 //! Complete UAF observations before releasing the current turn to the router.
 pub(crate) mod comparison;
+mod pages;
 use crate::follow::FollowMissing;
 use crate::vision_career::{VisionCareerTracker, VisionTurnBundle};
+use crate::vision_uaf_state::VisionUafHistory;
 use uma_brain::{UafDecision, UafTurnInput};
 use uma_core::SnapshotIdentity;
 
@@ -31,9 +33,9 @@ impl Decided {
 pub(crate) struct UafReading {
     /// Holds until the turn passes, a swap is made, the player takes over or a card differs.
     pub decided: Option<Decided>,
-    /// What the pause was for.
+    /// The outstanding readings, or the fault which stopped the solver.
     pub missing: Vec<FollowMissing>,
-    /// What was missing at first has been looked up once more.
+    /// Whether this board has already returned through the lobby to fill a gap.
     pub reread: bool,
     /// The turn page gave this turn to a race. Kept for the race list, which
     /// no longer shows what decided it.
@@ -41,6 +43,8 @@ pub(crate) struct UafReading {
     pub scope: Option<(String, u16, u8)>,
     /// How long this board has waited for the search.
     pub search_ms: u64,
+    /// Most cases answered while waiting in this scope, even across changes of board.
+    pub search_progress: usize,
     pub comparison: Option<comparison::Comparison>,
 }
 
@@ -77,29 +81,6 @@ impl UafReading {
 }
 
 impl VisionCareerTracker {
-    /// Return through the lobby once. Keep settled previews when the missing
-    /// value is on the HUD, the overview or the trainee's detail page.
-    pub(crate) fn look_again(&mut self, missing: &[String]) {
-        self.uaf.reading.reread = true;
-        self.uaf.conditions.reopen();
-        self.uaf.history.panel_peek_attempted_key = None;
-        let Some(b) = self.bundle.as_mut() else { return };
-        let open = b.target_mask | b.unread_mask;
-        let named = (0..5).filter(|i| missing.iter().any(|name| *name == format!("tile_{}", i + 1)))
-            .fold(0, |mask, i| mask | 1 << i) & open;
-        let board = missing.iter().any(|name| matches!(name.as_str(), "training_restriction" | "uaf_training_colors"
-            | "uaf_consultations_remaining" | "heat_charges"));
-        let again = if named == 0 && board { open.isolate_lowest_one() } else { named };
-        for i in (0..5).filter(|i| again & (1 << i) != 0) {
-            (b.tiles[i], b.rule_tiles[i], self.uaf.history.tile_level_gains[i]) = (None, None, None);
-        }
-        b.swept_mask &= !again;
-        b.unread_mask &= !again;
-        b.target_mask |= again;
-        b.sweep_complete = false;
-        (b.lobby_vital, b.lobby_vital_pct) = (None, None);
-    }
-
     /// The page of a swap shows other cards than the trainings did.
     pub(crate) fn forget_board(&mut self) {
         self.uaf.reading.decided = None;
@@ -112,24 +93,22 @@ impl VisionCareerTracker {
 pub(crate) struct ReadingNeeds {
     pub raw: Vec<String>,
     pub items: Vec<FollowMissing>,
-}
-
-impl FollowMissing {
-    /// A missing result or model cannot be recovered by opening another page.
-    /// Other values on the same turn may still be readable.
-    pub(crate) fn readable_this_turn(&self, turn: Option<u16>) -> bool {
-        match self.code.as_str() {
-            TOURNAMENT_WINS_LOST | "previous_turn_action" | "support_card_effects" | "game_data_missing"
-            | "model_unavailable" | "no_legal_actions" | "model_inference_failed" | "trainee_growth" | "race_calendar" => false,
-            "blue_factors" => turn.is_some_and(|t| t < crate::vision_aptitudes::INHERITANCE_TURNS[0]),
-            // On-screen staff with an unread bond also name the training that shows it.
-            "npc_bonds" => self.slot.is_some(),
-            _ => true,
-        }
-    }
+    /// Only for the current comparison. Impossible caps need a new reading.
+    star_cases: Option<[[i16; 5]; 2]>,
 }
 
 impl ReadingNeeds {
+    /// A missing trainee can still reveal both her growth and her calendar.
+    /// Broken installation data or a solver failure cannot be repaired by a game restart.
+    pub(crate) fn has_fault(&self) -> bool {
+        self.items.iter().any(|m| m.blocking && match m.code.as_str() {
+            "trainee_growth" | "race_calendar" => !self.items.iter().any(|i| i.code == "trainee_identity"),
+            "support_card_effects" | "game_data_missing" | "model_unavailable"
+            | "model_inference_failed" | "no_legal_actions" => true,
+            _ => false,
+        })
+    }
+
     /// Nothing is missing that the network needs.
     pub(crate) fn complete(&self) -> bool {
         !self.items.iter().any(|item| item.blocking)
@@ -145,7 +124,7 @@ impl ReadingNeeds {
         }
     }
 
-    pub fn inspect(tracker: &VisionCareerTracker, input: &UafTurnInput) -> Self {
+    pub fn inspect(tracker: &VisionCareerTracker, input: &UafTurnInput, db: Option<&uma_brain::CardDatabase>) -> Self {
         let b = tracker.bundle.as_ref().expect("assembled UAF career");
         let mut needs = Self::default();
         for (missing, raw, code, blocking) in [
@@ -197,6 +176,12 @@ impl ReadingNeeds {
             }
         }
         needs.tiles(b, input, &tracker.uaf.history);
+        let types = crate::vision_uaf_state::card_types(&tracker.deck_slots, db);
+        if let Err(mask) = tracker.uaf.history.previous_from_gains(b.turn, &b.tiles, &types) {
+            for slot in (0..5).filter(|i| mask & b.target_mask & (1 << i) != 0) {
+                needs.need(&format!("tile_{}", slot + 1), "training_level_gain", Some(slot), true);
+            }
+        }
         // Nobody else stands on two trainings, so one of these pages was misread.
         let places = |slot: usize| tracker.deck_slots[slot].as_ref().and_then(|c| c.card_id).zip(input.cards[slot].friendship)
             .map_or(1, |(id, bond)| crate::vision_uaf_state::places(id, bond));
@@ -211,6 +196,15 @@ impl ReadingNeeds {
         }
         for name in input.unconfirmed_for_shared() {
             needs.unconfirmed(name, input);
+        }
+        if input.zhong_ma_blue.is_none()
+            && let [Some(a), Some(b), Some(c), Some(d), Some(e)] = input.caps_disp
+        {
+            let count = crate::vision_aptitudes::INHERITANCE_TURNS.iter().filter(|&&t| t <= input.turn).count();
+            needs.star_cases = uma_vision::legacy_factors::star_scenarios([a, b, c, d, e], count as u8);
+            if needs.star_cases.is_none() {
+                needs.need("stat_caps", "stat_cap", None, true);
+            }
         }
         if tracker.uaf.history.wins_lost(b.turn) {
             for item in needs.items.iter_mut().filter(|item| item.code == "tournament_wins") {
@@ -314,10 +308,10 @@ impl ReadingNeeds {
         missing_cards
     }
 
-    fn tiles(&mut self, b: &VisionTurnBundle, input: &UafTurnInput, history: &crate::vision_uaf_state::VisionUafHistory) {
+    fn tiles(&mut self, b: &VisionTurnBundle, input: &UafTurnInput, history: &VisionUafHistory) {
         for (i, detail) in b.tiles.iter().enumerate() {
             let name = format!("tile_{}", i + 1);
-            let eligible = (b.target_mask | b.unread_mask) & (1 << i) != 0;
+            let eligible = b.target_mask & (1 << i) != 0;
             if matches!(b.restriction, Some(uma_brain::TrainingRestriction::Only(k)) if k < 5 && usize::from(k) != i) {
                 // The story closed this training. The search takes the turn without it.
                 if detail.is_none() {
@@ -329,6 +323,9 @@ impl ReadingNeeds {
                 self.need(&name, "training_slot", Some(i), eligible);
                 continue;
             };
+            if !VisionUafHistory::identified_partners(&d.partners) {
+                self.need(&name, "training_person", Some(i), eligible);
+            }
             if d.stat_gains.iter().any(Option::is_none) {
                 self.need(&name, "training_gain", Some(i), eligible);
             }

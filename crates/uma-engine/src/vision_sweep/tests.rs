@@ -158,7 +158,7 @@ fn resolve_run_id_ignores_single_frame_turn_glitch_and_resets_on_two_frames() {
 }
 
 #[test]
-fn a_training_that_stays_unread_is_left_out_and_the_others_still_count() {
+fn an_unread_training_is_deferred_but_remains_selectable() {
     let mut p = proposal("vision-run-1-1");
     (p.source, p.scenario, p.turn, p.max_turn) = (StateSource::Vision, ScenarioKind::Uaf, 10, 78);
     let game = StateCommitter::new("test", StateSource::Vision).commit(p).unwrap();
@@ -193,11 +193,15 @@ fn a_training_that_stays_unread_is_left_out_and_the_others_still_count() {
         at(slot, Some(5), 10 + slot as u64, 7_000 + slot as u64, &mut tracker);
     }
     let b = tracker.bundle.as_mut().unwrap();
-    assert_eq!((b.sweep_complete, b.swept_mask, b.target_mask), (true, 0b1_1110, 0b1_1110));
-    // It stays left out until the board changes.
+    assert_eq!((b.sweep_complete, b.swept_mask, b.target_mask), (false, 0b1_1110, 0b1_1111));
     b.update_training_targets(&page(1, Some(5)));
-    assert_eq!(b.target_mask, 0b1_1110);
+    assert_eq!((b.pending_previews(), b.unread_mask), (0, 1));
+    b.enabled[0] = Some(false);
+    b.update_training_targets(&page(1, Some(5)));
+    assert_eq!((b.target_mask, b.unread_mask), (0b1_1110, 0));
+    b.enabled[0] = Some(true);
+    b.update_training_targets(&page(1, Some(5)));
+    assert_eq!(b.pending_previews(), 1);
     b.clear_sweep();
-    b.update_training_targets(&page(1, Some(5)));
-    assert_eq!(b.target_mask, 0b1_1111);
+    assert_eq!(b.pending_previews(), 0b1_1111);
 }

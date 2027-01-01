@@ -23,42 +23,32 @@ fn prove(rt: &mut RuntimeController, reason: &str, restart: bool) -> FrameOutcom
     result
 }
 
-fn missing(rt: &mut RuntimeController, codes: &[&str]) {
-    rt.vision_tracker.uaf.reading.missing = codes.iter()
-        .map(|code| crate::follow::FollowMissing::new(code, None, true)).collect();
-}
-
 #[test]
-fn the_page_may_be_read_after_a_restart_but_a_lost_result_cannot() {
-    for (turn, code, allowed) in [
-        (57, "stat_value", true), (67, "training_slot", true), (25, "tournament_wins", true),
-        (30, "blue_factors", true), (31, "blue_factors", false), (26, "tournament_wins_lost", false),
-        (70, "model_unavailable", false), (31, "model_inference_failed", false), (11, "no_legal_actions", false),
-        (12, "support_card_effects", false), (15, "game_data_missing", false),
-    ] {
-        let mut rt = running(turn);
-        missing(&mut rt, &["training_slot", code]);
+fn a_solver_or_installation_fault_never_restarts_the_game() {
+    for code in ["model_unavailable", "model_inference_failed", "no_legal_actions",
+        "support_card_effects", "game_data_missing", "race_calendar", "trainee_growth"]
+    {
+        let mut rt = running(57);
         let reason = format!("uaf_input_incomplete:tile_1,{code}");
         let next = prove(&mut rt, &reason, true);
-        assert_eq!(next.relaunch_package.is_some(), allowed, "{turn} {code}");
-        if !allowed {
-            assert!(matches!(next.intent, ActionIntent::Stop { reason: saved } if saved == reason));
-        }
+        assert!(next.relaunch_package.is_none() && !next.restart_emulator);
+        assert!(matches!(next.intent, ActionIntent::Stop { reason: saved } if saved == reason));
     }
 }
 
 #[test]
 fn a_different_missing_number_on_the_same_board_is_not_another_restart() {
     let mut rt = running(57);
-    missing(&mut rt, &["stat_value"]);
-    let before = "uaf_input_incomplete:five_status";
-    assert!(prove(&mut rt, before, true).relaunch_package.is_some());
+    let stall = || FrameOutcome::simple(None, ActionIntent::Stop { reason: STALLED.into() }, None);
+    let mut first = stall();
+    settle(&mut rt, &mut first, true, 1_000);
+    assert!(first.relaunch_package.is_some());
     rt.recovery.note_relaunched(true);
-    missing(&mut rt, &["training_slot"]);
-    let after = "uaf_input_incomplete:tile_2";
-    let blocked = prove(&mut rt, after, true);
-    assert!(matches!(blocked.intent, ActionIntent::Stop { reason } if reason == after));
+    let blocked = prove(&mut rt, "uaf_input_incomplete:tile_2", true);
     assert!(blocked.relaunch_package.is_none());
+    let mut repeated = stall();
+    settle(&mut rt, &mut repeated, true, 6_000);
+    assert!(repeated.relaunch_package.is_none());
 }
 
 #[test]

@@ -115,6 +115,9 @@ impl VisionCareerTracker {
             SceneId::Training if self.uaf.career_doubted && self.uaf.deck_attempts < ATTEMPTS => {
                 (controls.dismiss_notice?, "return to lobby for deck")
             }
+            SceneId::SystemModal if controls.formation_summary && self.requested_pages().formation => {
+                return Some(SweepAction::Wait("await complete formation"));
+            }
             SceneId::SystemModal if self.uaf.deck_menu_open => {
                 (controls.career_menu_formation?, OPEN_FORMATION)
             }
@@ -144,10 +147,14 @@ fn an_unknown_deck_opens_the_menu_then_the_formation() {
     assert_eq!(target(&t, SceneId::SystemModal), Some((3, 4)));
     t.uaf.deck_attempts = ATTEMPTS;
     assert_eq!(target(&t, SceneId::CultivationLobby), None);
+    t.uaf.reading.missing = vec![crate::follow::FollowMissing::new("support_card_id", Some(0), true)];
+    let formation = ObservedControls { formation_summary: true, ..Default::default() };
+    assert!(matches!(t.drive_deck(SceneId::SystemModal, &formation), Some(SweepAction::Wait(_))));
     t.uma_id = Some(100201);
     t.uaf.deck_seen = true;
     t.deck_slots = std::array::from_fn(|slot| Some(ObservedDeckSlot {
         slot, card_id: Some(30110), limit_break: Some(4), live_vector: None,
     }));
     assert_eq!(target(&t, SceneId::SystemModal), None);
+    assert!(t.drive_deck(SceneId::SystemModal, &formation).is_none());
 }

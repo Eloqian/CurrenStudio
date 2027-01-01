@@ -175,3 +175,35 @@ fn same_turn_board_and_lock_changes_rebuild_training_targets() {
     ));
     assert_eq!(tracker.bundle.as_ref().unwrap().target_mask, 1 << 3);
 }
+
+#[test]
+fn a_flashing_gain_neither_invalidates_the_board_nor_outlives_a_swap() {
+    use uma_core::UafSportColor::{Blue, Red, Yellow};
+    let mut tracker = VisionCareerTracker::default();
+    let mut show = |level, color, count| {
+        let mut controls = ObservedControls {
+            hud_turn: Some(VisionTurnObservation { turn: Some(26), ..Default::default() }),
+            ..Default::default()
+        };
+        controls.uaf.training = Some(UafTrainingObservation {
+            training_colors: [Blue, Red, Yellow, color, Blue].map(Some),
+            tile_level_gains: [4, 4, 9, level, 11].map(Some),
+            consultations_remaining: Some(count),
+            ..Default::default()
+        });
+        tracker.observe_frame("test", SourceEpoch(1), "run", ScenarioKind::Uaf, SceneId::Training, &controls);
+        (tracker.uaf.history.tile_level_gains[3], tracker.bundle.as_ref().unwrap().input_rev)
+    };
+    let first = show(3, Red, 3);
+    assert_eq!(first.0, Some(3));
+    assert_eq!(show(11, Red, 3), first);
+    assert_eq!(show(3, Red, 3), first);
+    assert_eq!(show(11, Red, 3), first);
+    assert_eq!(show(11, Red, 3).0, Some(11));
+    assert_eq!(show(6, Yellow, 2).0, Some(6));
+    tracker.uaf.history.tile_level_gains[3] = None;
+    let mut next = ObservedControls { hud_turn: Some(VisionTurnObservation { turn: Some(26), ..Default::default() }), ..Default::default() };
+    next.uaf.training = Some(UafTrainingObservation { tile_level_gains: [Some(7); 5], ..Default::default() });
+    tracker.observe_frame("test", SourceEpoch(1), "run", ScenarioKind::Uaf, SceneId::Training, &next);
+    assert_eq!(tracker.uaf.history.tile_level_gains[3], Some(7));
+}

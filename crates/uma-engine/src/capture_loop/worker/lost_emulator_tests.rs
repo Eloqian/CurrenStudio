@@ -36,14 +36,16 @@ fn play(can_restart: bool, auto_relaunch_game: bool, losses: &[(CaptureLoss, u64
     let (start, mut count) = (Instant::now(), 0);
     for &(loss, seconds) in losses {
         ctx.capture_health(Some(loss), start + Duration::from_secs(seconds));
-        // The restart runs beside the capture. Its end is awaited before the next look.
-        let restarting = || svc.runtime.lock().unwrap().recovery.emulator_restarting();
-        if restarting() {
-            seen.recv_timeout(Duration::from_secs(10)).unwrap();
+        // A fast device may already be back. Count its calls, not sightings of the in-flight flag.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while svc.runtime.lock().unwrap().recovery.emulator_restarting() {
+            assert!(Instant::now() < deadline, "mock restart did not finish");
+            std::thread::yield_now();
+        }
+        for () in seen.try_iter() {
             count += 1;
             assert!(matches!(svc.snapshot().latest_flow_intent,
                 Some(uma_core::ActionIntent::Wait { reason, .. }) if reason == "restart the emulator"));
-            while restarting() { std::thread::yield_now(); }
         }
     }
     let running = *svc.run_status.read().unwrap() == SessionRunStatus::Running;

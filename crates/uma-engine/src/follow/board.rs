@@ -98,7 +98,11 @@ impl Portraits {
             };
             if let Some(seen) = &bundle.tiles[slot] {
                 (tile.gains, tile.skill_points, tile.failure_rate) = (seen.stat_gains, seen.skill_pt_gain, seen.fail_rate);
-                tile.vitality = seen.vital_delta_pct.map(|pct| pct.round() as i16);
+                // The UI adds this to the rounded current bar. Round the endpoint, not the loss.
+                tile.vitality = seen.vital_delta_pct.map(|delta| match bundle.lobby_vital_pct {
+                    Some(start) => (start + delta).round() as i16 - start.round() as i16,
+                    None => delta.round() as i16,
+                });
                 for (row, p) in seen.partners.iter().enumerate().filter(|(_, p)| p.occupied) {
                     let mut person = FollowPartner {
                         card_type: p.card_type.filter(|_| p.npc_slot.is_none()),
@@ -125,4 +129,27 @@ impl Portraits {
         });
         tiles.iter().any(|tile| tile.color.is_some() || tile.gains.iter().any(Option::is_some)).then_some(tiles)
     }
+}
+
+#[test]
+fn a_preview_rounds_the_result_once_even_if_the_bar_starts_between_ticks() {
+    let mut rt = RuntimeController::from_config(&Default::default());
+    let mut p = crate::runtime_tests::proposal("run");
+    p.turn = 26;
+    let game = crate::StateCommitter::new("test", uma_core::StateSource::Vision).commit(p).unwrap();
+    let page = crate::ObservedControls {
+        hud_turn: Some(uma_vision::VisionTurnObservation {
+            turn: Some(26), vital_pct: Some(64.53674), ..Default::default()
+        }),
+        ..Default::default()
+    };
+    rt.vision_tracker.observe_frame("test", game.identity.source_epoch, "run", game.scenario, SceneId::CultivationLobby, &page);
+    let b = rt.vision_tracker.bundle.as_mut().unwrap();
+    b.tiles[4] = Some(uma_vision::ObservedTileDetail {
+        slot: 4, stat_gains: [13, 0, 0, 0, 52].map(Some), vital_delta_pct: Some(-9.265176), ..Default::default()
+    });
+    let start = b.vital_pct_rounded().unwrap() as i16;
+    let tiles = Portraits::default().board(&rt, &game, SceneId::Training, None).unwrap();
+    assert_eq!(start + tiles[4].vitality.unwrap(), 55);
+    assert_eq!(tiles[0].vitality, None);
 }

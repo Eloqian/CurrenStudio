@@ -64,7 +64,7 @@ impl Burst {
             run_id: b.run_id.clone(), turn: b.turn, consulted: tracker.uaf.history.consulted_steps_this_turn,
         };
         let tries = self.tried.as_ref().filter(|(at, _)| *at == board).map_or(0, |(_, n)| *n);
-        let open = b.target_mask & !b.swept_mask;
+        let open = b.pending_previews();
         let slots: Vec<usize> = std::iter::once(first)
             .chain((0..5).filter(|&i| i != first && open & (1 << i) != 0)).collect();
         if tries >= TRIES {

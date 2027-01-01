@@ -122,9 +122,10 @@ impl VisionCareerTracker {
         &mut self, controls: &crate::ObservedControls, now_ms: u64,
     ) -> SweepAction {
         let done = self.bundle.as_ref().is_none_or(|b| b.conditions.is_some());
+        let reading = self.requested_pages().conditions;
         let scan = &mut self.uaf.conditions;
         let opened = *scan.opened_ms.get_or_insert(now_ms);
-        if done || now_ms.saturating_sub(opened) >= UNREAD_MS {
+        if done || (!reading && now_ms.saturating_sub(opened) >= UNREAD_MS) {
             return match controls.trainee_status.as_ref().and_then(|s| s.close_button) {
                 Some((x, y)) => SweepAction::Tap(ActionIntent::Tap {
                     x, y, reason: "close trainee conditions".into(),

@@ -95,6 +95,29 @@ fn an_unidentified_partner_keeps_her_presence_unknown() {
 }
 
 #[test]
+fn only_a_finished_history_raises_the_unseen_bond_floor() {
+    let db = Some(crate::runtime_tests::packaged_cards());
+    let mut deck = deck(RYOKA_SSR_CARD_ID);
+    deck[0].as_mut().unwrap().limit_break = Some(4);
+    let start = VisionUafHistory::starting_bond(&deck, 0, db).unwrap();
+    let floor = start + FINISHED_BOND_GAIN;
+    let mut h = VisionUafHistory { friend_stage: Some(2), friend_badge: Some(true), ..Default::default() };
+    for (used, old, observed, expected) in [
+        (4, None, None, start), (5, None, None, floor), (5, Some(24), None, floor),
+        (5, Some(80), None, 80), (5, Some(80), Some(37), 37),
+    ] {
+        (h.friend_outings_used, h.doubt.bond) = (Some(used), old);
+        let mut bonds = [None; 9];
+        bonds[0] = observed;
+        let mut cards = [UafCardToken::default(); 6];
+        cards[0].friendship = Some(start);
+        let read = h.friend_state(&deck, &bonds, &mut cards, db);
+        assert_eq!(cards[0].friendship, Some(expected));
+        assert_eq!(read.guyou_effective, expected >= UNIQUE_BOND);
+    }
+}
+
+#[test]
 fn going_out_without_a_picker_is_solo_only_while_she_cannot_be_offered() {
     let mut h = started();
     let hers = deck(RYOKA_SSR_CARD_ID);
@@ -150,6 +173,10 @@ fn a_badge_that_may_be_someone_elses_is_settled_by_the_list_of_that_turn() {
         (h.friend_stage, h.friend_outings_used, h.friend_badge) = (None, None, Some(true));
         assert!(!state(&h, &deck, Some(24)).stage_known);
         h.friend_unlisted = true;
+        let absent = state(&h, &deck, None);
+        assert!(!absent.stage_known);
+        h.keep_friend_stage(&absent);
+        assert_eq!((h.friend_stage, h.friend_outings_used), (None, None));
         assert_eq!((state(&h, &deck, Some(24)).stage, state(&h, &deck, Some(10)).stage), (1, 0));
     }
 }

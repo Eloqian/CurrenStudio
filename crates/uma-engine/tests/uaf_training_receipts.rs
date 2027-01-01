@@ -345,10 +345,21 @@ fn goldship_only_k_sweeps_single_slot_and_requires_the_model_before_spending() {
     let snap = svc.snapshot();
     let vp = snap.vision_parity.as_ref().expect("vision parity set");
     assert_eq!((vp.target_slots, vp.swept_slots), (1, 1));
-    assert_eq!(vp.solver_tier, "uaf_stopped");
+    assert_eq!(vp.solver_tier, "uaf_reading");
     assert!(vp.missing_fields.iter().any(|m| m == "uaf_solver_model_unattached"));
     assert!(snap.latest_ai_advice.is_none());
     assert!(snap.active_consumable.is_none());
     assert_eq!(dev.taps(), vec![DETAIL, CLOSE, (220, 1020)]);
+
+    // A second look may repair the readings but cannot supply a missing model.
+    for (id, page) in [(6, 2), (7, 1), (8, 2)] {
+        svc.step_observed_frame(&scene_frame(id, page), &mapper, true, id * 100);
+    }
+    let checked = svc.snapshot();
+    let vp = checked.vision_parity.unwrap();
+    assert_eq!(vp.solver_tier, "uaf_stopped", "{:?}", checked.latest_flow_intent);
+    assert!(vp.missing_fields.iter().any(|m| m == "uaf_solver_model_unattached"));
+    assert!(checked.latest_ai_advice.is_none() && checked.active_consumable.is_none());
+    assert!(dev.taps()[3..].iter().all(|p| matches!(p, (50, 1180) | (220, 1020))));
     let _ = std::fs::remove_file(journal);
 }

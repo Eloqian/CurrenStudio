@@ -55,6 +55,8 @@ impl VisionCareerTracker {
 
     pub(crate) fn on_uaf_handoff(&mut self, consultation_pending: bool) {
         self.uaf.reading = Default::default();
+        // The next reader keeps the confirmed tiles, not our scan order.
+        if let Some(b) = &mut self.bundle { b.unread_mask = 0; }
         let history = &mut self.uaf.history;
         if let Some(sent) = history.pending_action.as_ref().filter(|a| !a.kind.is_committed()) {
             self.uaf.doubted_action = Some(sent.clone());
@@ -221,12 +223,9 @@ pub(crate) fn merge_uaf_frame(
                 }
                 let mut active_levels = [None; 15];
                 for i in 0..5 {
-                    if let Some(g) = t.tile_level_gains[i]
-                        && hist.tile_level_gains[i] != Some(g)
-                    {
-                        hist.tile_level_gains[i] = Some(g);
-                        changed = true;
-                    }
+                    changed |= crate::vision_career::observe_fixed(
+                        &mut hist.tile_level_gains[i], &mut b.other_gains[i], t.tile_level_gains[i],
+                    );
                     if let (Some(col), Some(lv)) = (hist.training_colors[i], t.tile_sport_levels[i]) {
                         active_levels[col.index() * 5 + i] = Some(lv);
                     }
@@ -340,7 +339,9 @@ pub(crate) fn drive_uaf_overview_peek(
         {
             // The page opens under a flash that hides some numbers.
             let since = *tracker.uaf.overview_seen_ms.get_or_insert(now_ms);
-            if !overview_complete(ov) && now_ms.saturating_sub(since) < OVERVIEW_READ_MS {
+            if !overview_complete(ov) && (now_ms.saturating_sub(since) < OVERVIEW_READ_MS
+                || tracker.uaf.history.needs_overview_peek(turn) && tracker.requested_pages().overview)
+            {
                 return Some(SweepAction::Wait("await complete uaf sport overview"));
             }
             tracker.uaf.history.mark_peek_attempted(turn);

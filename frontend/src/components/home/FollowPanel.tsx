@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowRight, Compass, Flag, Hand, HeartPulse, LoaderCircle } from "lucide-react";
 import { GOAL_DUE, INFIRMARY, adviceTitle, behindText, closeOptions, goalText, isClose, raceLoss, reasonText, stepText } from "../../lib/followAdvice";
-import { missingHints } from "../../lib/followHints";
+import { missingHints, unseenTrainings } from "../../lib/followHints";
 import { UAF_COLORS } from "../../lib/labels";
 import { NO_PICTURE, pictureLost } from "../../lib/runSummary";
 import { turnLabel } from "../../lib/turnCalendar";
@@ -137,6 +137,15 @@ function Advice({ advice, next, board }: { advice: FollowAdvice; next: string | 
 export function FollowPanel({ follow }: { follow: FollowStatus }) {
   const { phase, turn, advice, next } = follow;
   const blocking = follow.missing.filter((item) => item.blocking);
+  // A saved preview can be matched to its partners after the deck is known.
+  const checkingFormation = blocking.some(({ code }) =>
+    code === "trainee_identity" || code === "deck_overview" || code === "support_card_id" || code === "support_limit_break");
+  const unseen = checkingFormation && follow.board
+    ? new Set(follow.board.flatMap((tile, i) =>
+        tile.gains.includes(null) || tile.skill_points === null || tile.failure_rate === null ? [i] : []))
+    : unseenTrainings(blocking);
+  const open = follow.board?.filter((tile) => tile.open).length ?? 0;
+  const left = follow.board?.filter((tile, i) => tile.open && unseen.has(i)).length ?? 0;
   const minor = missingHints(follow.missing.filter((item) => !item.blocking));
   const step = next && stepText(next, advice);
   const game = useStudioStore((s) => s.snapshot.game);
@@ -182,11 +191,28 @@ export function FollowPanel({ follow }: { follow: FollowStatus }) {
           ))}
         </div>
       )}
+      {!advice && !follow.encounter_choices && open > 0 && (left > 0 || checkingFormation) && (
+        <div className="flex items-center gap-3 text-[12px]" role="status">
+          <span className="font-bold" style={{ color: "var(--cs-ink-muted)" }}>
+            {checkingFormation ? "已查看" : "已看清"} {open - left} / {open} 项训练{checkingFormation && left === 0 && "，待核对编成"}
+          </span>
+          <div className="flex flex-1 gap-1" role="progressbar" aria-label="训练读取进度"
+            aria-valuenow={open - left} aria-valuemin={0} aria-valuemax={open}>
+            {follow.board?.map((tile, i) => tile.open && (
+              <span key={i} className="h-1.5 flex-1 rounded-full"
+                style={{ background: unseen.has(i) ? "var(--cs-border)" : "var(--cs-primary)" }} />
+            ))}
+          </div>
+        </div>
+      )}
       {!advice && step && <NextStep text={step} big />}
-      {phase === "searching" && !advice && (
+      {!advice && !step && left > 0 && (
+        <NextStep text="还有训练没看清，等数字稳定后再看。已经选中的训练不要再点。" />
+      )}
+      {phase === "searching" && (
         <p className="flex items-center gap-2 text-[16px] font-bold" style={{ color: "var(--cs-ink)" }} role="status">
           <LoaderCircle className="w-5 h-5 animate-spin" style={{ color: "var(--cs-primary)" }} />
-          正在计算
+          {advice || follow.encounter_choices ? "正在重算" : "正在计算"}
         </p>
       )}
       {phase === "waiting" && !lost && !advice && !step && blocking.length === 0 && (
@@ -195,7 +221,7 @@ export function FollowPanel({ follow }: { follow: FollowStatus }) {
         </p>
       )}
       {!advice && board}
-      {!advice && blocking.length > 0 && (
+      {blocking.length > 0 && (
         <MissingItems missing={blocking} trainingNote="没打勾的训练还没看清：" checklist={!board} />
       )}
       {follow.board && turn !== null && <FollowLevels turn={turn} />}

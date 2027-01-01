@@ -307,3 +307,49 @@ fn a_hint_is_withdrawn_when_its_training_is_or_may_be_selected() {
     assert_eq!(after(None), Some(("hold".into(), None)));
     assert_eq!(after(Some(1)), Some(("view_training".into(), Some(3))));
 }
+
+#[test]
+fn an_automatic_preview_deferred_before_handoff_is_open_in_follow() {
+    use crate::vision_sweep::VisionTrainingSweeper;
+    use uma_brain::TrainingRestriction::Unrestricted;
+    let (svc, taps, _ledger) = crate::runtime_loop::burst::tests::session(26);
+    svc.capture_state.write().unwrap().connected = true;
+    let game = svc.committer.read().unwrap().latest().unwrap().clone();
+    let id = &game.identity;
+    let mut controls = ObservedControls {
+        restriction: Some(Unrestricted), selected_training: Some(1),
+        hud_turn: Some(uma_vision::VisionTurnObservation { turn: Some(26), ..Default::default() }),
+        ..Default::default()
+    };
+    {
+        let mut rt = svc.runtime.lock().unwrap();
+        let v = &mut rt.vision_tracker;
+        v.observe_frame(&id.instance_id, id.source_epoch, &id.run_id, game.scenario, SceneId::Training, &controls);
+        v.record_swept_tile(0, uma_vision::ObservedTileDetail {
+            slot: 0, stat_gains: [Some(9); 5], skill_pt_gain: Some(3), fail_rate: Some(0),
+            vital_delta_pct: Some(-8.), ..Default::default()
+        }, None, Default::default());
+        let mut sweep = VisionTrainingSweeper::default();
+        for ms in [100, 5300] {
+            sweep.step(&game, SceneId::Training, ms, ms, &controls, v, Default::default());
+        }
+        let b = v.bundle.as_ref().unwrap();
+        assert_eq!(b.unread_mask, 2);
+        assert_eq!(b.target_mask, 31);
+        assert_eq!(b.pending_previews(), 28);
+    }
+    svc.set_run_status(SessionRunStatus::Idle);
+    svc.set_follow_enabled(true).unwrap();
+    controls.selected_tile_detail = Some(uma_vision::ObservedTileDetail {
+        slot: 1, stat_gains: [Some(4); 5], skill_pt_gain: Some(7), fail_rate: Some(0),
+        vital_delta_pct: Some(-10.), ..Default::default()
+    });
+    let mut rt = svc.runtime.lock().unwrap();
+    rt.vision_tracker.observe_frame(&id.instance_id, id.source_epoch, &id.run_id, game.scenario, SceneId::Training, &controls);
+    crate::follow::collect_training(&mut rt, SceneId::Training, &controls);
+    let b = rt.vision_tracker.bundle.as_ref().unwrap();
+    assert_eq!((b.target_mask, b.unread_mask, b.swept_mask), (31, 0, 3));
+    assert_eq!(b.tiles[0].as_ref().unwrap().skill_pt_gain, Some(3));
+    assert_eq!(b.tiles[1].as_ref().unwrap().skill_pt_gain, Some(7));
+    assert_eq!(taps.inputs(), 0);
+}

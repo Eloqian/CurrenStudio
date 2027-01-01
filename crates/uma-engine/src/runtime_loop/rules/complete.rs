@@ -5,28 +5,36 @@ use crate::vision_sweep::SweepAction;
 use crate::vision_uaf_reading::ReadingNeeds;
 use uma_core::{ActionIntent, StateSource};
 
-fn unread(rt: &mut RuntimeController, views: &std::sync::RwLock<RuntimeViews>, needs: ReadingNeeds) -> ActionIntent {
-    let status = rt.vision_tracker.observation_status("uaf_stopped", Some("uaf_input_incomplete"), needs.raw.clone());
-    views.write().expect("runtime views poisoned").vision_parity = Some(status);
-    incomplete(rt, needs)
+fn page_action(action: SweepAction) -> Option<ActionIntent> {
+    match action {
+        SweepAction::Tap(action) => Some(action),
+        SweepAction::Wait(reason) => Some(crate::scenarios::wait(reason)),
+        SweepAction::Done | SweepAction::Stuck => None,
+    }
 }
 
-/// Look again once before handing the remaining gaps to the recovery policy.
-fn incomplete(rt: &mut RuntimeController, needs: ReadingNeeds) -> ActionIntent {
+fn unread(rt: &mut RuntimeController, scene: SceneId, views: &std::sync::RwLock<RuntimeViews>, needs: ReadingNeeds) -> ActionIntent {
+    let status = rt.vision_tracker.observation_status("uaf_reading", None, needs.raw.clone());
+    views.write().expect("runtime views poisoned").vision_parity = Some(status);
+    incomplete(rt, scene, needs)
+}
+
+/// A missing observation never requests a restart. The watchdog owns a stalled game.
+fn incomplete(rt: &mut RuntimeController, scene: SceneId, needs: ReadingNeeds) -> ActionIntent {
     let tracker = &mut rt.vision_tracker;
-    let turn = tracker.bundle.as_ref().map(|b| b.turn);
-    if !tracker.uaf.reading.reread && needs.items.iter().any(|m| m.blocking && m.readable_this_turn(turn)) {
-        tracker.look_again(&needs.raw);
-        rt.vision_sweeper.reset();
-        return crate::scenarios::wait("read what is missing once more");
-    }
-    let reason = format!("uaf_input_incomplete:{}", needs.raw.join(","));
+    let plan = tracker.retry_plan(&needs);
     tracker.uaf.reading.missing = needs.items;
-    ActionIntent::Stop { reason }
+    let Some(plan) = plan else {
+        return ActionIntent::Stop { reason: format!("uaf_input_incomplete:{}", needs.raw.join(",")) };
+    };
+    tracker.look_again(&plan, scene);
+    rt.vision_sweeper.reset();
+    crate::scenarios::wait("read what is missing once more")
 }
 
 /// The page stands still while the search works, and the search ends by itself.
-/// A board that keeps changing asks anew each time, so only one answer's time is granted.
+/// A different input alone is not progress. The solver renews time only
+/// for a further answer completed on this turn.
 fn wait_for_search(rt: &mut RuntimeController) -> ActionIntent {
     let gap = rt.recovery.gap_ms;
     let waited = &mut rt.vision_tracker.uaf.reading.search_ms;
@@ -39,7 +47,7 @@ fn wait_for_search(rt: &mut RuntimeController) -> ActionIntent {
 }
 
 pub(super) fn uaf(
-    solver: Option<&uma_brain::UafSolver>,
+    solver: Option<&std::sync::Arc<uma_brain::UafSolver>>,
     views: &std::sync::RwLock<RuntimeViews>,
     rt: &mut RuntimeController,
     ctx: &mut ScenarioContext<'_>,
@@ -64,13 +72,11 @@ pub(super) fn uaf(
         && controls.uaf.consultation.as_ref().is_some_and(|page| rt.router.uaf.contradicted_by(page))
     {
         // The cards are not those the swap was chosen for.
-        if !tracker.uaf.reading.reread {
-            rt.router.uaf.reset();
-            tracker.forget_board();
-        }
+        rt.router.uaf.reset();
+        tracker.forget_board();
         let mut needs = ReadingNeeds::default();
         needs.need("uaf_training_colors", "training_color", None, true);
-        return Some(unread(rt, views, needs));
+        return Some(unread(rt, scene, views, needs));
     }
     // The date fades in after the buttons. Acting on the previous date would
     // repeat a rest or outing that has already used its turn.
@@ -105,11 +111,7 @@ pub(super) fn uaf(
         return Some(crate::scenarios::navigate(list.back_button, "return to lobby for race turn"));
     }
     if scene == SceneId::Outing && let Some(action) = tracker.drive_outing_peek(scene, controls, rt.card_db.as_ref(), now_ms) {
-        return match action {
-            SweepAction::Tap(action) => Some(action),
-            SweepAction::Wait(reason) => Some(crate::scenarios::wait(reason)),
-            SweepAction::Done | SweepAction::Stuck => None,
-        };
+        return page_action(action);
     }
     if matches!(scene, SceneId::Outing | SceneId::UafConsultation) {
         // Opened before a restart or by the player. Leave it and read the turn first.
@@ -120,19 +122,15 @@ pub(super) fn uaf(
         return (!decided).then(|| crate::scenarios::navigate(close, "close page to read the turn"));
     }
     if scene == SceneId::SystemModal
-        && let Some(SweepAction::Tap(action)) = tracker.drive_deck(scene, controls)
+        && let Some(action) = tracker.drive_deck(scene, controls)
     {
-        return Some(action);
+        return page_action(action);
     }
     if scene == SceneId::SystemModal
         && controls.trainee_status.is_some()
         && !rt.vision_skill_shop.inspecting_aptitudes()
     {
-        return match tracker.drive_condition_page(controls, now_ms) {
-            SweepAction::Tap(action) => Some(action),
-            SweepAction::Wait(reason) => Some(crate::scenarios::wait(reason)),
-            SweepAction::Done | SweepAction::Stuck => None,
-        };
+        return page_action(tracker.drive_condition_page(controls, now_ms));
     }
     if !matches!(
         scene,
@@ -192,7 +190,7 @@ pub(super) fn uaf(
             )
         }
     };
-    if progress {
+    if progress && !tracker.uaf.reading.reread {
         rt.router.note_sweep_progress(now_ms);
     }
     match action {
@@ -202,7 +200,7 @@ pub(super) fn uaf(
             for slot in (0..5).filter(|slot| pending & (1 << slot) != 0) {
                 needs.need(&format!("tile_{}", slot + 1), "training_slot", Some(slot), true);
             }
-            Some(unread(rt, views, needs))
+            Some(unread(rt, scene, views, needs))
         }
         SweepAction::Tap(a) => {
             rt.burst.begin(&a, &rt.vision_tracker, now_ms);
@@ -211,7 +209,7 @@ pub(super) fn uaf(
         SweepAction::Wait(reason) => Some(crate::scenarios::wait(reason)),
         SweepAction::Done => {
             let (status, needs) = materialize_vision_solve(solver, rt, game, ctx.config)?;
-            after_solve(status, needs, views, rt)
+            after_solve(status, needs, views, rt, scene)
         }
     }
 }
@@ -222,13 +220,18 @@ fn after_solve(
     needs: ReadingNeeds,
     views: &std::sync::RwLock<RuntimeViews>,
     rt: &mut RuntimeController,
+    scene: SceneId,
 ) -> Option<ActionIntent> {
     let searching = status.solver_tier == super::solve::UAF_SEARCHING;
     views.write().expect("runtime views poisoned").vision_parity = Some(status);
     if searching {
         return Some(wait_for_search(rt));
     }
-    (!needs.complete()).then(|| incomplete(rt, needs))
+    if !needs.complete() {
+        return Some(incomplete(rt, scene, needs));
+    }
+    rt.vision_tracker.uaf.reading.missing.clear();
+    None
 }
 
 #[cfg(test)]
@@ -237,7 +240,7 @@ mod tests {
     use crate::watchdog::StallLevel;
 
     #[test]
-    fn a_missing_mood_returns_to_the_lobby_once_and_keeps_the_five_previews() {
+    fn a_missing_mood_keeps_all_five_previews_until_the_lobby_is_read() {
         let (svc, taps, _ledger) = crate::runtime_loop::burst::tests::session(26);
         let game = svc.committer.read().unwrap().latest().unwrap().clone();
         let mut owner = svc.runtime.lock().unwrap();
@@ -251,9 +254,7 @@ mod tests {
             if mood { needs.need("mood", "mood", None, true); }
             needs
         };
-        assert!(matches!(incomplete(rt, missing(false)), ActionIntent::Stop { .. }));
-        assert!(!rt.vision_tracker.uaf.reading.reread);
-        assert!(matches!(incomplete(rt, missing(true)), ActionIntent::Wait { .. }));
+        assert!(matches!(incomplete(rt, SceneId::Training, missing(true)), ActionIntent::Wait { .. }));
         let training = ObservedControls { selected_training: Some(3), dismiss_notice: Some((12, 35)), ..Default::default() };
         let (action, _) = rt.vision_sweeper.step(&game, SceneId::Training, 2, 2, &training, &mut rt.vision_tracker, Default::default());
         assert!(matches!(action, SweepAction::Tap(ActionIntent::Tap { x: 12, y: 35, .. })));
@@ -272,12 +273,17 @@ mod tests {
         let board = rt.vision_tracker.bundle.as_ref().unwrap();
         assert_eq!((board.mood, board.swept_mask, board.sweep_complete), (Some(5), 31, true));
         assert!(board.tiles.iter().all(Option::is_some));
-        assert!(matches!(incomplete(rt, missing(true)), ActionIntent::Stop { .. }));
+        let count = board.input_rev;
+        for _ in 0..3 {
+            assert!(matches!(incomplete(rt, SceneId::CultivationLobby, missing(true)), ActionIntent::Wait { .. }));
+            let board = rt.vision_tracker.bundle.as_ref().unwrap();
+            assert_eq!((board.swept_mask, board.lobby_vital_pct, board.input_rev), (31, Some(80.), count));
+        }
         assert_eq!(taps.inputs(), 0);
     }
 
     #[test]
-    fn a_hidden_bond_survives_one_reread_then_stops_without_a_training_tap() {
+    fn a_hidden_bond_is_read_again_without_confirming_the_selected_training() {
         use uma_vision::{ObservedDeckSlot, ObservedPartner, ObservedTileDetail};
         let (svc, taps, _ledger) = crate::runtime_loop::burst::tests::session(10);
         let game = svc.committer.read().unwrap().latest().unwrap().clone();
@@ -309,7 +315,7 @@ mod tests {
                 vital_delta_pct: Some(-6.), ..Default::default()
             }, None, refs);
         }
-        for attempt in 0..2 {
+        for attempt in 0..3 {
             let v = &mut rt.vision_tracker;
             v.bundle.as_mut().unwrap().lobby_vital_pct = Some(80.);
             for elapsed in [0, 5100] {
@@ -320,11 +326,16 @@ mod tests {
             assert!(v.bundle.as_ref().unwrap().tiles[2].is_none());
             let (_, needs) = v.assemble_uaf_input(&Default::default(), None, Some(db), Default::default()).unwrap();
             assert!(needs.items.iter().any(|m| m.blocking && m.slot == Some(2) && m.code == "training_slot"));
-            let intent = incomplete(rt, needs);
-            if attempt == 0 {
-                assert!(matches!(intent, ActionIntent::Wait { .. }));
-            } else {
-                assert!(matches!(intent, ActionIntent::Stop { reason } if reason.starts_with("uaf_input_incomplete:")));
+            // This fixture has no installed calendar. Keep only this page and the lost history.
+            let mut gaps = ReadingNeeds::default();
+            gaps.need("tile_3", "training_slot", Some(2), true);
+            gaps.need("previous_turn_action", "previous_turn_action", None, true);
+            assert!(matches!(incomplete(rt, SceneId::Training, gaps), ActionIntent::Wait { .. }));
+            let board = rt.vision_tracker.bundle.as_ref().unwrap();
+            assert_eq!(board.swept_mask, 0b11011);
+            assert_eq!(board.target_mask & !board.swept_mask, 1 << 2);
+            if attempt > 0 {
+                assert!(board.has_training_baseline(), "no second lobby detour for a tile");
             }
         }
         assert_eq!(taps.inputs(), 0);
@@ -363,11 +374,9 @@ mod tests {
             assert!(rt.router.uaf.plan_consultation(run, game.turn, RedToBlue, 2, cards, 0));
             let mut ctx = ScenarioContext::new(&game, &page, &cfg, 1000);
             let intent = uaf(None, &views, &mut rt, &mut ctx, &controls, 1000).unwrap();
-            if attempt == 1 {
-                assert!(matches!(intent, ActionIntent::Wait { .. }));
-            } else {
-                assert!(matches!(intent, ActionIntent::Stop { reason } if reason == "uaf_input_incomplete:uaf_training_colors"));
-            }
+            assert!(matches!(intent, ActionIntent::Wait { .. }), "attempt {attempt}");
+            assert!(rt.vision_tracker.uaf.reading.decided.is_none());
+            assert!(rt.router.uaf.pre_swap_colors().is_none());
         }
 
         stop_proof::reset_for_restart(&mut rt, "uaf_input_incomplete");
@@ -418,7 +427,7 @@ mod tests {
         for second in 0..=seconds {
             frozen |= rt.recovery.observe_frame_semantic(&frame(second), SceneId::Training, Some((64, 1)), false, second * 1_000);
             let status = rt.vision_tracker.observation_status(super::super::solve::UAF_SEARCHING, None, Vec::new());
-            let action = after_solve(status, ReadingNeeds::default(), &views, &mut rt);
+            let action = after_solve(status, ReadingNeeds::default(), &views, &mut rt, SceneId::Training);
             assert!(matches!(action, Some(ActionIntent::Wait { reason, .. }) if reason == "await uaf search"));
         }
         (rt.router.evaluate_watchdog(seconds * 1_000, SceneId::Training, false).level, frozen)

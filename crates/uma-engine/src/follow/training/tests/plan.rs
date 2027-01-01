@@ -134,6 +134,24 @@ fn the_training_chosen_with_a_swap_stays_advised_only_on_the_expected_board() {
     let mut two = start(vec![red_to_blue(), FollowSwap { from: Yellow, to: Blue }], before);
     assert_eq!(advised(&mut two, 2, [Blue, Yellow, Blue, Yellow, Blue]).map(|a| (a.0, a.2)), Some((FollowKind::Consult, 1)));
     assert_eq!(advised(&mut two, 1, [Blue; 5]).map(|a| (a.0, a.2)), Some((FollowKind::Train, 0)));
+
+    // The count on the lobby has changed. Do not repeat the swap in the window
+    // before the trainings show which cards it changed.
+    let mut pending = start(vec![red_to_blue()], [Red; 5]);
+    pending.follow.plan.as_mut().unwrap().advice.reasons.push(crate::follow::advice::reason("encounter_agrees", None));
+    let mut lobby = hud(9);
+    lobby.uaf.lobby = Some(uma_vision::UafLobbyObservation { consultations_remaining: Some(2), ..Default::default() });
+    let mut modal = ObservedControls::default();
+    modal.uaf.consultation = Some(uma_vision::UafConsultationObservation {
+        modal_visible: true, after_board: [Some(Blue); 5], ..Default::default()
+    });
+    for (scene, page, want) in [(SceneId::CultivationLobby, lobby, "open_training"), (SceneId::UafConsultation, modal, "close_page")] {
+        let game = capture(&mut pending.follow, &mut pending.rt, "test", SourceEpoch(1), scene, &page);
+        let (status, _) = pending.follow.observe(&pending.rt, &game, scene, &page, &AppConfig::default(), None, None);
+        assert_eq!(status.next.unwrap().code, want);
+    }
+    assert_eq!(advised(&mut pending, 2, [Blue; 5]),
+        kept(FollowKind::Train, 0, &["linked", "encounter_agrees", "chosen_with_swap"]));
 }
 
 /// 25 Dec, turn 22: one number flickered, and every change started the search again.
@@ -153,18 +171,17 @@ fn two_equal_readings_hold_until_another_training_is_shown() {
 /// differently, and the advice was gone while the player tapped it.
 #[test]
 fn the_advice_stays_until_the_search_has_judged_the_new_reading() {
-    let solver = Arc::new(UafSolver::default());
     let asked = |skill_pt, left, decision: Result<UafAction, &str>| {
         let mut input = UafTurnInput { skill_pt: Some(skill_pt), ..Default::default() };
         (input.state.training_colors, input.state.consultations_remaining) = ([Some(UafSportColor::Red); 5], Some(left));
-        Cached { input, objective_hash: String::new(), solver: Arc::clone(&solver), decision: decision.map(|action| UafDecision {
+        Cached { input, decision: decision.map(|action| UafDecision {
             forecast: None,
             source: uma_brain::UafDecisionSource::Search { revision: "test".into(), rollouts: 1 }, action,
             value_mean: 0., value_stdev: 0., value: 0., elapsed_ms: 1., top_candidates: Vec::new(),
-        }).map_err(str::to_owned) }
+        }).map(Answer::Full).map_err(str::to_owned) }
     };
     let mut follow = FollowTraining::default();
-    let shown = |follow: &FollowTraining| follow.cached.as_ref().map(|c| c.decision.as_ref().map(|d| d.action).map_err(String::as_str).unwrap());
+    let shown = |follow: &FollowTraining| follow.cached.as_ref().map(|c| c.decision.as_ref().unwrap().action().unwrap());
     let pending = Err(uma_brain::UAF_SEARCH_PENDING);
     assert!(!follow.answered(asked(100, 3, pending)) && follow.cached.is_none());
     assert!(follow.answered(asked(100, 3, Ok(UafAction::Rest))));
@@ -176,11 +193,47 @@ fn the_advice_stays_until_the_search_has_judged_the_new_reading() {
     assert_eq!(shown(&follow), Some(UafAction::Outing));
     // Other cards make the old choice worthless.
     assert!(!follow.answered(asked(101, 2, pending)) && follow.cached.is_none());
+    for change in 0..6 {
+        let train = UafAction::Train { slot: 3, consultation: uma_core::UafConsultationKind::None };
+        assert!(follow.answered(asked(100, 3, Ok(train))));
+        let mut now = asked(101, 3, pending);
+        match change {
+            0 => now.input.allowed_train_mask &= !(1 << 3),
+            1 => now.input.locked_training_id = Some(1),
+            2 => now.input.state.training_colors[1] = Some(UafSportColor::Blue),
+            3 => now.input.turn += 1,
+            4 => now.input.allowed_train_mask &= !(1 << 1),
+            _ => now.input.consulted_steps += 1,
+        }
+        assert!(!follow.answered(now) && follow.cached.is_none(), "change {change}");
+    }
     // A program that is broken, or refuses the board, would only say so again.
     for reason in ["uaf_search_exited", "uaf_search_start: missing", "uaf_search_invalid: stats/caps"] {
         assert!(follow.answered(asked(101, 2, Err(reason))));
         assert_eq!(follow.cached.as_ref().unwrap().decision.as_ref().err().map(String::as_str), Some(reason));
     }
+}
+
+#[test]
+fn the_companion_choice_keeps_the_outing_estimate_visible() {
+    let cfg = AppConfig::default();
+    let mut rt = RuntimeController::from_config(&cfg);
+    let mut follow = crate::follow::FollowSession::default();
+    let game = capture(&mut follow.training, &mut rt, "test", SourceEpoch(1), SceneId::Training, &tile(9, 0));
+    follow.training.cached = Some(Cached {
+        input: UafTurnInput { turn: 9, ..Default::default() },
+        decision: Ok(Answer::Compared(UafAction::Outing, "history_comparison")),
+    });
+    let list = ObservedControls {
+        continue_button: Some((12, 18)), outing: uma_vision::ObservedOutingModal {
+            buttons: vec![(0, (12, 18))], trainee_tap: Some((12, 18)), ..Default::default()
+        }, ..Default::default()
+    };
+    let r = follow.observe(&mut rt, &game, SceneId::Outing, &list, &cfg, None);
+    let choice = r.status.advice.unwrap();
+    assert_eq!(choice.kind, FollowKind::OutingAlone);
+    assert!(choice.reasons.iter().any(|r| r.code == "history_comparison"));
+    assert!(r.advice.is_none());
 }
 
 /// One lobby picture was taken for a tournament. The next one shows that nothing is due.
@@ -223,7 +276,7 @@ fn a_doubled_portrait_is_looked_at_again_once_and_a_better_reading_settles_it() 
         let doubled: Vec<_> = status.missing.iter().filter(|m| m.code == "training_person").filter_map(|m| m.slot).collect();
         // The other gaps of this small career are no part of the question.
         let only = FollowStatus { missing: status.missing.into_iter().filter(|m| m.code == "training_person").collect(), ..Default::default() };
-        let next = crate::follow::advice::next_step(SceneId::Training, &page, &only, follow.views.0);
+        let next = crate::follow::advice::next_step(SceneId::Training, &page, &only, follow.views.0, &rt.vision_tracker);
         (doubled, next.map(|step| (step.code, step.slot)))
     };
     let named = |code: &str, slot| Some((code.to_owned(), Some(slot)));

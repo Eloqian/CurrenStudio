@@ -349,7 +349,7 @@ impl RuntimeFrameBridge {
                 ctx.event_title_due = rt.untitled_event.title_due();
 
                 let turn_res = rules::drive_vision_turn(
-                    self.solve.uaf_solver().as_deref(), &self.runtime_views, &mut rt, &mut ctx, &controls, frame, mapper, now_ms,
+                    self.solve.uaf_solver().as_ref(), &self.runtime_views, &mut rt, &mut ctx, &controls, frame, mapper, now_ms,
                 );
                 if rt.vision_skill_shop.take_plan_dirty() {
                     committed_any = true;

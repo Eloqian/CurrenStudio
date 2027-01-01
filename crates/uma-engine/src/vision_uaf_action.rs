@@ -49,10 +49,15 @@ pub(super) const BASE_GAIN: u8 = 3;
 const RESTED_GAIN: u8 = 3;
 /// Added by the number of support cards on the training.
 const CARD_GAIN: [u8; 6] = [0, 1, 2, 2, 3, 3];
+/// R9 level gain with five linked cards, friendship and the post-rest bonus.
+pub(crate) const MAX_SPORT_GAIN: u8 = 2 * (BASE_GAIN + CARD_GAIN[5]) + 5 + RESTED_GAIN;
 
 /// The most this training can gain in the turn after a training. A friendship
 /// training doubles the gain, and a card of the scenario adds one more.
 fn most_after_training(partners: &[ObservedPartner], types: &[Option<u8>; 6]) -> Option<u8> {
+    if !VisionUafHistory::identified_partners(partners) {
+        return None;
+    }
     let cards = || partners.iter().filter(|p| p.npc_slot.is_none());
     let n = cards().count();
     let gain = BASE_GAIN + CARD_GAIN.get(n)?;
@@ -192,34 +197,63 @@ impl VisionCareerTracker {
 }
 
 impl VisionUafHistory {
-    /// Whether the turn before was a training, read from the level gains when nobody
-    /// watched that turn. Pages that fit both answers leave it unknown.
+    /// An uncapped gain can rule out a training, a rest, or neither. Opposing
+    /// readings belong to this board and must be checked before comparing histories.
+    pub(crate) fn previous_from_gains(
+        &self, turn1: u16, tiles: &[Option<ObservedTileDetail>; 5], types: &[Option<u8>; 6],
+    ) -> Result<Option<bool>, u8> {
+        if turn1 < 2 {
+            return Ok(None);
+        }
+        let current_level = |i: usize| {
+            let sport = self.training_colors[i]?.index() * 5 + i;
+            self.sport_levels[sport].filter(|_| self.sport_level_last_turn[sport] == Some(turn1))
+        };
+        let (mut trained, mut rested) = (0, 0);
+        let (mut complete, mut capped) = (true, false);
+        for (i, tile) in tiles.iter().enumerate() {
+            let Some((level, gain)) = current_level(i).zip(self.level_gain(i, turn1)) else {
+                complete = false;
+                continue;
+            };
+            let most = tile.as_ref().and_then(|t| most_after_training(&t.partners, types));
+            complete &= most.is_some();
+            // A gain cut short at 100 says nothing about the previous action.
+            if level.saturating_add(gain) >= 100 {
+                capped = true;
+                continue;
+            }
+            if gain < BASE_GAIN + RESTED_GAIN {
+                trained |= 1 << i;
+            }
+            if most.is_some_and(|limit| gain > limit) {
+                rested |= 1 << i;
+            }
+        }
+        // A later page can still contradict a partial reading. A rest also
+        // needs every gain uncapped, as a missed partner can look like a bonus.
+        match (trained, rested) {
+            (0, 0) => Ok(None),
+            (_, 0) => Ok(complete.then_some(false)),
+            (0, _) => Ok((complete && !capped).then_some(true)),
+            _ => Err(match self.last_turn_not_train {
+                Some(false) => rested,
+                Some(true) => trained,
+                None => trained | rested,
+            }),
+        }
+    }
+
     pub(crate) fn read_previous_action(
         &mut self, turn1: u16, tiles: &[Option<ObservedTileDetail>; 5], types: &[Option<u8>; 6],
     ) {
-        if self.last_turn_not_train.is_some() || turn1 < 2 {
-            return;
-        }
-        // Close to level 100 a gain can be cut short.
-        let gains: [Option<u8>; 5] = std::array::from_fn(|i| {
-            let sport = self.training_colors[i]?.index() * 5 + i;
-            // An older level may be too low to show that.
-            let level = self.sport_levels[sport].filter(|_| self.sport_level_last_turn[sport] == Some(turn1))?;
-            self.tile_level_gains[i].filter(|gain| level.saturating_add(*gain) < 100)
-        });
-        let trained = gains.iter().flatten().any(|&gain| gain < BASE_GAIN + RESTED_GAIN);
-        let rested = gains.iter().zip(tiles).any(|(gain, tile)| {
-            gain.zip(tile.as_ref().and_then(|t| most_after_training(&t.partners, types)))
-                .is_some_and(|(gain, most)| gain > most)
-        });
-        self.last_turn_not_train = match (trained, rested) {
-            (true, false) => Some(false),
-            // A partner that was not recognized must not pass for a bonus.
-            (false, true) if gains.iter().all(Option::is_some) => Some(true),
-            _ => return,
-        };
-        if trained && !self.races.contains_key(&(turn1 - 1)) {
-            self.non_race_turns |= 1u128 << (turn1 - 2);
+        if self.last_turn_not_train.is_none()
+            && let Ok(Some(rested)) = self.previous_from_gains(turn1, tiles, types)
+        {
+            self.last_turn_not_train = Some(rested);
+            if !rested && !self.races.contains_key(&(turn1 - 1)) {
+                self.non_race_turns |= 1u128 << (turn1 - 2);
+            }
         }
     }
 }

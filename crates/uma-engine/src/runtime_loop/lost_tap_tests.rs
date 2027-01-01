@@ -415,9 +415,24 @@ fn a_lost_close_of_the_trainee_status_is_sent_again() {
 }
 
 #[test]
-fn a_training_page_that_stays_unread_is_rescanned_after_the_game_restarts() {
+fn missing_training_data_keeps_reading_and_a_frozen_page_restarts_the_game() {
+    frozen_training(115_000, "no_progress");
+}
+
+#[test]
+fn the_first_lobby_after_a_watchdog_restart_can_resume_training() {
+    frozen_training(67_000, "watchdog_stall");
+}
+
+fn frozen_training(stall_ms: u64, reason: &str) {
     use SceneId::{CultivationLobby as Lobby, Training};
     let mut game = Game::new(57, AppConfig::default());
+    {
+        let mut rt = game.svc.runtime.lock().unwrap();
+        rt.recovery.use_injected_time();
+        rt.ops.use_injected_time();
+        rt.router.note_sweep_progress(0);
+    }
     let lobby = ObservedControls {
         training_entry: Some(NEXT), illness: Some(false),
         hud_turn: Some(uma_vision::VisionTurnObservation { vital_pct: Some(80.), ..Default::default() }),
@@ -444,12 +459,16 @@ fn a_training_page_that_stays_unread_is_rescanned_after_the_game_restarts() {
     assert!(game.intent().contains("read what is missing"), "{}", game.intent());
     assert_eq!(game.see(6_000, Training, &unread), [PREV]);
     assert_eq!(game.see(6_500, Lobby, &lobby), [NEXT]);
-    for ms in [7_000, 12_100, 13_100, 14_100, 15_100, 16_100] {
+    for ms in [7_000, 12_100, 13_100, 14_100, 15_100, 16_100, 18_000, 24_000] {
         assert!(game.see(ms, Training, &unread).is_empty());
+        assert_eq!(game.launches(), 0, "{}", game.intent());
+        assert_eq!(game.svc.snapshot().run_status, SessionRunStatus::Running);
     }
+    // An actual stall is still owned by the watchdog.
+    assert!(game.see(stall_ms, Training, &unread).is_empty());
     assert_eq!(game.launches(), 1, "{}", game.intent());
     assert_eq!(game.svc.snapshot().run_status, SessionRunStatus::Running);
-    assert_eq!(game.svc.export_diagnostics()["career"]["last_restart"]["reason_code"], "uaf_input_incomplete");
+    assert_eq!(game.svc.export_diagnostics()["career"]["last_restart"]["reason_code"], reason);
     {
         let rt = game.svc.runtime.lock().unwrap();
         let tracker = &rt.vision_tracker;
@@ -458,7 +477,8 @@ fn a_training_page_that_stays_unread_is_rescanned_after_the_game_restarts() {
         assert_eq!(tracker.uaf.history.last_turn_not_train, Some(true));
         assert!(!tracker.uaf.reading.reread);
     }
-    assert_eq!(game.see(26_000, Lobby, &lobby), [NEXT]);
+    assert_eq!(game.see(stall_ms + 10_000, Lobby, &lobby), [NEXT], "{}", game.intent());
+    assert_eq!(game.launches(), 1);
     assert!(game.receipts().is_empty());
 }
 

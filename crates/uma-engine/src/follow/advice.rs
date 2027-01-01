@@ -1,5 +1,5 @@
 //! The one thing to do now, why, and what the other choices are worth.
-use super::{FollowMissing, FollowStatus};
+use super::FollowStatus;
 use crate::ObservedControls;
 use serde::{Deserialize, Serialize};
 use uma_brain::{UafDecision, UafTurnInput};
@@ -95,12 +95,14 @@ impl FollowAdvice {
     }
 
     pub(super) fn of_decision(decision: &UafDecision, input: &UafTurnInput) -> Self {
-        let (kind, slot, swaps) = parts(decision.action);
-        let mut advice = Self::new(kind);
-        (advice.slot, advice.swaps) = (slot, swaps);
-        advice.reasons = facts(decision.action, input);
+        let mut advice = Self::of_action(decision.action, input);
         advice.options = options(decision);
         advice
+    }
+
+    pub(super) fn of_action(action: UafAction, input: &UafTurnInput) -> Self {
+        let (kind, slot, swaps) = parts(action);
+        Self { slot, swaps, reasons: facts(action, input), ..Self::new(kind) }
     }
 }
 
@@ -187,57 +189,50 @@ fn facts(action: UafAction, input: &UafTurnInput) -> Vec<FollowReason> {
 
 /// A training that was opened this often and still lacks something will not show it a third time.
 const VIEWS: u8 = 2;
-const TRAINING: [&str; 9] = ["training_slot", "training_person", "training_gain", "training_skill_points",
-    "training_failure_rate", "training_preview", "training_restriction", "training_color", "consultation_count"];
 
 /// Where the missing values are. Values that have been read stay, so this names one page
 /// at a time and never a training that is already selected: a second tap would start it.
 /// `views` counts how often each training was opened this turn.
-pub(super) fn next_step(scene: SceneId, controls: &ObservedControls, status: &FollowStatus, views: [u8; 5]) -> Option<FollowStep> {
-    let selected = controls.selected_training.and_then(|s| usize::try_from(s).ok()).filter(|_| scene == SceneId::Training);
-    let on_training = |m: &FollowMissing| TRAINING.contains(&m.code.as_str()) || m.code == "npc_bonds";
-    let missing: Vec<&FollowMissing> = status.missing.iter().filter(|m| m.blocking && m.readable_this_turn(status.turn))
-        .filter(|m| {
-            // A portrait that is wrong is read already. Waiting on its page brings nothing new.
-            let on_screen = m.slot == selected && m.code != "training_person";
-            on_screen || !on_training(m) || m.slot.is_none_or(|slot| views.get(slot).is_none_or(|&n| n < VIEWS))
-        })
-        .collect();
-    let any = |codes: &[&str]| missing.iter().any(|m| codes.contains(&m.code.as_str()));
-    let unread = |slot: usize| missing.iter().any(|m| m.slot == Some(slot) && on_training(m));
-    let formation = any(&["career_changed", "trainee_identity", "deck_overview", "support_card_id", "support_limit_break"]);
-    // The levels can settle recent results. A lost result never hides other readings.
-    let results = any(&["tournament_wins"]);
+pub(super) fn next_step(
+    scene: SceneId, controls: &ObservedControls, status: &FollowStatus, views: [u8; 5],
+    tracker: &crate::vision_career::VisionCareerTracker,
+) -> Option<FollowStep> {
+    let selected = controls.selected_training.and_then(|s| usize::try_from(s).ok()).filter(|&s| scene == SceneId::Training && s < 5);
+    let badge = controls.uaf.lobby.as_ref().and_then(|l| l.friend_badge);
+    let mut plan = tracker.reading_plan(&status.missing, status.turn, badge);
+    // Finish collecting rewards first. The formation page can identify
+    // partners from saved previews without spending their second view.
+    if plan.formation && let Some(board) = &tracker.bundle {
+        plan.tiles &= !board.swept_mask;
+    }
+    let unread = |slot: usize| plan.tiles & (1 << slot) != 0 &&
+        (views[slot] < VIEWS || selected == Some(slot) && !status.missing.iter()
+            .any(|m| m.blocking && m.code == "training_person" && m.slot == Some(slot)));
     match scene {
-        SceneId::Training if results => step("back_to_lobby", None),
-        SceneId::CultivationLobby if results => step("open_overview", None),
-        // The one to look at may be the selected one.
+        SceneId::Training if plan.results => step("back_to_lobby", None),
+        SceneId::CultivationLobby if plan.results => step("open_overview", None),
         SceneId::Training if selected.is_none() && (0..5).any(unread) => step("hold", None),
         SceneId::Training => {
             let first = selected.map_or(0, |s| s + 1);
             if let Some(slot) = (first..first + 5).map(|s| s % 5).find(|&s| Some(s) != selected && unread(s)) {
                 return step("view_training", Some(slot));
             }
-            if selected.is_some_and(unread) || any(&["training_restriction", "training_color", "consultation_count"]) {
+            if selected.is_some_and(unread) || plan.header {
                 return step("hold", selected);
             }
-            // The lobby asks for the outing list whenever its button has the badge.
-            missing.iter().any(|m| m.code != "friend_encounter")
-                .then(|| step("back_to_lobby", None)).flatten()
+            if plan.via_lobby() { step("back_to_lobby", None) } else { None }
         }
-        SceneId::CultivationLobby if formation => step("open_formation", None),
-        SceneId::CultivationLobby if any(&["conditions"]) => step("open_details", None),
-        // The totals fade in after the buttons and most often settle the levels.
-        SceneId::CultivationLobby if any(&["sport_level", "color_totals"])
+        SceneId::CultivationLobby if plan.formation => step("open_formation", None),
+        SceneId::SystemModal if controls.career_menu_formation.is_some() && plan.formation => step("open_formation", None),
+        SceneId::CultivationLobby if plan.conditions => step("open_details", None),
+        SceneId::CultivationLobby if plan.overview
             && controls.uaf.lobby.as_ref().is_some_and(|l| !l.color_totals.contains(&None)) => step("open_overview", None),
-        SceneId::CultivationLobby if any(&["friend_stage"])
-            && controls.uaf.lobby.as_ref().and_then(|l| l.friend_badge) == Some(true) => step("open_outing", None),
-        SceneId::CultivationLobby if any(&TRAINING) || missing.iter().any(|m| m.code == "npc_bonds" && m.slot.is_some()) =>
-            step("open_training", None),
-        SceneId::CultivationLobby => None,
-        SceneId::UafSportOverview => step(if any(&["sport_level", "color_totals"]) { "hold" } else { "close_page" }, None),
-        SceneId::SystemModal if controls.trainee_status.is_some() && any(&["conditions"]) => step("scroll_down", None),
-        SceneId::SystemModal if controls.formation_summary && formation => step("hold", None),
+        SceneId::CultivationLobby if plan.outing && badge == Some(true) => step("open_outing", None),
+        SceneId::CultivationLobby if plan.header || (0..5).any(unread) => step("open_training", None),
+        SceneId::UafConsultation if controls.uaf.consultation.as_ref().is_some_and(|p| p.modal_visible) => step("close_page", None),
+        SceneId::UafSportOverview => step(if plan.overview { "hold" } else { "close_page" }, None),
+        SceneId::SystemModal if controls.trainee_status.is_some() && plan.conditions => step("scroll_down", None),
+        SceneId::SystemModal if controls.formation_summary && plan.formation => step("hold", None),
         SceneId::SystemModal if controls.formation_summary || controls.trainee_status.is_some() => step("close_page", None),
         _ => None,
     }

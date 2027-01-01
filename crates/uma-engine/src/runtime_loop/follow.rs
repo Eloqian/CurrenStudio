@@ -116,7 +116,8 @@ impl RuntimeFrameBridge {
             || !reading.missing_fields.is_empty()
             || !reading.missing_cards.is_empty();
         let parity = has_observation.then(|| {
-            let tier = if reading.status.advice.as_ref().is_some_and(|a| a.reasons.iter().any(|r| r.code == "history_comparison")) {
+            let tier = if reading.status.encounter_choices.is_some() || reading.status.advice.as_ref()
+                .is_some_and(|a| a.reasons.iter().any(|r| matches!(r.code.as_str(), "history_comparison" | "encounter_agrees"))) {
                 crate::vision_uaf_reading::comparison::TIER
             } else if reading.advice.is_some() {
                 "uaf_nn"

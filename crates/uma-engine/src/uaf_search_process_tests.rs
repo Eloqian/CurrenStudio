@@ -64,15 +64,23 @@ fn a_program_that_ends_at_once_is_reported() {
     assert!(UafSearchProcess::start(Path::new("no-such-program.exe"), "ab", "r82", UafSearchProfile::Full.into()).unwrap_err().starts_with("uaf_search_start"));
 }
 
+fn test_process() -> (UafSearchProcess, Receiver<Event>) {
+    let (events, inbox) = channel();
+    let state = Mutex::new(SearchState { settings: UafSearchProfile::Fast.into(), asked: None });
+    (UafSearchProcess { revision: "r83", events, state }, inbox)
+}
+
+fn request(turn: f32) -> UafSearchRequest {
+    UafSearchRequest { race: false, features: vec![turn], meta: UafSearchMeta {
+        uma_id: 1, support_ids: Vec::new(), skill_pt: 0, comp_color_wins: Vec::new(), repeat_pairs: Vec::new(), missing: Vec::new(),
+    } }
+}
+
 /// 25 December: one refused board was sent nine times, always with the same answer.
 #[test]
 fn a_refused_board_is_not_sent_again_and_a_missing_answer_is() {
-    let request = |turn| UafSearchRequest { race: false, features: vec![turn], meta: UafSearchMeta {
-        uma_id: 1, support_ids: Vec::new(), skill_pt: 0, comp_color_wins: Vec::new(), repeat_pairs: Vec::new(), missing: Vec::new(),
-    } };
     for (reason, sent) in [("uaf_search_invalid: stats/caps", 1), ("uaf_search_no_answer", 2)] {
-        let (events, inbox) = channel();
-        let search = UafSearchProcess { revision: "r83", events, asked: Mutex::new(None) };
+        let (search, inbox) = test_process();
         let mut asked = 0;
         let mut poll = |turn| {
             let known = search.poll(&request(turn));
@@ -87,6 +95,33 @@ fn a_refused_board_is_not_sent_again_and_a_missing_answer_is() {
         assert_eq!((poll(1.), poll(1.)), (None, Some(Err(reason.to_owned()))));
         for _ in 0..2 { poll(1.); }
         assert_eq!(asked, sent, "{reason}");
+    }
+}
+
+#[test]
+fn a_profile_change_discards_pending_unread_and_cached_answers() {
+    let request = request(1.);
+    let answer = Ok(UafSearchReply { forecast: None, action: 50, behind: vec![], race_loss: None, rollouts: 1, elapsed_ms: 1 });
+    for (sent, read) in [(false, false), (true, false), (true, true)] {
+        let (search, inbox) = test_process();
+        assert_eq!(search.poll(&request), None);
+        let Event::Ask(old) = inbox.try_recv().unwrap() else { panic!() };
+        if sent { old.answer.send(answer.clone()).unwrap(); }
+        if read { assert_eq!(search.poll(&request), Some(answer.clone())); }
+        let full = UafSearchProfile::Full.into();
+        search.set_search(full);
+        if !sent { let _ = old.answer.send(answer.clone()); }
+        assert_eq!(search.poll(&request), None);
+        assert!(matches!(inbox.try_recv(), Ok(Event::Settings(s)) if s == full));
+        let Event::Ask(new) = inbox.try_recv().unwrap() else { panic!() };
+        search.set_search(full);
+        new.answer.send(answer.clone()).unwrap();
+        assert_eq!(search.poll(&request), Some(answer.clone()));
+        search.set_search(full);
+        assert_eq!(search.poll(&request), Some(answer.clone()));
+        assert!(inbox.try_recv().is_err());
+        search.set_search(UafSearchSettings { threads: 1, ..full });
+        assert_eq!(search.poll(&request), None);
     }
 }
 

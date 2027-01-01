@@ -152,7 +152,7 @@ fn preview_deadline_without_a_known_selection_taps_nothing_and_keeps_what_was_re
 #[test]
 fn preview_deadline_repeats_a_lost_tap_and_leaves_out_an_unread_training() {
     // Still on the first card, or on the second one with a value missing.
-    for (selection, next, swept, target) in [(0, 11, 1, 0b1_1111), (1, 12, 1, 0b1_1101)] {
+    for (selection, next, deferred) in [(0, 11, 0), (1, 12, 2)] {
         let mut b = Board::new(ScenarioKind::Uaf);
         b.select(0, Some(0));
         assert!(matches!(b.step(1), SweepAction::Tap(ActionIntent::Tap { x: 11, .. })));
@@ -162,7 +162,7 @@ fn preview_deadline_repeats_a_lost_tap_and_leaves_out_an_unread_training() {
         assert!(matches!(b.step(5000), SweepAction::Wait(_)));
         let expiry = if selection == 1 { 1201 } else { 1 } + NO_PROGRESS_MS;
         assert!(matches!(b.step(expiry), SweepAction::Tap(ActionIntent::Tap { x, .. }) if x == next));
-        assert_eq!((b.bundle().swept_mask, b.bundle().target_mask), (swept, target));
+        assert_eq!((b.bundle().swept_mask, b.bundle().target_mask, b.bundle().unread_mask), (1, 31, deferred));
     }
 }
 

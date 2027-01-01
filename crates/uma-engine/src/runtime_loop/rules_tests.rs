@@ -171,7 +171,7 @@ fn vision_sweep_populates_rule_turn_and_unstable_frame_preserves_pending_slot() 
         Some(crate::vision_uaf_conditions::UafConditions { failure_bias: 0, charming: false, positive: false });
     // The first training stayed unread and was left out.
     let b = rt.vision_tracker.bundle.as_mut().unwrap();
-    (b.tiles[0], b.unread_mask, b.swept_mask, b.target_mask) = (None, 1, 0b1_1110, 0b1_1110);
+    (b.tiles[0], b.unread_mask, b.swept_mask, b.target_mask) = (None, 1, 0b1_1110, 0b1_1111);
     b.restriction = Some(TrainingRestriction::Unrestricted);
     let tr_scr = screen(SceneId::Training);
     let mut done_ctx = ScenarioContext::new(&g, &tr_scr, &cfg, 2000);
@@ -193,8 +193,8 @@ fn vision_sweep_populates_rule_turn_and_unstable_frame_preserves_pending_slot() 
 
     let snapshot = serde_json::to_value(svc.snapshot()).unwrap();
     let status = &snapshot["vision_parity"];
-    assert_eq!(status["solver_tier"], "uaf_stopped");
-    assert_eq!(status["degradation_reason"], "uaf_input_incomplete");
+    assert_eq!(status["solver_tier"], "uaf_reading");
+    assert!(status["degradation_reason"].is_null());
     assert!(status["missing_fields"].as_array().unwrap().iter().any(|m| m == "support_card_missing"));
     assert!(snapshot["latest_ai_advice"].is_null());
     assert_eq!(

@@ -82,7 +82,7 @@ pub(super) fn observe(
     rt: &mut RuntimeController,
     status: &mut FollowStatus,
     race_day: bool,
-    goes_out: bool,
+    advised_outing: Option<FollowAdvice>,
 ) {
     let catalog = rt.catalog.clone();
     let catalog = catalog.as_deref();
@@ -98,7 +98,7 @@ pub(super) fn observe(
         SceneId::Outing => {
             ctx.outing.clone_from(&controls.outing);
             ctx.uaf_guests = crate::vision_uaf_state::guests(&rt.vision_tracker.deck_slots, rt.card_db.as_ref());
-            outing(&ctx, status, goes_out);
+            outing(&ctx, status, advised_outing);
             Ok(())
         }
         SceneId::RaceEntry => {
@@ -169,14 +169,14 @@ fn same_effects<'a>(events: &[&'a uma_brain::CatalogEvent]) -> Option<&'a uma_br
 
 /// The list opens only when somebody can come along. Often it is only opened to see how far the
 /// friend is, and a tap on anybody there spends the turn.
-fn outing(ctx: &ScenarioContext<'_>, status: &mut FollowStatus, goes_out: bool) {
-    if !goes_out {
+fn outing(ctx: &ScenarioContext<'_>, status: &mut FollowStatus, advised: Option<FollowAdvice>) {
+    let Some(mut advice) = advised else {
         status.next = step("close_page", None);
         return;
-    }
+    };
     let ActionIntent::Tap { reason, .. } = uaf::select_outing(ctx) else { return };
-    let kind = if reason == uaf::PICK_TRAINEE { Kind::OutingAlone } else { Kind::OutingFriend };
-    status.advice = Some(FollowAdvice::new(kind));
+    advice.kind = if reason == uaf::PICK_TRAINEE { Kind::OutingAlone } else { Kind::OutingFriend };
+    status.advice = Some(advice);
 }
 
 fn race_entry(

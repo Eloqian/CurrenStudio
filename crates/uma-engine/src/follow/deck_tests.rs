@@ -192,7 +192,11 @@ fn trainings_seen_before_the_formation_page_do_not_have_to_be_opened_again() {
     let people = |rt: &RuntimeController| rt.vision_tracker.bundle.as_ref().unwrap().tiles[0].as_ref().unwrap()
         .partners.iter().map(|p| (p.deck_slot, p.npc_slot)).collect::<Vec<_>>();
     assert_eq!(people(&rt), [(None, None), (None, None), (None, Some(0))]);
+    let menu = ObservedControls { career_menu_formation: Some((24, 76)), ..Default::default() };
+    let checking = status(&mut rt, SceneId::SystemModal, &menu);
+    assert_eq!((checking.phase, checking.next), (FollowPhase::Collecting, advice::step("open_formation", None)));
     show(&mut rt, SceneId::SystemModal, &formation(DECK));
+    assert!(status(&mut rt, SceneId::SystemModal, &menu).next.is_none());
     assert_eq!(people(&rt), [(Some(2), None), (Some(3), None), (None, Some(0))]);
     assert_eq!(rt.vision_tracker.card_bonds, [None, None, Some(40), Some(60), None, None, Some(20), None, None]);
 }
@@ -332,7 +336,7 @@ fn missing_first_encounter_needs_a_bond_not_an_outing() {
         ..Default::default()
     };
     for scene in [SceneId::Training, SceneId::CultivationLobby] {
-        assert_eq!(advice::next_step(scene, &page, &single, [1; 5]), None);
+        assert_eq!(advice::next_step(scene, &page, &single, [1; 5], &rt.vision_tracker), None);
     }
     status(&mut rt, SceneId::Training, &training(2, 0, &[(0, Some(5), 35)]));
     let ready = status(&mut rt, SceneId::CultivationLobby, &page);
@@ -451,6 +455,9 @@ fn the_list_stays_open_until_it_has_told_the_count_but_not_for_ever() {
     rt.vision_tracker.note_outing_peek(20);
     assert!(!closes(&mut rt, &page(None, Some(true)), 9_000));
     assert!(closes(&mut rt, &page(None, Some(true)), 11_000), "what cannot be read stays unknown");
+    rt.vision_tracker.uaf.reading.missing = vec![FollowMissing::new("friend_stage", None, true)];
+    assert!(!closes(&mut rt, &page(None, Some(true)), 12_000), "stay on the list during a targeted reread");
+    assert!(closes(&mut rt, &page(Some(2), Some(true)), 12_100));
 }
 
 #[test]

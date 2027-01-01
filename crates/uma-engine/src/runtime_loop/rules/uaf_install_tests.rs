@@ -39,7 +39,7 @@ fn what_an_unwatched_turn_left_unknown_is_read_from_the_trainings() {
     assert!(needs.items.contains(&page), "the page with the staff member is read again");
     let report = rt.vision_tracker.diagnostic_report();
     let last = &report["current"]["page"]["last_assembly"];
-    assert_eq!(last["tier"], "uaf_stopped");
+    assert_eq!(last["tier"], "uaf_reading");
     assert_eq!(last["friend_known"], false);
     assert!(last["outings_used"].is_null() && last["friend_stage"].is_null());
     assert_eq!(report["current"]["board"]["tiles"][3]["partners"][0]["npc_slot"], 1);
@@ -202,7 +202,7 @@ fn the_search_accepts_an_input_built_from_our_own_tables() {
     let (mut waited, begin) = (0, std::time::Instant::now());
     let status = loop {
         let asked = std::time::Instant::now();
-        let (status, _) = materialize_vision_solve(solver.as_deref(), &mut rt, &game, &cfg).unwrap();
+        let (status, _) = materialize_vision_solve(solver.as_ref(), &mut rt, &game, &cfg).unwrap();
         assert!(asked.elapsed().as_millis() < 1_000, "a frame never waits for the search");
         assert_eq!(status.missing_fields, Vec::<String>::new());
         if status.solver_tier != UAF_SEARCHING {

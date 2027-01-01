@@ -41,19 +41,12 @@ impl StopProof {
     }
 }
 
-/// A new picture cannot repair missing installation data, a failed search, or history
-/// the game no longer displays. Before the first inheritance the caps still tell the stars.
-fn can_read_turn(rt: &RuntimeController) -> bool {
-    let missing = &rt.vision_tracker.uaf.reading.missing;
-    missing.iter().filter(|m| m.blocking).all(|m| m.readable_this_turn(rt.recovery.turn())
-        || (m.code == "npc_bonds" && missing.iter().any(|p| p.code == "npc_bonds" && p.slot.is_some())))
-}
-
 /// Forget previews from a session that is being restarted. The turn, action
 /// receipts and skill points already spent still belong to this career.
 pub(super) fn reset_for_restart(rt: &mut RuntimeController, cause: &str) {
+    rt.router.after_restart();
     rt.vision_skill_shop.restart_scan();
-    if cause != "uaf_input_incomplete" {
+    if cause != "uaf_input_incomplete" && rt.vision_tracker.uaf.reading.missing.is_empty() {
         return;
     }
     // A conflicting consultation can still have a decision from the old colors.
@@ -103,9 +96,8 @@ pub(super) fn settle(rt: &mut RuntimeController, outcome: &mut FrameOutcome, res
     let cause = match code {
         // The player's question or a missing trainee, parent or card stays the same.
         "operator_required" | "trainee_missing" | "parent_missing" | "borrow_card_missing" => return,
-        // Different missing numbers on one board cannot grant endless restarts.
-        "uaf_input_incomplete" if !can_read_turn(rt) => return,
-        "uaf_input_incomplete" => code.into(),
+        // Observations are re-read by the turn reader. Only installation or model faults stop it.
+        "uaf_input_incomplete" => return,
         "watchdog_stall" => {
             let page = outcome.stall.as_ref().map(|s| s.scene).or(rt.recovery.previous_scene());
             format!("{reason} on {page:?}")

@@ -86,6 +86,12 @@ impl ScenarioRouter {
         }
     }
 
+    pub(crate) fn after_restart(&mut self) {
+        self.watchdog.await_first_frame();
+        self.last_nav_tap = None;
+        self.tapped_page = None;
+    }
+
     pub(crate) fn skip_watchdog_time(&mut self, ms: u64) {
         self.watchdog.skip(ms);
     }

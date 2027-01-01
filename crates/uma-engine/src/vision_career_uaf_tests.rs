@@ -186,6 +186,13 @@ fn mid_career_resume_preserves_unknown_win_history_and_single_peek_anti_thrash()
 
     // Returning to lobby on same (turn=30, consulted=0) must NOT loop-peek again!
     assert!(super::drive_uaf_overview_peek(SceneId::CultivationLobby, &lobby, &mut tracker, &mut sweeper, 0).is_none());
+    tracker.uaf.reading.missing = vec![crate::follow::FollowMissing::new("sport_level", Some(2), true)];
+    tracker.uaf.history.panel_peek_attempted_key = None;
+    tracker.uaf.overview_peek_active = true;
+    for (page, ready) in [(&ov, false), (&full, true)] {
+        let act = super::drive_uaf_overview_peek(SceneId::UafSportOverview, page, &mut tracker, &mut sweeper, 5_000);
+        assert_eq!(matches!(act, Some(SweepAction::Tap(_))), ready);
+    }
 }
 
 #[test]

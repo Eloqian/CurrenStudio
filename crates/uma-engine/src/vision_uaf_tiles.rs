@@ -16,25 +16,15 @@ fn tile_multiplier(
     ctx: &UafTrainingContext,
 ) -> Option<(f32, bool)> {
     // A settled page without portraits is a training nobody joined.
-    if detail.slot != slot {
+    if detail.slot != slot || !VisionUafHistory::identified_partners(&detail.partners) {
         return None;
     }
     let left = ctx.vital.zip(detail.vital_delta_pct)
         .map(|(vital, change)| (f32::from(vital) + change * f32::from(ctx.max_vital) / 100.0).round().max(0.0) as u16);
     let ctx = &UafTrainingContext { vital_after: left, ..*ctx };
     let mut members = Vec::with_capacity(detail.partners.len());
-    let mut seen = [false; 6];
     for p in &detail.partners {
-        if !p.occupied {
-            return None;
-        }
-        if p.npc_slot.is_some_and(|n| n < 3) && p.deck_slot.is_none() {
-            continue;
-        }
-        let i = p.deck_slot?;
-        if p.npc_slot.is_some() || std::mem::replace(seen.get_mut(i)?, true) {
-            return None;
-        }
+        let Some(i) = p.deck_slot else { continue };
         let s = deck[i].as_ref()?;
         members.push(UafTrainingMember {
             id: i32::try_from(s.card_id?).ok()?,
@@ -47,6 +37,20 @@ fn tile_multiplier(
 }
 
 impl VisionUafHistory {
+    /// Every occupied row identifies exactly one distinct participant,
+    /// even if a missing mood currently prevents computing the multiplier.
+    pub(crate) fn identified_partners(partners: &[uma_vision::ObservedPartner]) -> bool {
+        let mut seen = [false; 9];
+        partners.iter().all(|p| {
+            let slot = match (p.occupied, p.deck_slot, p.npc_slot) {
+                (true, Some(i @ 0..6), None) => i,
+                (true, None, Some(i @ 0..3)) => 6 + i,
+                _ => return false,
+            };
+            !std::mem::replace(&mut seen[slot], true)
+        })
+    }
+
     /// Sport level steps that raise a training. Summer camp runs every training at 5.
     fn training_levels(&self, turn: u16) -> [Option<u8>; 5] {
         std::array::from_fn(|i| {

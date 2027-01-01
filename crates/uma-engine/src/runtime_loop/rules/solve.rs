@@ -7,7 +7,7 @@ pub(super) const UAF_SEARCHING: &str = "uaf_searching";
 
 /// Asks once everything has been read. The answer is kept as the choice for this board.
 pub(super) fn materialize_vision_solve(
-    solver: Option<&uma_brain::UafSolver>,
+    solver: Option<&std::sync::Arc<uma_brain::UafSolver>>,
     rt: &mut crate::runtime_parity::state::RuntimeController,
     game: &CommittedSnapshot,
     cfg: &uma_core::AppConfig,
@@ -43,7 +43,15 @@ pub(super) fn materialize_vision_solve(
                 let input_rev = tracker.bundle.as_ref()?.input_rev;
                 tracker.uaf.reading.decided = Some(Decided { identity: game.identity.clone(), input_rev, decision });
             }
-            Err(reason) if reason == uma_brain::UAF_SEARCH_PENDING => searching = true,
+            Err(reason) if reason == uma_brain::UAF_SEARCH_PENDING => {
+                searching = true;
+                let reading = &mut tracker.uaf.reading;
+                // Only the first advance to each further case earns another answer's time.
+                if let Some(run) = &reading.comparison && run.answered() > reading.search_progress {
+                    reading.search_progress = run.answered();
+                    reading.search_ms = 0;
+                }
+            }
             Err(reason) => {
                 tracing::warn!("UAF decision failed: {reason}");
                 needs.model_failure(&reason);
@@ -53,7 +61,8 @@ pub(super) fn materialize_vision_solve(
     let (tier, reason, missing) = if searching { (UAF_SEARCHING, None, Vec::new()) }
         else if comparing && needs.complete() { (comparison::TIER, None, needs.raw.clone()) }
         else if needs.complete() { ("uaf_nn", None, Vec::new()) }
-        else { ("uaf_stopped", Some("uaf_input_incomplete"), needs.raw.clone()) };
+        else if tracker.retry_plan(&needs).is_none() { ("uaf_stopped", Some("uaf_input_incomplete"), needs.raw.clone()) }
+        else { ("uaf_reading", None, needs.raw.clone()) };
     tracker.trace_assembly(&input, tier);
     let mut status = tracker.observation_status(tier, reason, missing);
     status.missing_cards = input.missing_cards;

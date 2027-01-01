@@ -10,6 +10,7 @@ pub(in crate::runtime_loop) fn observe_and_propose_vision(
     controls: &ObservedControls,
 ) -> bool {
     let scene = screen.scene;
+    let mut hud = controls.hud_turn.clone();
     let inst_id = committer
         .read()
         .expect("committer rwlock poisoned")
@@ -33,6 +34,13 @@ pub(in crate::runtime_loop) fn observe_and_propose_vision(
         crate::follow::collect_training(&mut rt, scene, controls);
         rt.vision_tracker.trace_observation(screen, controls);
         let b = rt.vision_tracker.bundle.as_ref();
+        // Commit the same five readings the solver and the checkpoint see.
+        if let (Some(page), Some(board)) = (&mut hud, b)
+            && matches!(scene, SceneId::CultivationLobby | SceneId::Training)
+            && page.turn.is_none_or(|turn| turn == board.turn)
+        {
+            page.five_status = board.stats;
+        }
         (
             run_id,
             b.map_or(0, |v| v.input_rev),
@@ -49,7 +57,7 @@ pub(in crate::runtime_loop) fn observe_and_propose_vision(
         input_rev,
         scenario,
         scene,
-        hud: controls.hud_turn.as_ref(),
+        hud: hud.as_ref(),
         locked_vital,
         observed_illness,
         conversion_ready,
@@ -82,4 +90,43 @@ pub(in crate::runtime_loop) fn observe_and_propose_vision(
         }
     }
     committed.is_some()
+}
+
+#[test]
+fn the_turn_keeps_its_stats_through_a_race_menu_flash_without_stopping() {
+    use std::sync::{Mutex, RwLock};
+    let rt = Mutex::new(crate::runtime_parity::state::RuntimeController::from_config(&Default::default()));
+    let state = RwLock::new(crate::StateCommitter::new("test", uma_core::StateSource::Vision));
+    let epoch = state.read().unwrap().current_epoch();
+    let show = |frame_id, scene, turn, wit| {
+        let prev = state.read().unwrap().latest().cloned();
+        let screen = ScreenSnapshot { frame_id, scene, confidence: 1., stable: true };
+        let controls = ObservedControls {
+            hud_turn: Some(uma_vision::VisionTurnObservation {
+                turn: Some(turn), five_status: [Some(843), Some(495), Some(671), Some(542), wit], ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let changed = observe_and_propose_vision(&state, &rt, prev.as_ref(), epoch, ScenarioKind::Uaf, &screen, &controls);
+        assert_eq!(changed, matches!(frame_id, 1 | 3 | 4 | 7 | 8), "frame {frame_id}");
+        let committed = state.read().unwrap().latest().unwrap().clone();
+        assert!(committed.fresh);
+        assert_eq!((committed.scene, committed.turn), (scene, turn));
+        let runtime = rt.lock().unwrap();
+        let board = runtime.vision_tracker.turn_bundle(&committed).unwrap();
+        assert_eq!(board.stats[4], committed.valid_five_status().map(|v| v[4]));
+        assert_eq!(board.stats[4], runtime.vision_tracker.build_rule_turn().stats[4]);
+        (board.stats[4], board.input_rev)
+    };
+    let lobby = SceneId::CultivationLobby;
+    let initial = show(1, lobby, 48, Some(455));
+    assert_eq!(initial.0, Some(455));
+    assert_eq!(show(2, lobby, 48, Some(155)), initial);
+    assert_eq!(show(3, SceneId::RaceEntry, 48, None).0, Some(455));
+    assert_eq!(show(4, lobby, 48, Some(455)), initial);
+    assert_eq!(show(5, lobby, 48, Some(455)), initial);
+    // An actual correction can land on a later picture. A new turn needs no history.
+    assert_eq!(show(6, lobby, 48, Some(458)), initial);
+    assert_eq!(show(7, SceneId::Training, 48, Some(458)).0, Some(458));
+    assert_eq!(show(8, lobby, 49, Some(481)).0, Some(481));
 }

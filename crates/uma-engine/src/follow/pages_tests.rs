@@ -31,7 +31,7 @@ fn an_event_is_named_with_its_answers_and_nothing_is_chosen() {
     assert_eq!(read(&controls), None);
     // The panel must not say that there is nothing to decide.
     let mut status = FollowStatus::default();
-    observe(&game, SceneId::EventChoice, &controls, &cfg, &mut rt, &mut status, false, false);
+    observe(&game, SceneId::EventChoice, &controls, &cfg, &mut rt, &mut status, false, None);
     assert_eq!((status.phase, status.missing.len()), (FollowPhase::Collecting, 0));
 }
 
@@ -41,7 +41,7 @@ fn a_race_page_without_a_list_asks_for_nothing() {
     let (cfg, game, mut rt) = packaged_events();
     let mut status = FollowStatus::default();
     let controls = ObservedControls::default();
-    observe(&game, SceneId::RaceEntry, &controls, &cfg, &mut rt, &mut status, true, false);
+    observe(&game, SceneId::RaceEntry, &controls, &cfg, &mut rt, &mut status, true, None);
     assert_eq!((status.phase, status.missing.len(), status.next), (FollowPhase::Waiting, 0, None));
 }
 
@@ -195,12 +195,12 @@ fn the_outing_list_names_the_friend_or_the_trainee() {
     for (target, kind) in [((360, 400), Kind::OutingFriend), ((360, 600), Kind::OutingAlone)] {
         ctx.flow_input.continue_button = Some(target);
         let mut status = FollowStatus::default();
-        outing(&ctx, &mut status, true);
+        outing(&ctx, &mut status, Some(FollowAdvice::new(Kind::Outing)));
         assert_eq!(status.advice.unwrap().kind, kind);
     }
     // 26 December, turn 25: opened to look at the progress, with full energy.
     let mut status = FollowStatus::default();
-    outing(&ctx, &mut status, false);
+    outing(&ctx, &mut status, None);
     assert_eq!((status.advice, status.next.map(|s| s.code)), (None, Some("close_page".into())));
 }
 

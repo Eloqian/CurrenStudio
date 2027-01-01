@@ -365,7 +365,7 @@ impl HudLayout {
         }
         let mut turn = self.numbers.parse(finals, race_buttons, |r, s| printed_value(frame, mapper, r, s), &text);
         let energy = self.energy_bar.as_ref().and_then(|bar| bar.read(frame, mapper));
-        if let Some((pct, capacity, _)) = energy {
+        if let Some((Some(pct), capacity, _)) = energy {
             turn.vital_pct.get_or_insert(pct);
             turn.observed_max_vital = capacity;
         }

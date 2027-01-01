@@ -84,10 +84,20 @@ fn an_unread_page_is_closed_and_opened_again_only_by_the_second_look() {
     assert_eq!(at(Some(t.drive_condition_page(&c, UNREAD_MS))), Some(CLOSE));
     let training = see(&mut t, SceneId::Training, Some(5), None);
     assert!(t.drive_conditions(SceneId::Training, &training).is_none());
-    t.look_again(&["conditions".into()]);
+    let details = crate::follow::FollowMissing::new("conditions", None, true);
+    t.look_again(&t.reading_plan(&[details], Some(5), None), uma_core::SceneId::Training);
     let lobby = see(&mut t, SceneId::CultivationLobby, Some(5), None);
     assert_eq!(at(t.drive_conditions(SceneId::CultivationLobby, &lobby)), Some(DETAIL));
     t.note_conditions_opened(5);
     assert!(t.drive_conditions(SceneId::CultivationLobby, &lobby).is_none());
     assert_eq!(t.bundle.as_ref().unwrap().conditions, None);
+    t.uaf.reading.missing = vec![crate::follow::FollowMissing::new("conditions", None, true)];
+    let c = see(&mut t, SceneId::SystemModal, None, None);
+    for ms in [0, UNREAD_MS * 2] {
+        assert!(matches!(t.drive_condition_page(&c, ms), SweepAction::Wait(_)));
+    }
+    for _ in 0..2 {
+        see(&mut t, SceneId::SystemModal, None, page(&[], true, true));
+    }
+    assert_eq!(at(Some(t.drive_condition_page(&c, UNREAD_MS * 2))), Some(CLOSE));
 }

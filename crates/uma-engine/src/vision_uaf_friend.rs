@@ -157,8 +157,7 @@ impl VisionUafHistory {
             stage = Some(1);
         } else if stage.is_none() && (self.friend_badge == Some(false) || self.friend_unlisted)
             && let Some(bond) = observed_bonds[slot]
-            && let Some(start) = limit_break
-                .and_then(|lb| db?.initial_bond(if ssr { RYOKA_SSR_CARD_ID } else { RYOKA_R_CARD_ID } as i32, lb))
+            && let Some(start) = Self::starting_bond(deck, slot, db)
             && (outings == Some(0) || bond < start.saturating_add(FINISHED_BOND_GAIN))
         {
             stage = Some(u8::from(self.doubt.met || bond > start));
@@ -168,7 +167,17 @@ impl VisionUafHistory {
             // The button keeps its badge as long as an outing with her is left.
             outings = outings.or(Some(5));
         }
-        cards[slot].friendship = observed_bonds[slot].or(self.doubt.bond).or(cards[slot].friendship);
+        // A completed history, including a comparison case, bounds only an unseen bond.
+        // The current bar can be lower after an event. Only the input card gets the estimate.
+        cards[slot].friendship = observed_bonds[slot].or_else(|| {
+            let last = self.doubt.bond.or(cards[slot].friendship);
+            if stage == Some(2) && outings == Some(5) {
+                let floor = Self::starting_bond(deck, slot, db).map(|b| b.saturating_add(FINISHED_BOND_GAIN).min(100));
+                last.max(floor)
+            } else {
+                last
+            }
+        });
         let unique = if ssr { cards[slot].friendship.map(|b| b >= UNIQUE_BOND) } else { Some(false) };
         if let (Some(stage), Some(used), Some(unique)) = (stage, outings, unique) {
             out.stage_known = true;

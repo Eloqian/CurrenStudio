@@ -48,10 +48,16 @@ struct Asked {
 }
 
 #[derive(Debug)]
+struct SearchState {
+    settings: UafSearchSettings,
+    asked: Option<Asked>,
+}
+
+#[derive(Debug)]
 pub struct UafSearchProcess {
     revision: &'static str,
     events: Sender<Event>,
-    asked: Mutex<Option<Asked>>,
+    state: Mutex<SearchState>,
 }
 
 impl UafSearchProcess {
@@ -67,7 +73,7 @@ impl UafSearchProcess {
         std::thread::Builder::new().name("uaf-search".into())
             .spawn(move || worker.run(&inbox))
             .map_err(|err| format!("uaf_search_thread: {err}"))?;
-        let process = Self { revision, events, asked: Mutex::new(None) };
+        let process = Self { revision, events, state: Mutex::new(SearchState { settings, asked: None }) };
         let (answer, ready) = channel();
         let _ = process.events.send(Event::Ask(Job { request: None, answer }));
         ready.recv().map_err(|_| "uaf_search_thread_ended".to_owned())??;
@@ -87,12 +93,18 @@ impl UafSearch for UafSearchProcess {
     }
 
     fn set_search(&self, settings: UafSearchSettings) {
-        let _ = self.events.send(Event::Settings(settings));
+        // Serialize the switch with Ask. Dropping the receiver also discards an unread reply.
+        let mut state = self.state.lock().expect("uaf search poisoned");
+        if settings != state.settings {
+            state.settings = settings;
+            state.asked = None;
+            let _ = self.events.send(Event::Settings(settings));
+        }
     }
 
     fn poll(&self, request: &UafSearchRequest) -> Option<Answer> {
-        let mut asked = self.asked.lock().expect("uaf search poisoned");
-        if let Some(current) = asked.as_mut().filter(|a| &a.request == request) {
+        let mut state = self.state.lock().expect("uaf search poisoned");
+        if let Some(current) = state.asked.as_mut().filter(|a| &a.request == request) {
             if current.known.is_none() {
                 current.known = match current.answer.try_recv() {
                     Ok(answer) => Some(answer),
@@ -103,13 +115,13 @@ impl UafSearch for UafSearchProcess {
             let known = current.known.clone();
             // The same numbers are refused again. Any other failure is asked anew by a later start.
             if matches!(&known, Some(Err(reason)) if !reason.starts_with("uaf_search_invalid")) {
-                *asked = None;
+                state.asked = None;
             }
             return known;
         }
         let (sender, answer) = channel();
         let _ = self.events.send(Event::Ask(Job { request: Some(request.clone()), answer: sender }));
-        *asked = Some(Asked { request: request.clone(), answer, known: None });
+        state.asked = Some(Asked { request: request.clone(), answer, known: None });
         None
     }
 }
@@ -206,13 +218,10 @@ impl Worker {
                     self.attempt();
                 }
                 Event::Settings(settings) => {
-                    // The program takes it at its start. An open question is asked again there.
+                    // The next poll owns the new question and starts the program with these settings.
                     self.settings = settings;
+                    self.job = None;
                     self.link = None;
-                    if self.job.is_some() {
-                        self.attempts = 0;
-                        self.attempt();
-                    }
                 }
                 Event::Line(from, line) if from == self.generation && self.link.is_some() => self.read(&line),
                 Event::Closed(from) if from == self.generation && self.link.is_some() => {

@@ -15,7 +15,13 @@ fn read_with(kind: Option<u8>, gains: [Option<u8>; 5], partners: [Vec<ObservedPa
     let mut h = VisionUafHistory {
         sport_levels: [Some(level); 15], sport_level_last_turn: [Some(6); 15], training_colors: [Some(Red); 5], tile_level_gains: gains, ..Default::default()
     };
-    let tiles = partners.map(|partners| Some(ObservedTileDetail { partners, ..Default::default() }));
+    // Give the sample card copies distinct identities on the same training.
+    let tiles = partners.map(|mut partners| {
+        for (i, p) in partners.iter_mut().filter(|p| p.deck_slot.is_some()).enumerate() {
+            p.deck_slot = Some(i);
+        }
+        Some(ObservedTileDetail { partners, ..Default::default() })
+    });
     h.read_previous_action(6, &tiles, &[kind, None, None, None, None, None]);
     (h.last_turn_not_train, h.non_race_turns)
 }
@@ -80,4 +86,31 @@ fn a_known_action_is_never_read_again() {
     };
     h.read_previous_action(6, &Default::default(), &[None; 6]);
     assert_eq!(h.last_turn_not_train, Some(true));
+}
+
+#[test]
+fn partial_tiles_cannot_commit_a_previous_action_or_a_non_race() {
+    let mut h = VisionUafHistory {
+        sport_levels: [Some(10); 15], sport_level_last_turn: [Some(6); 15],
+        training_colors: [Some(Red); 5], tile_level_gains: [Some(3); 5], ..Default::default()
+    };
+    let mut tiles = std::array::from_fn(|slot| Some(ObservedTileDetail { slot, ..Default::default() }));
+    let page = tiles[1].take();
+    h.read_previous_action(6, &tiles, &[None; 6]);
+    assert_eq!((h.last_turn_not_train, h.non_race_turns), (None, 0));
+
+    tiles[1] = page;
+    for gain in [3, 6] {
+        h.tile_level_gains = [Some(gain); 5];
+        h.tile_level_gains[3] = None;
+        h.read_previous_action(6, &tiles, &[None; 6]);
+        assert_eq!((h.last_turn_not_train, h.non_race_turns), (None, 0));
+    }
+    h.tile_level_gains[3] = Some(6);
+    tiles[3].as_mut().unwrap().partners.push(ObservedPartner { occupied: true, ..Default::default() });
+    h.read_previous_action(6, &tiles, &[None; 6]);
+    assert_eq!(h.last_turn_not_train, None);
+    tiles[3].as_mut().unwrap().partners.clear();
+    h.read_previous_action(6, &tiles, &[None; 6]);
+    assert_eq!((h.last_turn_not_train, h.non_race_turns), (Some(true), 0));
 }

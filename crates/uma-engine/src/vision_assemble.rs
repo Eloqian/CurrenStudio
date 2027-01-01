@@ -36,7 +36,7 @@ impl VisionCareerTracker {
         } else {
             input.friend.stage_known &= !self.friend_unproven(input.turn);
         }
-        let mut needs = crate::vision_uaf_reading::ReadingNeeds::inspect(self, &input);
+        let mut needs = crate::vision_uaf_reading::ReadingNeeds::inspect(self, &input, card_db);
         input.missing_cards = needs.formation(self, card_db);
         crate::vision_career_uaf::apply_uaf_static_fields(
             &mut input,

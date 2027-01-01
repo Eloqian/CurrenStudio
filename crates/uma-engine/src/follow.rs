@@ -193,8 +193,8 @@ impl FollowSession {
             history.keep_friend_stage(&read);
             // An unconfirmed first training cannot be resolved by opening an
             // outing when she is not on the list. Keep the solver requirement.
-            if history.friend_stage.is_none() && (history.friend_unlisted
-                || history.friend_outings_used == Some(0) && history.friend_badge == Some(false))
+            if history.friend_stage.is_none() && history.friend_outings_used == Some(0)
+                && (history.friend_unlisted || history.friend_badge == Some(false))
                 && let Some(missing) = status.missing.iter_mut().find(|m| m.code == "friend_stage")
             {
                 missing.code = "friend_encounter".into();
@@ -207,9 +207,9 @@ impl FollowSession {
         });
         status.goal_due = self.training.goal_due(scene, turn.goal_due);
         status.infirmary = turn.infirmary;
-        pages::observe(game, scene, controls, cfg, rt, &mut status, self.training.race_day(), self.training.goes_out());
+        pages::observe(game, scene, controls, cfg, rt, &mut status, self.training.race_day(), self.training.outing());
         if status.next.is_none() {
-            status.next = advice::next_step(scene, controls, &status, self.training.views.0);
+            status.next = advice::next_step(scene, controls, &status, self.training.views.0, &rt.vision_tracker);
         }
         FollowReading {
             status,

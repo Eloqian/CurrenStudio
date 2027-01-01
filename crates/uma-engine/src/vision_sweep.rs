@@ -24,17 +24,18 @@ impl VisionTurnBundle {
                 mask &= !(1 << i);
             }
         }
-        // Clothes, light or a new kind of number can hide one value for a while.
-        // The other trainings are read first, then this one gets its second reading.
-        // Without it there is no decision: the search needs all five.
-        if mask & !self.unread_mask != 0 {
-            mask &= !self.unread_mask;
-        }
         if self.target_mask != mask {
             self.target_mask = mask;
+            self.unread_mask &= mask;
             self.sweep_complete = self.swept_mask & mask == mask;
         }
         before != (self.restriction, self.target_mask)
+    }
+
+    /// A failed preview changes the order of this pass, never which
+    /// trainings the game allows or the solver must see.
+    pub(crate) fn pending_previews(&self) -> u8 {
+        self.target_mask & !(self.swept_mask | self.unread_mask)
     }
 }
 
@@ -154,7 +155,7 @@ impl VisionTrainingSweeper {
             return (action, false);
         }
 
-        let remaining = bundle.target_mask & !bundle.swept_mask;
+        let remaining = bundle.pending_previews();
         if remaining != 0 && scene == SceneId::CultivationLobby {
             let entry = controls.training_entry.or_else(|| {
                 controls.turn_options.iter().find(|o| (0..5).contains(&o.train)).map(|o| o.target)
@@ -167,7 +168,7 @@ impl VisionTrainingSweeper {
             return (action, false);
         }
         if remaining == 0 {
-            bundle.sweep_complete = true;
+            bundle.sweep_complete = bundle.swept_mask & bundle.target_mask == bundle.target_mask;
             self.reset();
             return (SweepAction::Done, false);
         }
@@ -192,15 +193,12 @@ impl VisionTrainingSweeper {
                 tracing::warn!(slot, detail = ?controls.selected_tile_detail, "Training stays unread, the others are read first");
                 progress.last_progress_ms = now_ms;
                 bundle.unread_mask |= 1 << slot;
-                bundle.target_mask &= !(1 << slot);
-                bundle.input_rev += 1;
-                let next = remaining & !(1 << slot);
+                let next = bundle.pending_previews();
                 if next == 0 {
-                    bundle.sweep_complete = true;
                     self.reset();
-                    return (SweepAction::Done, true);
+                    return (SweepAction::Done, false);
                 }
-                return (preview(controls, next), true);
+                return (preview(controls, next), false);
             }
             return (SweepAction::Stuck, false);
         }

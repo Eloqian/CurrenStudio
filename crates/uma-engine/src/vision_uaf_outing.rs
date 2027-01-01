@@ -62,7 +62,7 @@ impl VisionCareerTracker {
             SceneId::Outing if self.uaf.outing.open => {
                 let since = *self.uaf.outing.seen_ms.get_or_insert(now_ms);
                 let told = controls.outing.friend_done.is_some() || controls.outing.friend_listed == Some(false);
-                if !told && now_ms.saturating_sub(since) < LIST_READ_MS {
+                if !told && (now_ms.saturating_sub(since) < LIST_READ_MS || self.requested_pages().outing) {
                     return Some(SweepAction::Wait("await outing list"));
                 }
                 Some(controls.outing.cancel.map_or(

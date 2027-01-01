@@ -11,13 +11,18 @@ test("a missing first encounter never directs the player to take an outing", () 
   assert.doesNotMatch(msg, /外出|名单/);
 });
 
-async function renderPanel(t) {
+async function renderer(t) {
   const vite = await createServer({
     configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
     esbuild: { jsx: "automatic" }, optimizeDeps: { noDiscovery: true },
   });
   globalThis.document = { documentElement: { setAttribute() {} } };
   t.after(async () => { delete globalThis.document; await vite.close(); });
+  return vite;
+}
+
+async function renderPanel(t) {
+  const vite = await renderer(t);
   const { FollowPanel } = await vite.ssrLoadModule("/src/components/home/FollowPanel.tsx");
   return (data) => renderToStaticMarkup(createElement(FollowPanel, {
     follow: { phase: "ready", turn: 2, advice: null, missing: [], next: null, ...data },
@@ -62,4 +67,72 @@ test("the training board shows only confirmed portraits and keeps text for older
   assert.match(markup, />力</);
   assert.match(markup, />\?</);
   assert.doesNotMatch(markup, /unconfirmed/);
+});
+
+test("a partial board shows progress and the next page, with no training choice", async (t) => {
+  const render = await renderPanel(t);
+  const board = Array.from({ length: 5 }, (_, i) => ({
+    color: null, gains: i < 2 ? [12, 0, 0, 0, 0] : Array(5).fill(null), level_gain: null, skill_points: i < 2 ? 4 : null,
+    failure_rate: i < 2 ? 3 : null, vitality: null, open: i !== 4, partners: [],
+  }));
+  const missing = [2, 3].map((slot) => ({ slot, code: "training_slot", blocking: true }));
+  const markup = render({ phase: "collecting", board, missing, next: { code: "view_training", slot: 2 } });
+  assert.match(markup, /已看清 2 \/ 4 项训练/);
+  assert.match(markup, /aria-valuenow="2".*aria-valuemax="4"/);
+  assert.match(render({ phase: "collecting", board, missing }), /已经选中的训练不要再点/);
+  assert.match(markup, /点一下力量，只看不确认/);
+  assert.doesNotMatch(markup, /练速度|练耐力|建议练这个|正在计算/);
+  const advice = { kind: "train", slot: 2, swaps: [], options: [], reasons: [{ code: "history_comparison" }] };
+  const searching = render({ phase: "searching", advice });
+  assert.match(searching, /练力量/);
+  assert.match(searching, /本局记录不全/);
+  assert.match(searching, /正在重算/);
+});
+
+test("the large and compact automatic views label only estimated choices", async (t) => {
+  const vite = await renderer(t);
+  const { useStudioStore } = await vite.ssrLoadModule("/src/store/useStudioStore.ts");
+  const { AdviceCard } = await vite.ssrLoadModule("/src/components/home/AdviceCard.tsx");
+  const { CompactHudView } = await vite.ssrLoadModule("/src/components/layout/CompactHudView.tsx");
+  const snapshot = useStudioStore.getInitialState().snapshot;
+  Object.assign(snapshot, { run_status: { state: "running" }, latest_ai_advice: { action: { kind: "train_2", train: 2 } } });
+  for (const solver_tier of ["uaf_history_comparison", "uaf_nn"]) {
+    snapshot.vision_parity = { solver_tier };
+    for (const Component of [AdviceCard, CompactHudView]) {
+      const markup = renderToStaticMarkup(createElement(Component));
+      assert.match(markup, /练力量/);
+      assert.equal(markup.includes("本局记录不全"), solver_tier === "uaf_history_comparison");
+    }
+  }
+});
+
+test("ambiguous factors and unread portraits do not give misleading directions", () => {
+  const hint = (code, slot) => missingHints([{ code, slot, blocking: true }]).join("");
+  assert.doesNotMatch(hint("blue_factors"), /回到|返回/);
+  assert.doesNotMatch(hint("training_person", 2), /同一个人|自己选/);
+  assert.match(hint("training_level_gain", 1), /耐力/);
+  const caps = missingHints(["stat_cap", "blue_factors"].map((code) => ({ code, blocking: true })));
+  assert.equal(caps.length, 1);
+  assert.match(caps[0], /上限对不上/);
+});
+
+test("a deck check keeps the observed rewards and does not imply the board is ready", async (t) => {
+  const render = await renderPanel(t);
+  const board = Array.from({ length: 5 }, () => ({
+    color: null, gains: [12, 0, 0, 0, 0], skill_points: 4, failure_rate: 0,
+    level_gain: null, vitality: null, open: true, partners: [],
+  }));
+  const missing = [0, 1, 2, 4].map((slot) => ({ slot, code: "training_person", blocking: true }));
+  const deck = { code: "support_card_id", slot: 5, blocking: true };
+  const panel = (items, next) => render({ phase: "collecting", turn: 26, board, missing: items, next });
+  const first = panel([...missing, deck], { code: "back_to_lobby" });
+  assert.match(first, /已查看 5 \/ 5 项训练.*待核对编成/);
+  assert.match(first, /回到养成主界面/);
+  assert.doesNotMatch(first, /已看清 1|还没看清|建议练这个|正在计算/);
+  const again = panel([missing[0]], { code: "view_training", slot: 0 });
+  assert.match(again, /已看清 4 \/ 5 项训练.*点一下速度，只看不确认/);
+  board[3].skill_points = null;
+  board[4].open = false;
+  assert.match(panel([...missing, deck, { code: "training_skill_points", slot: 3, blocking: true }],
+    { code: "view_training", slot: 3 }), /已查看 3 \/ 4 项训练/);
 });

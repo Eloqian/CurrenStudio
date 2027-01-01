@@ -47,7 +47,7 @@ pub struct Watchdog {
     minor_ms: u64,
     major_ms: u64,
     critical_ms: u64,
-    last_progress_ms: u64,
+    last_progress_ms: Option<u64>,
     download_since_ms: Option<u64>,
 }
 
@@ -57,18 +57,24 @@ impl Watchdog {
             minor_ms,
             major_ms,
             critical_ms,
-            last_progress_ms: initial_ms,
+            last_progress_ms: Some(initial_ms),
             download_since_ms: None,
         }
     }
 
     pub fn record_progress(&mut self, now_ms: u64) {
-        self.last_progress_ms = now_ms;
+        self.last_progress_ms = Some(now_ms);
+    }
+
+    /// No picture was actionable while the game or emulator was restarting.
+    pub(crate) fn await_first_frame(&mut self) {
+        self.last_progress_ms = None;
+        self.download_since_ms = None;
     }
 
     /// Time in which the page could not move.
     pub(crate) fn skip(&mut self, ms: u64) {
-        self.last_progress_ms += ms;
+        if let Some(last) = &mut self.last_progress_ms { *last += ms; }
     }
 
     /// Run before rejecting a held intent for inactivity. Reaching the target starts
@@ -86,9 +92,10 @@ impl Watchdog {
 
     /// Evaluates stall severity purely as data; never injects clicks or skips scenes.
     pub fn evaluate(&mut self, now_ms: u64, scene: SceneId, downloading: bool) -> StallReport {
+        let last = *self.last_progress_ms.get_or_insert(now_ms);
         if downloading {
             let since = *self.download_since_ms.get_or_insert(now_ms);
-            let elapsed_ms = now_ms.saturating_sub(since.max(self.last_progress_ms));
+            let elapsed_ms = now_ms.saturating_sub(since.max(last));
             let stalled = elapsed_ms >= DOWNLOAD_STALL_MS;
             return StallReport {
                 level: if stalled { StallLevel::Critical } else { StallLevel::Healthy },
@@ -98,7 +105,7 @@ impl Watchdog {
             };
         }
         self.download_since_ms = None;
-        let elapsed_ms = now_ms.saturating_sub(self.last_progress_ms);
+        let elapsed_ms = now_ms.saturating_sub(last);
         let level = if elapsed_ms >= self.critical_ms {
             StallLevel::Critical
         } else if elapsed_ms >= self.major_ms {
@@ -171,4 +178,15 @@ mod tests {
         let modal = wd.evaluate(60_001, SceneId::SystemModal, false);
         assert!(matches!(modal.critical_intent(true), ActionIntent::Stop { .. }));
     }
+}
+
+#[test]
+fn a_restart_starts_the_next_interval_on_the_first_evaluation() {
+    let mut timer = Watchdog::new(10, 20, 60, 0);
+    let page = SceneId::CultivationLobby;
+    assert_eq!(timer.evaluate(60, page, false).level, StallLevel::Critical);
+    timer.await_first_frame();
+    timer.skip(80);
+    assert_eq!(timer.evaluate(200_000, page, false).elapsed_ms, 0);
+    assert_eq!(timer.evaluate(200_060, page, false).level, StallLevel::Critical);
 }

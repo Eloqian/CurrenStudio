@@ -409,7 +409,8 @@ fn a_late_specialty_bond_reaches_the_search_without_another_tap() {
         v.uaf.deck_seen = true;
         v.card_bonds[..6].copy_from_slice(&[45, 53, 63, 58, 59, 64].map(Some));
         v.bundle.as_mut().unwrap().swept_mask = 31;
-        v.look_again(&["tile_3".into(), "training_preview".into()]);
+        let tile = crate::follow::FollowMissing::new("training_preview", Some(2), true);
+        v.look_again(&v.reading_plan(&[tile], None, None), uma_core::SceneId::Training);
         let b = v.bundle.as_mut().unwrap();
         (b.lobby_vital_pct, b.max_vital, b.mood) = (Some(65.625), Some(104), Some(5));
         v.uaf.history.tile_level_gains[2] = Some(6);

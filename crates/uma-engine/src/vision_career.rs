@@ -47,6 +47,9 @@ pub(crate) struct VisionTurnBundle {
     pub lobby_vital_pct: Option<f32>,
     pub max_vital: Option<u16>,
     pub stats: [Option<u16>; 5],
+    // Alternative readings belong only to the current turn and never enter a checkpoint.
+    other_stats: [Option<u16>; 5],
+    pub(crate) other_gains: [Option<u8>; 5],
     pub caps: [Option<u16>; 5],
     pub mood: Option<u8>,
     pub skill_pt: Option<u32>,
@@ -60,10 +63,25 @@ pub(crate) struct VisionTurnBundle {
     pub rule_tiles: [Option<RuleTraining>; 5],
     pub uaf_state: Option<UafTurnState>,
     pub swept_mask: u8,
+    /// All selectable trainings, including previews deferred to a later pass.
     pub target_mask: u8,
-    /// Trainings of this board whose page stayed unreadable. They are read again after the others.
+    /// Only the automatic scan defers unread previews until the others are read.
     pub unread_mask: u8,
     pub sweep_complete: bool,
+}
+
+/// These numbers stay fixed while changing pages. Keep a lone different reading
+/// off the board. A correction on later pictures replaces it without a new scan.
+pub(crate) fn observe_fixed<T: Copy + Eq>(
+    current: &mut Option<T>, other: &mut Option<T>, reading: Option<T>,
+) -> bool {
+    let Some(value) = reading else { return false };
+    if current.is_some() && *current != reading && *other != reading {
+        *other = Some(value);
+        return false;
+    }
+    *other = None;
+    std::mem::replace(current, reading) != reading
 }
 
 impl VisionTurnBundle {
@@ -78,6 +96,7 @@ impl VisionTurnBundle {
     pub(crate) fn clear_sweep(&mut self) {
         self.sweep_complete = false;
         self.swept_mask = 0;
+        self.other_gains = [None; 5];
         self.unread_mask = 0;
         self.tiles = Default::default();
         self.rule_tiles = [const { None }; 5];
@@ -261,6 +280,7 @@ impl VisionCareerTracker {
             self.bundle = Some(VisionTurnBundle {
                 instance_id: instance_id.to_owned(), source_epoch: epoch, run_id: run_id.to_owned(),
                 scenario, turn, input_rev: 1, lobby_vital: None, lobby_vital_pct: None, max_vital: None,
+                other_stats: [None; 5], other_gains: [None; 5],
                 stats: [None; 5], caps: [None; 5], mood: None, skill_pt: None,
                 illness: None, is_qie_zhe: None, conditions,
                 mandatory_race: None, restriction: None,
@@ -272,10 +292,16 @@ impl VisionCareerTracker {
         {
             let b = self.bundle.as_mut().expect("bundle initialized");
             if let Some(hud) = &controls.hud_turn {
+                // A partial first look can cut a digit. Let the first complete line
+                // replace it immediately, then keep that baseline while navigating.
+                let navigating = matches!(scene, SceneId::CultivationLobby | SceneId::Training)
+                    && !b.stats.contains(&None);
                 for (i, &val) in hud.five_status.iter().enumerate() {
-                    if val.is_some() && b.stats[i] != val {
-                        b.stats[i] = val;
-                        changed = true;
+                    if navigating {
+                        changed |= observe_fixed(&mut b.stats[i], &mut b.other_stats[i], val);
+                    } else if val.is_some() {
+                        b.other_stats[i] = None;
+                        changed |= std::mem::replace(&mut b.stats[i], val) != val;
                     }
                 }
                 if scene != SceneId::Training
@@ -380,6 +406,7 @@ impl VisionCareerTracker {
             }
             b.enabled[slot] = Some(true);
             b.tiles[slot] = Some(detail);
+            b.unread_mask &= !(1 << slot);
             b.swept_mask |= 1 << slot;
             b.sweep_complete = (b.swept_mask & b.target_mask) == b.target_mask;
             b.input_rev += 1;

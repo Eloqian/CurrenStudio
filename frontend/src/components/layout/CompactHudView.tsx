@@ -1,6 +1,6 @@
 import { Maximize2 } from "lucide-react";
 import { STATS } from "../../lib/labels";
-import { actionTitle } from "../../lib/followAdvice";
+import { actionTitle, historyNote } from "../../lib/followAdvice";
 import { careerShown, currentTask, trainedByGame } from "../../lib/runSummary";
 import { turnLabel } from "../../lib/turnCalendar";
 import { useStudioStore } from "../../store/useStudioStore";
@@ -20,6 +20,7 @@ export function CompactHudView() {
   const setCompactHud = useStudioStore((s) => s.setCompactHud);
   const setFollow = useStudioStore((s) => s.setFollow);
   const { game, run_status: run, latest_ai_advice: advice, follow } = snapshot;
+  const note = historyNote(snapshot.vision_parity?.solver_tier);
   const career = careerShown(snapshot) && !trainedByGame(snapshot);
 
   return (
@@ -86,6 +87,7 @@ export function CompactHudView() {
             这回合的选择
           </div>
           <div className="text-[15px] font-bold mt-0.5">{actionTitle(advice.action)}</div>
+          {note && <p className="text-[12px] mt-1" style={{ color: "var(--cs-ink-muted)" }}>{note}</p>}
         </section>
       )}
       {latest && run.state !== "paused" && !follow && <p style={{ color: "var(--cs-ink-muted)" }}>{latest.text}</p>}

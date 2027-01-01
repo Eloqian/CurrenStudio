@@ -253,3 +253,31 @@ fn recorded_expanded_training_badge_reads_excellent() {
     assert_eq!(result.mood, Some(5));
     assert_eq!((result.observed_max_vital, result.vital_pct), (None, None));
 }
+
+#[test]
+fn a_gap_inside_the_bar_does_not_hide_the_mood_to_its_right() {
+    let data = layouts();
+    for scene in ["cultivation_lobby", "event_choice"] {
+        let hud: HudLayout = serde_json::from_value(data[scene]["hud"].clone()).unwrap();
+        for width in [720, 1080] {
+            let (mut frame, map) = blank(width, width * 16 / 9);
+            let base = hud.energy_bar.as_ref().unwrap().region.pixels(&map).unwrap();
+            let badge = hud.mood_indicator.as_ref().unwrap().region.pixels(&map).unwrap();
+            for scale in [1., 1.2338] {
+                let strip = StageRect { width: (base.width as f32 * scale).round() as u32, ..base };
+                let moved = StageRect { x: badge.x + strip.width - base.width, ..badge };
+                paint(&mut frame, strip, |x| match x {
+                    50..60 => [255; 3],
+                    _ if x < base.width / 2 => [240, 140, 30],
+                    _ => [114; 3],
+                });
+                paint(&mut frame, moved, |_| [250, 66, 125]);
+                let turn = hud.observe_boxes(&frame, &map, &[], 0.9).turn;
+                assert_eq!(turn.vital_pct, None);
+                assert_eq!(turn.mood, Some(5), "{scene} {width} {scale}");
+            }
+            paint(&mut frame, StageRect { width: width - base.x, ..base }, |_| [117; 3]);
+            assert_eq!(hud.observe_boxes(&frame, &map, &[], 0.9).turn.mood, None);
+        }
+    }
+}

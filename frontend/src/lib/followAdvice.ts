@@ -76,8 +76,15 @@ export const GOAL_DUE: Record<NonNullable<FollowStatus["goal_due"]>, string> = {
 
 export const INFIRMARY = "身上有坏状态，可以去保健室治，最多回 20 体力，但要用掉这回合。去不去由你定";
 
+const HISTORY_NOTE = "本局记录不全，已按可能的情况推演";
+
+export function historyNote(tier: string | undefined): string | undefined {
+  return tier === "uaf_history_comparison" ? HISTORY_NOTE : undefined;
+}
+
 const REASONS: Record<string, string | ((value: number) => string)> = {
-  history_comparison: "本局记录不全，已按可能的情况推演",
+  history_comparison: HISTORY_NOTE,
+  last_reading: "沿用本回合上一次完整建议",
   encounter_agrees: "还没确认是否和凉花一起训练过，两种情况都建议这样选",
   stat_gain: (v) => `五维 +${v}`,
   failure_rate: (v) => `失败率 ${v}%`,
