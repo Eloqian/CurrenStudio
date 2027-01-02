@@ -91,6 +91,38 @@ fn condition_line(line: &OcrTextBox, read: impl FnOnce(StageRect) -> Option<OcrT
     (checked.confident_text(0.85)? == text).then_some(text)
 }
 
+/// The bundled alphabet lacks 谲. The detector may omit it or return
+/// another character. A prefix alone must never identify a condition.
+/// Only a condition card has two effect lines to corroborate its title.
+/// Keep the event reader's exact name matching unchanged.
+fn wind_card(
+    lines: &[&OcrTextBox], height: u32, mut read: impl FnMut(StageRect) -> Option<OcrTextBox>,
+) -> bool {
+    let [name, first, last, ..] = lines else { return false };
+    let text = name.text.trim();
+    let rect = name.rect_px;
+    let line_below = |a: StageRect, b: StageRect| {
+        b.y.saturating_sub(a.y) > a.height / 2 && b.x.abs_diff(rect.x) <= rect.height / 2
+    };
+    if !line_below(rect, first.rect_px) || !line_below(first.rect_px, last.rect_px)
+        || last.rect_px.y - rect.y >= height
+        || last.confident_text(0.85) != Some("容易发生不好的事情")
+        || !first.text.trim().starts_with("气脉")
+    {
+        return false;
+    }
+    // In the recorded list each line starts at the same inset. Retain its
+    // height and trim only the coloured side margins on a second read.
+    let mut check = |r: StageRect, expected: &str| {
+        let dx = r.width / 24;
+        let roi = StageRect { x: r.x + dx, width: r.width - 2 * dx, ..r };
+        read(roi).is_some_and(|hit| hit.confident_text(0.85) == Some(expected))
+    };
+    let width = if text == "风云诡" { rect.width } else { rect.width * 3 / 4 };
+    (name.confident_text(0.85) == Some("风云诡") || check(StageRect { width, ..rect }, "风云诡"))
+        && (first.confident_text(0.85) == Some("气脉紊乱") || check(first.rect_px, "气脉紊乱"))
+}
+
 pub fn read_condition_page_with_ocr(
     frame: &Frame, mapper: &ViewportMapper, boxes: &[OcrTextBox], ocr: Option<&crate::OcrEngine>,
 ) -> Option<ConditionPage> {
@@ -114,8 +146,24 @@ pub fn read_condition_page_with_ocr(
     }
     let card_height = list.height * 105 / 433;
     let mut cards: Vec<(u8, u32, Vec<&str>)> = Vec::new();
-    for line in lines {
-        let text = condition_line(line, |rect| ocr?.recognize_roi(frame, rect).ok().flatten())?;
+    let read = |rect| ocr?.recognize_roi(frame, rect).ok().flatten();
+    let mut remaining = lines.as_slice();
+    while let [line, rest @ ..] = remaining {
+        let raw = line.text.trim();
+        let text = if raw.starts_with("风云诡") && raw != "风云诡谲" && raw.chars().count() <= 4 {
+            // The next page must show the whole card before it can count.
+            if !at_bottom && rest.len() < 2 && line.rect_px.y + card_height > list.y + list.height
+                && rest.iter().all(|b| b.text.trim().starts_with("气脉"))
+            {
+                break;
+            }
+            if !wind_card(remaining, card_height, read) { return None; }
+            remaining = &rest[2..];
+            "风云诡谲"
+        } else {
+            remaining = rest;
+            condition_line(line, read)?
+        };
         let y = line.rect_px.y;
         let title = condition_id(text);
         match (title, cards.last_mut()) {
@@ -187,6 +235,61 @@ mod tests {
         for text in ["暂无内容", "不易失败", "未知状态"] {
             assert_eq!(condition_line(&hit(text, 0.81), |_| unreachable!()), None);
         }
+    }
+
+    #[test]
+    fn the_missing_glyph_needs_both_effect_lines_on_the_same_card() {
+        let title = ("风云诡", 699);
+        let first = ("气脉紊乱", 738);
+        let last = ("容易发生不好的事情", 765);
+        assert_eq!(condition_id(title.0), None);
+        let read = page(&[title, first, last], None).unwrap();
+        assert_eq!((read.ids, read.at_top, read.at_bottom), (vec![21], true, true));
+        assert_eq!(page(&[title, first, last, ("积极乐观", 823)], None).unwrap().ids, [21, 25]);
+        assert_eq!(page(&[("风云诡谲", 699)], None).unwrap().ids, [21]);
+        assert_eq!(page(&[title], None), None);
+        assert_eq!(page(&[("积极乐观", 650), title, first], None), None);
+        assert_eq!(page(&[title, first], None), None);
+        assert_eq!(page(&[title, (first.0, 700), (last.0, 701)], None), None);
+        assert_eq!(page(&[title, ("积极乐观", 738), last], None), None);
+        // Even a high average score for four glyphs is not a score for the prefix.
+        assert_eq!(page(&[("风云诡调", 699), first, last], None), None);
+        assert_eq!(page(&[title, first, ("容易发生好的事情", 765)], None), None);
+        assert_eq!(page(&[title, first, (last.0, 825)], None), None);
+        assert_eq!(page(&[("未知状态", 699), first, last], None), None);
+        assert_eq!(page(&[title, first, ("积极乐观", 753), last], None), None);
+    }
+
+    #[test]
+    fn a_cut_wind_card_needs_the_next_page_before_it_counts() {
+        let header = ("风云诡调", 1069);
+        let cards = [("积极乐观", 946), header];
+        assert_eq!(page(&cards, None), None);
+        let top = page(&cards, Some((690, 1040))).unwrap();
+        assert_eq!((top.ids, top.at_bottom), (vec![POSITIVE], false));
+        assert_eq!(page(&[("积极乐观", 701), ("风云诡调", 823)], Some((690, 1040))), None);
+        let end = page(&[("积极乐观", 750), ("风云诡", 873), ("气脉紊乱", 912),
+            ("容易发生不好的事情", 939)], Some((742, 1094))).unwrap();
+        assert_eq!((end.ids, end.at_bottom), (vec![POSITIVE, 21], true));
+    }
+
+    #[test]
+    fn weak_prefix_and_effect_need_independent_confirmation() {
+        let label = |text: &str, y, confidence| OcrTextBox {
+            text: text.into(), confidence, rect_px: StageRect { x: 38, y, width: 76, height: 24 },
+        };
+        let title = label("风云诡诵", 524, 0.83);
+        let first = label("气脉素乱", 553, 0.86);
+        let last = label("容易发生不好的事情", 574, 0.99);
+        let check = |name, effect, confidence| wind_card(&[&title, &first, &last], 78, |r| {
+            Some(label(if r.y == 524 { name } else { effect }, r.y, confidence))
+        });
+        assert!(check("风云诡", "气脉紊乱", 0.90));
+        assert!(!check("风云诡", "气脉紊乱", 0.84));
+        assert!(!check("风云", "气脉紊乱", 0.90));
+        assert!(!check("风云诡", "气脉素乱", 0.90));
+        let other = OcrTextBox { rect_px: StageRect { x: 210, ..last.rect_px }, ..last };
+        assert!(!wind_card(&[&title, &first, &other], 78, |_| unreachable!()));
     }
 
     #[test]
